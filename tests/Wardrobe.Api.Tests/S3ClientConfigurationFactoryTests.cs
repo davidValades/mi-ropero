@@ -38,6 +38,22 @@ public sealed class S3ClientConfigurationFactoryTests
         Assert.Same(RegionEndpoint.USWest2, result.RegionEndpoint);
     }
 
+    [Theory]
+    [InlineData("http://project.storage.supabase.co/storage/v1/s3")]
+    [InlineData("not a url")]
+    [InlineData("https://user:password@project.storage.supabase.co/storage/v1/s3")]
+    [InlineData("https://project.storage.supabase.co/storage/v1/s3?token=secret")]
+    [InlineData("https://project.storage.supabase.co/storage/v1/s3#fragment")]
+    public void CustomServiceUrlMustBeAnAbsoluteHttpsUrl(string serviceUrl)
+    {
+        var configuration = BuildConfiguration(new Dictionary<string, string?>
+        {
+            ["Storage:S3:ServiceUrl"] = serviceUrl
+        });
+
+        Assert.Throws<InvalidOperationException>(() => S3ClientConfigurationFactory.Create(configuration));
+    }
+
     private static IConfiguration BuildConfiguration(IDictionary<string, string?> values) =>
         new ConfigurationBuilder().AddInMemoryCollection(values).Build();
 }
