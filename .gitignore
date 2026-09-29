@@ -1,0 +1,13 @@
+/data/
+/staging/
+/artifacts/
+**/bin/
+**/obj/
+.vs/
+.idea/
+**/.env
+**/.env.*
+!**/.env.example
+*.pem
+*.key
+deploy/vercel/.vercel/output/
