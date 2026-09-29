@@ -1,0 +1,35 @@
+services:
+  - type: web
+    name: wardrobe-api
+    runtime: docker
+    plan: free
+    dockerfilePath: deploy/oracle-free/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: PORT
+        value: "8080"
+      - key: Database__Provider
+        value: PostgreSql
+      - key: Database__ApplyMigrationsOnStart
+        value: "false"
+      - key: Storage__Provider
+        value: S3
+      - key: ConnectionStrings__Wardrobe
+        sync: false
+      - key: Security__BootstrapTokenHash
+        sync: false
+      - key: Passkeys__Domain
+        sync: false
+      - key: Passkeys__Origin
+        sync: false
+      - key: Storage__S3__Bucket
+        sync: false
+      - key: Storage__S3__Region
+        sync: false
+      - key: Storage__S3__ServiceUrl
+        sync: false
+      - key: AWS_ACCESS_KEY_ID
+        sync: false
+      - key: AWS_SECRET_ACCESS_KEY
+        sync: false
