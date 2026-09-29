@@ -28,6 +28,8 @@ En el primer alta del Blueprint, Render solicitará los valores marcados `sync: 
 
 Todavía no se ha conectado ni creado ningún servicio: este repositorio no tiene remoto Git configurado. El usuario tendrá que enlazar el repositorio privado y revisar la URL final antes de permitir un primer deploy o migración.
 
+La automatización de Vercel está en `.github/workflows/vercel-deploy.yml`: publica únicamente a producción desde `master` o por despacho manual seleccionado en `master`. Antes de activarla en el remoto privado, configura las variables de GitHub `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` y `WARDROBE_API_ORIGIN`, y el secreto `VERCEL_TOKEN`. No hay despliegues preview ni API de staging en esta etapa. Si el repositorio remoto usa otra rama principal, ajusta el filtro `master` antes de depender de despliegues por push.
+
 El valor de arranque es el hash, no el token en claro. El token se entrega una única vez por un canal seguro al primer dispositivo; después del alta, la API impide otro propietario aunque la configuración continúe presente. Los códigos de recuperación y las sesiones se generan aleatoriamente, se devuelven solo en el momento correcto y se guardan como hashes.
 
 ## Desarrollo local controlado

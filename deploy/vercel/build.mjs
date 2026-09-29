@@ -54,6 +54,18 @@ export function createBuildOutputConfig(apiOrigin) {
   };
 }
 
+export async function packageStaticOutput(staticSource, outputRoot, apiOrigin) {
+  const indexHtml = await readFile(path.join(staticSource, 'index.html'));
+  if (indexHtml.length === 0) throw new Error('Published wwwroot/index.html is empty.');
+
+  const config = createBuildOutputConfig(apiOrigin);
+  await rm(outputRoot, { recursive: true, force: true });
+  const staticOutput = path.join(outputRoot, 'static');
+  await mkdir(staticOutput, { recursive: true });
+  await cp(staticSource, staticOutput, { recursive: true });
+  await writeFile(path.join(outputRoot, 'config.json'), `${JSON.stringify(config, null, 2)}\n`, 'utf8');
+}
+
 async function build() {
   const scriptDirectory = path.dirname(fileURLToPath(import.meta.url));
   const repositoryRoot = path.resolve(scriptDirectory, '../..');
@@ -77,15 +89,7 @@ async function build() {
     if (publish.status !== 0) throw new Error(`dotnet publish failed with exit code ${publish.status}.`);
 
     const staticSource = path.join(publishDirectory, 'wwwroot');
-    const indexHtml = await readFile(path.join(staticSource, 'index.html'));
-    if (indexHtml.length === 0) throw new Error('Published wwwroot/index.html is empty.');
-
-    const config = createBuildOutputConfig(process.env.WARDROBE_API_ORIGIN ?? '');
-    await rm(outputRoot, { recursive: true, force: true });
-    const staticOutput = path.join(outputRoot, 'static');
-    await mkdir(staticOutput, { recursive: true });
-    await cp(staticSource, staticOutput, { recursive: true });
-    await writeFile(path.join(outputRoot, 'config.json'), `${JSON.stringify(config, null, 2)}\n`, 'utf8');
+    await packageStaticOutput(staticSource, outputRoot, process.env.WARDROBE_API_ORIGIN ?? '');
     process.stdout.write(`Vercel static output created at ${outputRoot}\n`);
   } finally {
     await rm(publishDirectory, { recursive: true, force: true });

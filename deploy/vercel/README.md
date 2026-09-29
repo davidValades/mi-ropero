@@ -29,3 +29,5 @@ npx vercel deploy --prod --prebuilt --cwd deploy/vercel
 ```
 
 Do not use a preview deployment with the production API: a preview hostname is not the registered passkey origin and has no separate staging backend. Never place Supabase, S3, bootstrap, or passkey secrets in Vercel build variables or client assets. The automated production workflow is documented in the repository's GitHub Actions setup after its project IDs and deployment secrets are configured.
+
+The automated workflow runs only on pushes to `master` or a manual dispatch from `master`, and both paths deploy production. If the private repository later uses a different production branch, update `.github/workflows/vercel-deploy.yml` before relying on push deployments. Add `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`, and `WARDROBE_API_ORIGIN` as GitHub Actions variables, and `VERCEL_TOKEN` as a GitHub Actions secret. The workflow does not create preview deployments.
