@@ -1,0 +1,28 @@
+<span class="sync-pill @Tone" role="status">@Label</span>
+
+@code {
+    [Parameter] public SyncStatus Status { get; set; }
+    [Parameter] public int PendingCount { get; set; }
+
+    private string Tone => PendingCount > 0
+        ? "sync-pending"
+        : Status switch
+        {
+            SyncStatus.Synchronized => "sync-ok",
+            SyncStatus.Offline => "sync-offline",
+            SyncStatus.OfflineWithPendingChanges => "sync-pending",
+            SyncStatus.AuthenticationRequired => "sync-attention",
+            _ => "sync-attention"
+        };
+
+    private string Label => PendingCount > 0
+        ? $"{PendingCount} {(PendingCount == 1 ? "cambio pendiente" : "cambios pendientes")}"
+        : Status switch
+        {
+            SyncStatus.Synchronized => "Al día",
+            SyncStatus.Offline => "Sin conexión · copia local",
+            SyncStatus.OfflineWithPendingChanges => "Sin conexión · cambios en cola",
+            SyncStatus.AuthenticationRequired => "Vuelve a iniciar sesión",
+            _ => "Revisa la sincronización"
+        };
+}

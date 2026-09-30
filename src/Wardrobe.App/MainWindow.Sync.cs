@@ -1,0 +1,199 @@
+using System.Diagnostics;
+using System.IO;
+using System.Net.Http;
+using System.Security.Cryptography;
+using System.Text;
+using System.Windows;
+using Wardrobe.DesktopSync;
+
+namespace Wardrobe.App;
+
+public sealed record PairingResult(Guid DeviceId, string DeviceToken, DateTimeOffset ExpiresAtUtc, string State);
+
+public sealed record DesktopDeviceAuthorization(Guid DeviceId, string DeviceToken, DateTimeOffset ExpiresAtUtc);
+
+public interface IDesktopPairingClient
+{
+    Task<DesktopDeviceAuthorization> ExchangeLoopbackCodeAsync(string code, CancellationToken cancellationToken);
+}
+
+public interface ISyncSetupController
+{
+    void SimulateCancelledPairingForTest();
+}
+
+public partial class MainWindow : ISyncSetupController
+{
+    private ProtectedDesktopTokenStore? _desktopTokenStore;
+    private IDesktopPairingClient? _pairingClient;
+    private Uri? _pairingEndpoint;
+    private DesktopSyncCoordinator? _desktopSyncCoordinator;
+    private InitialMigrationService? _initialMigrationService;
+
+    private void InitializeSynchronization()
+    {
+        var secureRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MiRopero");
+        _desktopTokenStore = new ProtectedDesktopTokenStore(Path.Combine(secureRoot, "desktop-token.bin"));
+        RefreshSynchronizationState();
+    }
+
+    public void ConfigureSynchronization(
+        Uri pairingEndpoint,
+        IDesktopPairingClient pairingClient,
+        DesktopSyncCoordinator coordinator,
+        InitialMigrationService migrationService)
+    {
+        _pairingEndpoint = pairingEndpoint ?? throw new ArgumentNullException(nameof(pairingEndpoint));
+        _pairingClient = pairingClient ?? throw new ArgumentNullException(nameof(pairingClient));
+        _desktopSyncCoordinator = coordinator ?? throw new ArgumentNullException(nameof(coordinator));
+        _initialMigrationService = migrationService ?? throw new ArgumentNullException(nameof(migrationService));
+        RefreshSynchronizationState();
+    }
+
+    public async Task<PairingResult> PairDesktopAsync(CancellationToken cancellationToken)
+    {
+        if (_pairingEndpoint is null || _pairingClient is null || _desktopTokenStore is null)
+            throw new InvalidOperationException("La conexión privada todavía no está configurada.");
+
+        var state = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+        using var listener = new LoopbackPairingListener();
+        var redirectUri = listener.CreateLoopbackUri(state);
+        var pairingUri = BuildPairingUri(_pairingEndpoint, redirectUri, state);
+        Process.Start(new ProcessStartInfo(pairingUri.AbsoluteUri) { UseShellExecute = true });
+        var callback = await listener.WaitForCompletionAsync(cancellationToken);
+        if (!CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(state), Encoding.UTF8.GetBytes(callback.State)))
+            throw new UnauthorizedAccessException("La respuesta de emparejamiento no coincide.");
+
+        var authorization = await _pairingClient.ExchangeLoopbackCodeAsync(callback.Code, cancellationToken);
+        var result = new PairingResult(authorization.DeviceId, authorization.DeviceToken, authorization.ExpiresAtUtc, callback.State);
+        _desktopTokenStore.Save(result);
+        RefreshSynchronizationState();
+        return result;
+    }
+
+    public async Task<DesktopSyncResult> SyncNowAsync(CancellationToken cancellationToken)
+    {
+        if (_desktopSyncCoordinator is null || _desktopTokenStore?.TryRead() is null)
+            throw new InvalidOperationException("Conecta esta copia con una cuenta privada antes de sincronizar.");
+
+        var result = await _desktopSyncCoordinator.SynchronizeAsync(cancellationToken);
+        RefreshSynchronizationState(result);
+        return result;
+    }
+
+    private async void ConnectSync_Click(object sender, RoutedEventArgs e)
+    {
+        if (!IsManaging) return;
+        if (_pairingEndpoint is null || _pairingClient is null)
+        {
+            new SyncSetupDialog { Owner = this }.ShowDialog();
+            return;
+        }
+
+        try
+        {
+            SyncStatusText.Text = "Esperando la confirmación de Windows Hello en el navegador…";
+            await PairDesktopAsync(CancellationToken.None);
+            SyncStatusText.Text = "Dispositivo conectado. Puedes sincronizar cuando quieras.";
+        }
+        catch (OperationCanceledException)
+        {
+            SyncStatusText.Text = "Emparejamiento cancelado. No se ha guardado ninguna credencial.";
+        }
+        catch (Exception exception) when (exception is UnauthorizedAccessException or InvalidOperationException or IOException)
+        {
+            SyncStatusText.Text = "No se pudo completar el emparejamiento. No se ha guardado ninguna credencial.";
+        }
+        finally
+        {
+            RefreshSynchronizationState();
+        }
+    }
+
+    private async void SyncNow_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            SyncStatusText.Text = "Sincronizando cambios pendientes…";
+            var result = await SyncNowAsync(CancellationToken.None);
+            SyncStatusText.Text = result.RecoverableErrors.Count == 0
+                ? "Sincronizado correctamente."
+                : "Hay cambios que necesitan revisión antes de sincronizarse.";
+        }
+        catch (Exception exception) when (exception is DesktopSyncApiException or HttpRequestException or IOException or InvalidOperationException)
+        {
+            SyncStatusText.Text = "No se pudo sincronizar. Tus cambios locales siguen guardados para reintentarlo.";
+        }
+        finally
+        {
+            RefreshSynchronizationState();
+        }
+    }
+
+    private async void StartMigration_Click(object sender, RoutedEventArgs e)
+    {
+        if (_initialMigrationService is null) return;
+        try
+        {
+            StartMigrationButton.IsEnabled = false;
+            SyncStatusText.Text = "Verificando fotos y creando una copia local antes de migrar…";
+            var report = await _initialMigrationService.MigrateAsync(null, CancellationToken.None);
+            SyncStatusText.Text = report.Verified
+                ? "Migración verificada. La copia local original se conserva intacta."
+                : "La migración necesita revisión.";
+        }
+        catch (Exception exception) when (exception is IOException or InvalidOperationException or DesktopSyncApiException or HttpRequestException)
+        {
+            SyncStatusText.Text = "La migración no se completó. El armario y sus fotos locales se conservan intactos.";
+        }
+        finally
+        {
+            RefreshSynchronizationState();
+        }
+    }
+
+    private void RestoreConflict_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: long revision }) return;
+        if (_store.RestoreSyncConflict(revision))
+            SyncStatusText.Text = "La versión seleccionada se ha recuperado como un nuevo cambio local.";
+        RefreshSynchronizationState();
+    }
+
+    private void RefreshSynchronizationState(DesktopSyncResult? lastResult = null)
+    {
+        if (SyncStatusText is null) return;
+        var state = _store.GetLocalSyncState();
+        var pending = _store.GetPendingSyncOperations().Count;
+        var isConfigured = _pairingEndpoint is not null && _pairingClient is not null &&
+            _desktopSyncCoordinator is not null && _desktopTokenStore?.TryRead() is not null;
+        if (!isConfigured && !SyncStatusText.Text.StartsWith("Emparejamiento cancelado", StringComparison.Ordinal))
+            SyncStatusText.Text = "Sin configurar · tu armario sigue siendo local.";
+        SyncPendingText.Text = pending == 1 ? "1 cambio pendiente" : $"{pending} cambios pendientes";
+        SyncNowButton.IsEnabled = isConfigured;
+        StartMigrationButton.IsEnabled = isConfigured && !state.MigrationCompleted;
+        SyncConflictsList.ItemsSource = _store.GetSyncConflicts()
+            .Select(conflict => new SyncConflictRow(conflict.ServerRevision,
+                $"Versión reemplazada de {conflict.EntityId} · revisión {conflict.ServerRevision}"))
+            .ToArray();
+        if (lastResult is not null && lastResult.LastSuccessfulSyncAtUtc is not null)
+            SyncPendingText.Text += " · última sincronización correcta";
+    }
+
+    void ISyncSetupController.SimulateCancelledPairingForTest()
+    {
+        SyncStatusText.Text = "Emparejamiento cancelado. No se ha guardado ninguna credencial.";
+        RefreshSynchronizationState();
+    }
+
+    private static Uri BuildPairingUri(Uri endpoint, Uri redirectUri, string state)
+    {
+        var builder = new UriBuilder(endpoint);
+        var query = builder.Query.TrimStart('?');
+        var additions = $"redirect_uri={Uri.EscapeDataString(redirectUri.AbsoluteUri)}&state={Uri.EscapeDataString(state)}";
+        builder.Query = string.IsNullOrWhiteSpace(query) ? additions : query + "&" + additions;
+        return builder.Uri;
+    }
+
+    private sealed record SyncConflictRow(long ServerRevision, string Label);
+}

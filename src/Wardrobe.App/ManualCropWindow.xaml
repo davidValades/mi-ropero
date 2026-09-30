@@ -1,0 +1,133 @@
+<Window x:Class="Wardrobe.App.ManualCropWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Ajustar encuadre · Mi Ropero"
+        Width="1120" Height="760" MinWidth="960" MinHeight="650"
+        Background="{StaticResource CanvasBrush}" WindowStartupLocation="CenterOwner">
+    <Window.Resources>
+        <Style TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
+        </Style>
+        <Style TargetType="Button" BasedOn="{StaticResource ModernButton}">
+            <Setter Property="Padding" Value="15,9" />
+        </Style>
+        <Style TargetType="Slider">
+            <Setter Property="Height" Value="30" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Slider">
+                        <Grid Margin="0,4">
+                            <Track x:Name="PART_Track" Height="6" VerticalAlignment="Center">
+                                <Track.DecreaseRepeatButton>
+                                    <RepeatButton Command="Slider.DecreaseLarge" Background="{StaticResource AccentBrush}" BorderThickness="0">
+                                        <RepeatButton.Template><ControlTemplate TargetType="RepeatButton"><Border Background="{TemplateBinding Background}" CornerRadius="3" /></ControlTemplate></RepeatButton.Template>
+                                    </RepeatButton>
+                                </Track.DecreaseRepeatButton>
+                                <Track.Thumb>
+                                    <Thumb Width="18" Height="18" Background="White" BorderBrush="{StaticResource AccentBrush}" BorderThickness="2">
+                                        <Thumb.Template><ControlTemplate TargetType="Thumb"><Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="9" /></ControlTemplate></Thumb.Template>
+                                    </Thumb>
+                                </Track.Thumb>
+                                <Track.IncreaseRepeatButton>
+                                    <RepeatButton Command="Slider.IncreaseLarge" Background="{StaticResource LineBrush}" BorderThickness="0">
+                                        <RepeatButton.Template><ControlTemplate TargetType="RepeatButton"><Border Background="{TemplateBinding Background}" CornerRadius="3" /></ControlTemplate></RepeatButton.Template>
+                                    </RepeatButton>
+                                </Track.IncreaseRepeatButton>
+                            </Track>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Grid Margin="26">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="20" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <StackPanel>
+            <TextBlock Text="AJUSTE MANUAL" FontSize="13" FontWeight="Bold" Foreground="{StaticResource AccentBrush}" />
+            <TextBlock Text="Afina el encuadre sin tocar la foto original" FontSize="26" FontWeight="SemiBold" Margin="0,4,0,0" />
+            <TextBlock Text="La previsualización se genera solo en tu ordenador. Al aplicar, se sustituye únicamente la copia de estudio." Foreground="{StaticResource MutedBrush}" Margin="0,5,0,0" />
+        </StackPanel>
+
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="20" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <Border Grid.Column="0" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="14" Padding="16">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <TextBlock Text="Foto local · selecciona el encuadre" FontSize="16" FontWeight="SemiBold" />
+                    <Border Grid.Row="1" Background="{StaticResource SurfaceBrush}" CornerRadius="10" Margin="0,12,0,14" ClipToBounds="True">
+                        <Grid x:Name="SourcePreviewHost" SizeChanged="SourcePreviewHost_SizeChanged">
+                            <Image x:Name="SourceImage" Stretch="Uniform" />
+                            <Canvas IsHitTestVisible="False">
+                                <Border x:Name="CropFrame" BorderBrush="{StaticResource AccentBrush}" BorderThickness="3" CornerRadius="5" Background="#16456653">
+                                    <Border.Effect><DropShadowEffect BlurRadius="7" ShadowDepth="0" Opacity="0.25" /></Border.Effect>
+                                </Border>
+                            </Canvas>
+                        </Grid>
+                    </Border>
+                    <StackPanel Grid.Row="2">
+                        <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                            <TextBlock Text="Posición horizontal" FontWeight="SemiBold" />
+                            <TextBlock x:Name="HorizontalValue" Grid.Column="1" Foreground="{StaticResource MutedBrush}" />
+                        </Grid>
+                        <Slider x:Name="HorizontalSlider" Minimum="0" Maximum="1" Value="0.5" SmallChange="0.02" LargeChange="0.1" ValueChanged="CropSettingChanged" />
+                        <Grid Margin="0,8,0,0">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                            <TextBlock Text="Posición vertical" FontWeight="SemiBold" />
+                            <TextBlock x:Name="VerticalValue" Grid.Column="1" Foreground="{StaticResource MutedBrush}" />
+                        </Grid>
+                        <Slider x:Name="VerticalSlider" Minimum="0" Maximum="1" Value="0.5" SmallChange="0.02" LargeChange="0.1" ValueChanged="CropSettingChanged" />
+                        <Grid Margin="0,8,0,0">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                            <TextBlock Text="Margen alrededor de la prenda" FontWeight="SemiBold" />
+                            <TextBlock x:Name="ScaleValue" Grid.Column="1" Foreground="{StaticResource MutedBrush}" />
+                        </Grid>
+                        <Slider x:Name="ScaleSlider" Minimum="0.35" Maximum="1" Value="0.82" SmallChange="0.02" LargeChange="0.1" ValueChanged="CropSettingChanged" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <Border Grid.Column="2" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="14" Padding="16">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <TextBlock Text="Vista previa · formato de estudio 4:5" FontSize="16" FontWeight="SemiBold" />
+                    <Border Grid.Row="1" Background="{StaticResource SurfaceBrush}" CornerRadius="10" Margin="0,12,0,14">
+                        <Image x:Name="PreviewImage" Stretch="Uniform" />
+                    </Border>
+                    <DockPanel Grid.Row="2">
+                        <TextBlock x:Name="PreviewStatus" Text="Preparando vista previa local…" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                        <Button Content="Restablecer" DockPanel.Dock="Right" Click="ResetButton_Click" />
+                    </DockPanel>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <DockPanel Grid.Row="3" Margin="0,18,0,0">
+            <TextBlock Text="Consejo: deja un pequeño borde crema; si el fondo sigue apareciendo, reduce el margen y céntralo sobre la prenda." Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" TextWrapping="Wrap" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="Cancelar" Margin="0,0,10,0" Click="CancelButton_Click" />
+                <Button x:Name="ApplyButton" Content="Aplicar a la foto de estudio" Style="{StaticResource PrimaryButton}" Click="ApplyButton_Click" />
+            </StackPanel>
+        </DockPanel>
+    </Grid>
+</Window>

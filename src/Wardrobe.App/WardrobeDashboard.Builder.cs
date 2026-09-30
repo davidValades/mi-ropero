@@ -1,0 +1,189 @@
+using System.Windows;
+using System.Windows.Controls;
+using Wardrobe.Domain;
+
+namespace Wardrobe.App;
+
+public partial class WardrobeDashboard
+{
+    private OutfitComposer? _composer;
+
+    private void InitializeBuilder(ClothingItem? anchor)
+    {
+        _composer = new OutfitComposer(_store.GetAll(), null);
+        if (anchor is not null && anchor.Availability == Availability.Available && OutfitComposer.Slots.Contains(GarmentTaxonomy.GroupFor(anchor.Category)))
+        {
+            var group = GarmentTaxonomy.GroupFor(anchor.Category);
+            _composer.Choose(group, anchor.Id);
+            _composer.SetLocked(group, true);
+        }
+        BuilderNameBox.Text = "Mi conjunto";
+        BuilderHint.Text = anchor is not null && anchor.Availability == Availability.Available &&
+            OutfitComposer.Slots.Contains(GarmentTaxonomy.GroupFor(anchor.Category))
+            ? "Tu prenda inicial está fijada. Al elegir otra pieza, el selector la ordena por armonía cromática. Fija lo que quieras conservar; la chaqueta es opcional."
+            : "Elige las prendas de tu outfit. Después de elegir una, las siguientes se ordenarán por armonía cromática. Solo se guardarán las piezas que tú elijas; la chaqueta es opcional.";
+        RenderBuilder();
+        _cleanDraft = DraftSnapshot();
+    }
+
+    private void RenderBuilder()
+    {
+        if (_composer is null) return;
+        BuilderSlots.Children.Clear();
+        foreach (var group in OutfitComposer.Slots)
+        {
+            var body = Card(BuilderSlots);
+            ((FrameworkElement)body.Parent).Width = 215;
+            ((FrameworkElement)body.Parent).Margin = new Thickness(0, 0, 10, 10);
+            body.Children.Add(Label(GroupLabel(group) + (group == CategoryGroup.Outerwear ? " · opcional" : ""), 15, true));
+            var selected = _composer.Selected(group);
+            var candidates = _composer.Candidates(group);
+            var picker = new Button { Tag = group, Content = "Elegir prenda", DataContext = selected,
+                ToolTip = "Elegir " + GroupLabel(group), IsEnabled = !_composer.IsLocked(group) };
+            System.Windows.Automation.AutomationProperties.SetName(picker,
+                (selected is null ? "Elegir " : "Cambiar ") + GroupLabel(group) + (_composer.IsLocked(group) ? " · fijada" : ""));
+            picker.Click += (_, _) => OpenGarmentPicker(group, picker);
+            body.Children.Add(picker);
+            var clear = ActionButton(group == CategoryGroup.Outerwear ? "Sin chaqueta" : "Quitar selección", () => BuilderAction(() =>
+            {
+                _composer.Choose(group, null);
+                RenderBuilder();
+                FocusBuilderPicker(group);
+            }));
+            clear.Tag = group;
+            clear.IsEnabled = !_composer.IsLocked(group);
+            body.Children.Add(clear);
+            var pin = new CheckBox { Tag = group, Content = _composer.IsLocked(group) ? "Pieza fijada · desfijar" : "Fijar esta pieza", IsEnabled = selected is not null,
+                IsChecked = _composer.IsLocked(group), Margin = new Thickness(0, 6, 0, 4) };
+            pin.Click += (_, _) => BuilderAction(() => { _composer.SetLocked(group, pin.IsChecked == true); RenderBuilder(); });
+            body.Children.Add(pin);
+            if (selected is not null) body.Children.Add(PhotoStrip([selected]));
+            else body.Children.Add(Label(group == CategoryGroup.Outerwear ? "Conjunto sin chaqueta." : "Elige una prenda disponible.", 12));
+            var change = ActionButton("Cambiar esta pieza", () =>
+            {
+                var changed = _composer.Change(group); RenderBuilder();
+                PanelStatus.Text = changed ? "Pieza cambiada. Las demás se conservan." : "No hay otra prenda disponible para esta pieza.";
+            });
+            change.Tag = group;
+            change.IsEnabled = !_composer.IsLocked(group) && candidates.Any(i => i.Id != selected?.Id);
+            body.Children.Add(change);
+        }
+        var outfit = _composer.Build();
+        BuilderSummary.Text = outfit.IsComplete ? "Outfit completo · listo para guardar." :
+            "Conjunto parcial · falta: " + string.Join(", ", outfit.MissingGroups.Select(GroupLabel)) + ". Puedes guardar las piezas elegidas.";
+        SaveBuiltOutfitButton.IsEnabled = outfit.Items.Count > 0;
+        ShufflePiecesButton.IsEnabled = OutfitComposer.Slots.Any(g => !_composer.IsLocked(g) &&
+            (g != CategoryGroup.Outerwear || _composer.Selected(g) is not null) && _composer.Candidates(g).Any(i => i.Id != _composer.Selected(g)?.Id));
+    }
+
+    private Button? _pickerOpener;
+
+    // The owning photo host can dismiss the innermost panel before closing the dashboard.
+    public bool TryDismissGarmentPicker()
+    {
+        if (PickerHost.Content is not GarmentPicker) return false;
+        CloseGarmentPicker();
+        return true;
+    }
+
+    private void OpenGarmentPicker(CategoryGroup group, Button opener)
+    {
+        if (_composer is null || _composer.IsLocked(group) || PickerHost.Content is not null) return;
+        // Read current availability without refreshing or mutating the outfit draft on preview/cancel.
+        var current = _store.GetAll().ToDictionary(i => i.Id);
+        var candidates = _composer.RecommendedCandidates(group).Where(candidate => current.TryGetValue(candidate.Item.Id, out var item) &&
+            item.Availability == Availability.Available && GarmentTaxonomy.GroupFor(item.Category) == group)
+            .Select(candidate => candidate with { Item = current[candidate.Item.Id] }).ToArray();
+        var picker = new GarmentPicker(candidates, _composer.Selected(group)?.Id, GroupLabel(group),
+            item => PhotoStrip([item]), _store.GetFavoriteItemIds(), PickerHarmonyContext(group));
+        picker.CancelRequested += (_, _) => TryDismissGarmentPicker();
+        picker.ChooseRequested += (_, id) => BuilderAction(() =>
+        {
+            if (_composer.IsLocked(group)) return;
+            var item = _store.GetById(id);
+            if (item is null || item.Availability != Availability.Available || GarmentTaxonomy.GroupFor(item.Category) != group)
+            {
+                picker.ShowError("Esta prenda ya no está disponible. Cancela y vuelve a abrir el selector.");
+                return;
+            }
+            _composer.Choose(group, id);
+            CloseGarmentPicker();
+            RenderBuilder();
+            FocusBuilderPicker(group);
+        });
+        _pickerOpener = opener;
+        DashboardContent.IsEnabled = false;
+        PickerHost.Content = picker;
+        PickerOverlay.Visibility = Visibility.Visible;
+    }
+
+    private string? PickerHarmonyContext(CategoryGroup targetGroup)
+    {
+        if (_composer is null) return null;
+        var anchors = OutfitComposer.Slots.Where(group => group != targetGroup).Select(_composer.Selected)
+            .Where(item => item is not null).Cast<ClothingItem>().ToArray();
+        if (anchors.Length == 0) return null;
+        return string.Join(" y ", anchors.Select(anchor =>
+        {
+            var color = ColorGuideOptions.All.FirstOrDefault(option => option.Family == GarmentColor.For(anchor))?.Label ?? "sin color definido";
+            return $"{anchor.Category.ToLowerInvariant()} {color.ToLowerInvariant()}";
+        }));
+    }
+
+    private void CloseGarmentPicker()
+    {
+        PickerOverlay.Visibility = Visibility.Collapsed;
+        PickerHost.Content = null;
+        DashboardContent.IsEnabled = true;
+        _pickerOpener?.Focus();
+        _pickerOpener = null;
+    }
+
+    private void FocusBuilderPicker(CategoryGroup group)
+    {
+        foreach (var card in BuilderSlots.Children.OfType<Border>())
+            if (card.Child is Panel body)
+                foreach (var button in body.Children.OfType<Button>())
+                    if (Equals(button.Tag, group) && Equals(button.Content, "Elegir prenda"))
+                    { button.Focus(); return; }
+    }
+
+    private void PickerBackdrop_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    { TryDismissGarmentPicker(); e.Handled = true; }
+
+    private void BuilderAction(Action action)
+    {
+        try { action(); }
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
+        { PanelStatus.Text = "No se pudo cambiar la pieza: " + exception.Message; }
+    }
+
+    private void ShufflePieces_Click(object sender, RoutedEventArgs e) => BuilderAction(() =>
+    {
+        if (_composer is null) return;
+        var changed = _composer.ChangeUnlocked(); RenderBuilder();
+        PanelStatus.Text = changed == 0 ? "No hay alternativas para las piezas sin fijar." : $"{changed} pieza(s) cambiadas; las fijadas se conservan.";
+    });
+
+    private void SaveBuiltOutfit_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (_composer is null) return;
+            var outfit = _composer.Build();
+            foreach (var item in outfit.Items)
+            {
+                var current = _store.GetById(item.Id);
+                if (current is null || current.Availability != Availability.Available ||
+                    GarmentTaxonomy.GroupFor(current.Category) != GarmentTaxonomy.GroupFor(item.Category))
+                    throw new InvalidOperationException($"{item.Id} ya no está disponible para esa pieza. Cierra y vuelve a abrir Conjuntos para actualizar las opciones.");
+            }
+            _store.SaveOutfit(BuilderNameBox.Text, outfit.Items.Select(i => i.Id));
+            _cleanDraft = DraftSnapshot();
+            RefreshFavorites();
+            PanelStatus.Text = $"«{BuilderNameBox.Text.Trim()}» guardado en Mis outfits con {outfit.Items.Count} piezas.";
+        }
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or Microsoft.Data.Sqlite.SqliteException)
+        { PanelStatus.Text = "No se pudo guardar el conjunto: " + exception.Message; }
+    }
+}

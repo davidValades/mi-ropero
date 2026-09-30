@@ -1,0 +1,16 @@
+<Router AppAssembly="@typeof(Program).Assembly">
+    <Found Context="routeData">
+        <RouteView RouteData="@routeData" DefaultLayout="@typeof(MainLayout)" />
+        <FocusOnNavigate RouteData="@routeData" Selector="h1" />
+    </Found>
+    <NotFound>
+        <PageTitle>Página no encontrada · Mi Ropero</PageTitle>
+        <LayoutView Layout="@typeof(MainLayout)">
+            <section class="empty-state" aria-live="polite">
+                <p class="eyebrow">Mi Ropero</p>
+                <h1>Esta vista no existe</h1>
+                <a class="button button-primary" href="/">Volver al armario</a>
+            </section>
+        </LayoutView>
+    </NotFound>
+</Router>

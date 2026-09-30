@@ -1,0 +1,159 @@
+@page "/seguridad"
+@inject WebAuthenticationState Authentication
+@inject PwaWardrobeState Wardrobe
+@inject PwaSecurityState Security
+
+<PageTitle>Seguridad · Mi Ropero</PageTitle>
+
+@if (_loading)
+{
+    <section class="page-loading" aria-live="polite">Consultando tus dispositivos…</section>
+}
+else if (_availability != AuthenticationAvailability.Authenticated)
+{
+    <section class="empty-state" aria-live="polite">
+        <p class="eyebrow">Seguridad</p>
+        <h1>Inicia sesión para gestionar dispositivos.</h1>
+        <a class="button button-primary" href="/signin">Entrar con passkey</a>
+    </section>
+}
+else
+{
+    <section class="page-heading">
+        <div>
+            <p class="eyebrow">Seguridad</p>
+            <h1>Solo tus dispositivos.</h1>
+            <p>Crea un código QR temporal para añadir otro dispositivo o revoca un acceso que ya no utilices.</p>
+        </div>
+        <SyncStatusPill Status="Wardrobe.LastSyncStatus" PendingCount="Wardrobe.Local.Outbox.Count" />
+    </section>
+
+    <nav class="section-navigation" aria-label="Secciones del ropero">
+        <a href="/armario">Armario</a>
+        <a href="/crear-outfit">Crear outfit</a>
+        <a class="is-active" href="/seguridad">Seguridad</a>
+    </nav>
+
+    @if (_message is not null)
+    {
+        <p class="notice @(_error ? "notice-error" : "notice-success")" role="status">@_message</p>
+    }
+
+    <section class="security-card" aria-labelledby="pair-device-title">
+        <p class="eyebrow">Añadir dispositivo</p>
+        <h2 id="pair-device-title">Crear código de emparejamiento</h2>
+        <p>El QR sirve una sola vez y caduca a los diez minutos. El dispositivo nuevo creará su propia passkey.</p>
+        <label for="new-device-name">Nombre del dispositivo nuevo</label>
+        <input id="new-device-name" @bind="_newDeviceName" autocomplete="nickname" />
+        <button class="button button-primary" type="button" @onclick="CreatePairingAsync">Crear QR temporal</button>
+    </section>
+
+    <section class="security-card" aria-labelledby="devices-title">
+        <p class="eyebrow">Dispositivos registrados</p>
+        <h2 id="devices-title">Tus accesos</h2>
+        <div class="device-list">
+            @foreach (var device in Security.Devices)
+            {
+                var isCurrent = device.DeviceId == Wardrobe.Local.DeviceId;
+                <article class="device-row @(device.RevokedAtUtc is not null ? "is-revoked" : "")">
+                    <div>
+                        <strong>@device.Name @(isCurrent ? "(este dispositivo)" : string.Empty)</strong>
+                        <span>Registrado el @device.CreatedAtUtc.LocalDateTime.ToString("d")</span>
+                    </div>
+                    @if (device.RevokedAtUtc is not null)
+                    {
+                        <span class="device-status">Revocado</span>
+                    }
+                    else if (isCurrent)
+                    {
+                        <span class="device-status">Activo</span>
+                    }
+                    else
+                    {
+                        <button class="button button-danger" type="button" @onclick="() => _pendingRevocation = device">Revocar</button>
+                    }
+                </article>
+            }
+        </div>
+    </section>
+
+    @if (_pendingRevocation is not null)
+    {
+        <section class="inline-confirmation danger-confirmation" role="alertdialog" aria-labelledby="revoke-title">
+            <span id="revoke-title">¿Revocar “@_pendingRevocation.Name”? Tendrá que volver a emparejarse para acceder.</span>
+            <button class="button button-danger" type="button" @onclick="RevokeAsync">Sí, revocar</button>
+            <button class="button button-quiet" type="button" @onclick="() => _pendingRevocation = null">Cancelar</button>
+        </section>
+    }
+
+    <PairingQrDialog Pairing="Security.PairingQr" IsOpen="@(Security.PairingQr is not null)" OnClose="ClosePairingAsync" />
+}
+
+@code {
+    private AuthenticationAvailability _availability;
+    private bool _loading = true;
+    private string _newDeviceName = "Nuevo dispositivo";
+    private WebDevice? _pendingRevocation;
+    private string? _message;
+    private bool _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _availability = await Authentication.GetAvailabilityAsync(CancellationToken.None);
+        if (_availability == AuthenticationAvailability.Authenticated)
+        {
+            await Wardrobe.LoadAsync(CancellationToken.None);
+            try
+            {
+                await Security.LoadAsync(CancellationToken.None);
+            }
+            catch (Exception error)
+            {
+                _error = true;
+                _message = error.Message;
+            }
+        }
+        _loading = false;
+    }
+
+    private async Task CreatePairingAsync()
+    {
+        _message = null;
+        _error = false;
+        try
+        {
+            await Security.CreatePairingQrAsync(_newDeviceName, CancellationToken.None);
+        }
+        catch (Exception error)
+        {
+            _error = true;
+            _message = error.Message;
+        }
+    }
+
+    private async Task RevokeAsync()
+    {
+        if (_pendingRevocation is null)
+            return;
+
+        _message = null;
+        _error = false;
+        try
+        {
+            await Security.RevokeAsync(_pendingRevocation.DeviceId, CancellationToken.None);
+            _message = $"Se ha revocado el acceso de {_pendingRevocation.Name}.";
+            _pendingRevocation = null;
+        }
+        catch (Exception error)
+        {
+            _error = true;
+            _message = error.Message;
+        }
+    }
+
+    private Task ClosePairingAsync()
+    {
+        Security.ClearPairingQr();
+        return Task.CompletedTask;
+    }
+}

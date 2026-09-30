@@ -1,0 +1,17 @@
+{
+  "name": "Mi Ropero",
+  "short_name": "Ropero",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f7f4ee",
+  "theme_color": "#21483d",
+  "description": "Armario privado y creador de outfits de Mi Ropero.",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

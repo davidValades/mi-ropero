@@ -1,0 +1,131 @@
+@using Microsoft.JSInterop
+@using Wardrobe.Contracts
+@inject IMediaCache MediaCache
+@inject IJSRuntime Javascript
+
+@if (IsOpen && Garment is not null)
+{
+    <div class="modal-backdrop" role="presentation" @onclick="CloseAsync">
+        <section class="garment-modal" role="dialog" aria-modal="true" aria-labelledby="garment-modal-title" @onclick:stopPropagation="true" @onkeydown="HandleKeyDownAsync" tabindex="-1">
+            <header class="modal-header">
+                <div>
+                    <p class="eyebrow">Detalle de prenda</p>
+                    <h2 id="garment-modal-title">@Title</h2>
+                </div>
+                <button class="icon-button" type="button" aria-label="Cerrar detalle" @onclick="CloseAsync">×</button>
+            </header>
+
+            <div class="photo-tabs" role="tablist" aria-label="Fotos de la prenda">
+                @foreach (var tab in Tabs)
+                {
+                    <button class="photo-tab @(_selectedTab == tab.Key ? "is-active" : "")" type="button" role="tab" aria-selected="@(_selectedTab == tab.Key)" @onclick="() => SelectTabAsync(tab)">@tab.Label</button>
+                }
+            </div>
+
+            <div class="modal-photo-frame">
+                @if (_imageUrl is not null)
+                {
+                    <img src="@_imageUrl" alt="@ImageAlt" />
+                }
+                else
+                {
+                    <p>@(_mediaError ?? "Esta foto se descargará cuando haya conexión.")</p>
+                }
+            </div>
+
+            <dl class="garment-details">
+                <div><dt>Tipo</dt><dd>@Garment.Category</dd></div>
+                <div><dt>Color</dt><dd>@(Garment.Colors ?? Garment.PrimaryColor?.ToString() ?? "Sin registrar")</dd></div>
+                @if (!string.IsNullOrWhiteSpace(Garment.Materials)) { <div><dt>Tejido</dt><dd>@Garment.Materials</dd></div> }
+                @if (!string.IsNullOrWhiteSpace(Garment.Size)) { <div><dt>Talla</dt><dd>@Garment.Size</dd></div> }
+                @if (!string.IsNullOrWhiteSpace(Garment.Uses)) { <div><dt>Uso</dt><dd>@Garment.Uses</dd></div> }
+            </dl>
+        </section>
+    </div>
+}
+
+@code {
+    [Parameter] public GarmentSnapshot? Garment { get; set; }
+    [Parameter] public bool IsOpen { get; set; }
+    [Parameter] public string? ReturnFocusId { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private string? _loadedGarmentId;
+    private string _selectedTab = "studio";
+    private string? _imageUrl;
+    private string? _mediaError;
+
+    private string Title => Garment is null
+        ? string.Empty
+        : string.Join(" ", new[] { Garment.Brand, Garment.Model }.Where(value => !string.IsNullOrWhiteSpace(value))) switch
+        {
+            { Length: > 0 } title => title,
+            _ => Garment.Category
+        };
+
+    private string ImageAlt => $"Foto de {Title}";
+
+    private IReadOnlyList<PhotoTab> Tabs
+    {
+        get
+        {
+            if (Garment is null) return [];
+            var tabs = new List<PhotoTab>();
+            var front = Garment.Photos?.FirstOrDefault(photo => photo.Role == Wardrobe.Domain.PhotoRole.Front);
+            if (front is not null) tabs.Add(new PhotoTab("studio", "Estudio", front, MediaDemand.StudioOnly));
+            var label = Garment.Photos?.FirstOrDefault(photo => photo.Role == Wardrobe.Domain.PhotoRole.Label);
+            if (label is not null) tabs.Add(new PhotoTab("label", "Etiqueta", label, MediaDemand.OpenDetail));
+            var back = Garment.Photos?.FirstOrDefault(photo => photo.Role == Wardrobe.Domain.PhotoRole.Back);
+            if (back is not null) tabs.Add(new PhotoTab("back", "Trasera", back, MediaDemand.OpenDetail));
+            if (front?.SourceSha256 is not null) tabs.Add(new PhotoTab("original", "Original", front, MediaDemand.OpenDetail));
+            return tabs;
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!IsOpen || Garment is null)
+            return;
+
+        if (!string.Equals(_loadedGarmentId, Garment.Id, StringComparison.Ordinal))
+        {
+            _loadedGarmentId = Garment.Id;
+            _selectedTab = "studio";
+            await LoadSelectedTabAsync();
+        }
+    }
+
+    private async Task SelectTabAsync(PhotoTab tab)
+    {
+        _selectedTab = tab.Key;
+        await LoadSelectedTabAsync();
+    }
+
+    private async Task LoadSelectedTabAsync()
+    {
+        var tab = Tabs.FirstOrDefault(candidate => candidate.Key == _selectedTab);
+        if (tab is null)
+        {
+            _imageUrl = null;
+            _mediaError = "No hay una foto disponible para esta vista.";
+            return;
+        }
+
+        var availability = await MediaCache.EnsureAsync(tab.Photo, tab.Demand, CancellationToken.None);
+        _mediaError = availability.Error;
+        _imageUrl = availability.IsAvailableOffline
+            ? await MediaCache.GetCachedObjectUrlAsync(tab.Photo, tab.Demand, CancellationToken.None)
+            : null;
+    }
+
+    private async Task CloseAsync()
+    {
+        await OnClose.InvokeAsync();
+        if (!string.IsNullOrWhiteSpace(ReturnFocusId))
+            await Javascript.InvokeVoidAsync("wardrobeUi.focusById", ReturnFocusId);
+    }
+
+    private Task HandleKeyDownAsync(KeyboardEventArgs args) => args.Key == "Escape" ? CloseAsync() : Task.CompletedTask;
+
+    private sealed record PhotoTab(string Key, string Label, PhotoSnapshot Photo, MediaDemand Demand);
+}

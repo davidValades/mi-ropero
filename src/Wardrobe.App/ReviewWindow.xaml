@@ -1,0 +1,95 @@
+<Window x:Class="Wardrobe.App.ReviewWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Revisión manual · Mi Ropero"
+        Width="1180" Height="780" MinWidth="980" MinHeight="650"
+        Background="{StaticResource CanvasBrush}" WindowStartupLocation="CenterOwner">
+    <Window.Resources>
+        <Style TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
+        </Style>
+        <Style TargetType="Button" BasedOn="{StaticResource ModernButton}">
+            <Setter Property="Padding" Value="15,9" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
+            <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+    </Window.Resources>
+
+    <Grid Margin="26">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="20" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <StackPanel>
+            <TextBlock Text="REVISIÓN MANUAL" FontSize="13" FontWeight="Bold" Foreground="{StaticResource AccentBrush}" />
+            <TextBlock Text="Comprueba la salida antes de limpiar las fuentes" FontSize="26" FontWeight="SemiBold" Margin="0,4,0,0" />
+            <TextBlock x:Name="ReviewSummary" Text="Cargando revisiones..." Foreground="{StaticResource MutedBrush}" Margin="0,5,0,0" />
+        </StackPanel>
+
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="250" />
+                <ColumnDefinition Width="18" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="18" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <Border Grid.Column="0" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="14" Padding="12">
+                <ListBox x:Name="ReviewList" BorderThickness="0" Background="Transparent" SelectionChanged="ReviewList_SelectionChanged">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <Border Background="White" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="9" Padding="10" Margin="0,0,0,8">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding Label}" FontWeight="SemiBold" />
+                                    <TextBlock Text="{Binding Reason}" Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </Border>
+
+            <Border Grid.Column="2" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="14" Padding="14">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <TextBlock Text="Fuente local" FontSize="16" FontWeight="SemiBold" />
+                    <Border Grid.Row="1" Background="{StaticResource SurfaceBrush}" CornerRadius="10" Margin="0,10,0,0">
+                        <Image x:Name="OriginalImage" Stretch="Uniform" />
+                    </Border>
+                </Grid>
+            </Border>
+
+            <Border Grid.Column="4" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="14" Padding="14">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <TextBlock Text="Salida de estudio" FontSize="16" FontWeight="SemiBold" />
+                    <Border Grid.Row="1" Background="{StaticResource SurfaceBrush}" CornerRadius="10" Margin="0,10,0,0">
+                        <Image x:Name="StudioImage" Stretch="Uniform" />
+                    </Border>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <DockPanel Grid.Row="3" Margin="0,18,0,0">
+            <TextBlock x:Name="ActionStatus" Text="Las fuentes externas no se modifican." Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" TextWrapping="Wrap" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button x:Name="AdjustCropButton" Content="Ajustar encuadre" Margin="0,0,10,0" Click="AdjustCropButton_Click" />
+                <Button x:Name="ApproveButton" Content="Aprobar presentación" Style="{StaticResource PrimaryButton}" Margin="0,0,10,0" Click="ApproveButton_Click" />
+                <Button x:Name="DeleteSourceButton" Content="Eliminar copia local" Foreground="#8A3939" Margin="0,0,10,0" Click="DeleteSourceButton_Click" />
+                <Button Content="Cerrar" Click="Close_Click" />
+            </StackPanel>
+        </DockPanel>
+    </Grid>
+</Window>

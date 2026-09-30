@@ -1,0 +1,39 @@
+using System.Net.Http.Json;
+using System.Text.Json;
+using Wardrobe.Contracts;
+
+namespace Wardrobe.Web.Sync;
+
+public sealed class HttpWardrobeApiClient(HttpClient http) : IWardrobeApiClient
+{
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    public async Task<IReadOnlyList<SyncOperationReceipt>> PushAsync(SyncPushRequest request, CancellationToken cancellationToken)
+    {
+        using var response = await http.PostAsJsonAsync("/api/sync/push", request, Json, cancellationToken);
+        await EnsureSuccessAsync(response, cancellationToken);
+        return await response.Content.ReadFromJsonAsync<List<SyncOperationReceipt>>(Json, cancellationToken)
+            ?? throw new InvalidDataException("La API devolvió una respuesta de sincronización incompleta.");
+    }
+
+    public async Task<SyncPullResponse> PullAsync(long afterRevision, CancellationToken cancellationToken)
+    {
+        using var response = await http.GetAsync($"/api/sync/pull?after={afterRevision}", cancellationToken);
+        await EnsureSuccessAsync(response, cancellationToken);
+        return await response.Content.ReadFromJsonAsync<SyncPullResponse>(Json, cancellationToken)
+            ?? throw new InvalidDataException("La API devolvió un catálogo incompleto.");
+    }
+
+    private static async Task EnsureSuccessAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        if (response.IsSuccessStatusCode)
+            return;
+
+        var error = await response.Content.ReadFromJsonAsync<ApiErrorResponse>(Json, cancellationToken);
+        throw error is null
+            ? new SyncApiException("sync_request_failed", "No se ha podido sincronizar el armario.")
+            : new SyncApiException(error.Code, error.Message);
+    }
+
+    private sealed record ApiErrorResponse(string Code, string Message);
+}

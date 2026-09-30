@@ -1,0 +1,69 @@
+@page "/emparejar"
+@inject WebAuthenticationState Authentication
+
+<PageTitle>Emparejar dispositivo · Mi Ropero</PageTitle>
+
+<section class="auth-panel" aria-labelledby="pair-title">
+    <p class="eyebrow">Añadir dispositivo</p>
+    <h1 id="pair-title">Conecta esta copia privada.</h1>
+    <p class="auth-copy">Escanea el QR desde tu armario o pega aquí el código temporal. El código solo sirve una vez.</p>
+
+    @if (_error is not null)
+    {
+        <p class="notice notice-error" role="alert">@_error</p>
+    }
+    else if (_success)
+    {
+        <p class="notice notice-success" role="status">Dispositivo emparejado. Ya tendrá una copia privada disponible sin conexión.</p>
+    }
+
+    <EditForm Model="this" OnValidSubmit="PairAsync" class="auth-form">
+        <label for="pair-code">Código de emparejamiento</label>
+        <InputText id="pair-code" @bind-Value="_pairingCode" autocomplete="one-time-code" required />
+        <label for="pair-name">Nombre de este dispositivo</label>
+        <InputText id="pair-name" @bind-Value="_deviceName" autocomplete="nickname" required />
+        <button class="button button-primary" type="submit" disabled="@_busy">@(_busy ? "Emparejando…" : "Emparejar con passkey")</button>
+    </EditForm>
+</section>
+
+@code {
+    [SupplyParameterFromQuery(Name = "code")]
+    public string? CodeFromQr { get; set; }
+
+    private string _pairingCode = string.Empty;
+    private string _deviceName = "Este dispositivo";
+    private string? _error;
+    private bool _success;
+    private bool _busy;
+
+    protected override void OnParametersSet()
+    {
+        if (!string.IsNullOrWhiteSpace(CodeFromQr))
+            _pairingCode = CodeFromQr.Trim();
+    }
+
+    private async Task PairAsync()
+    {
+        _busy = true;
+        _error = null;
+
+        try
+        {
+            await Authentication.PairDeviceAsync(_pairingCode, _deviceName, CancellationToken.None);
+            _pairingCode = string.Empty;
+            _success = true;
+        }
+        catch (IdentityApiException)
+        {
+            _error = "El código ha caducado o ya se ha usado";
+        }
+        catch (Exception)
+        {
+            _error = "No se ha podido emparejar este dispositivo. Comprueba la conexión e inténtalo de nuevo.";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

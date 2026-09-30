@@ -1,0 +1,116 @@
+@page "/armario"
+@inject WebAuthenticationState Authentication
+@inject PwaWardrobeState Wardrobe
+
+<PageTitle>Armario · Mi Ropero</PageTitle>
+
+@if (_loading)
+{
+    <section class="page-loading" aria-live="polite">Abriendo tu copia privada…</section>
+}
+else if (_availability != AuthenticationAvailability.Authenticated)
+{
+    <section class="empty-state" aria-live="polite">
+        <p class="eyebrow">Copia privada</p>
+        <h1>@(_availability == AuthenticationAvailability.ConnectionRequired ? "Necesitas conexión la primera vez." : "Inicia sesión para ver tu armario.")</h1>
+        <p>Cuando este dispositivo tenga una copia descargada, podrás consultar el armario sin conexión.</p>
+        <a class="button button-primary" href="/signin">Entrar con passkey</a>
+    </section>
+}
+else
+{
+    <section class="page-heading">
+        <div>
+            <p class="eyebrow">Tu armario</p>
+            <h1>Elige con calma.</h1>
+            <p>Consulta tus prendas, abre sus detalles y deja que el creador de outfits ordene las combinaciones por armonía.</p>
+        </div>
+        <SyncStatusPill Status="Wardrobe.LastSyncStatus" PendingCount="Wardrobe.Local.Outbox.Count" />
+    </section>
+
+    <nav class="section-navigation" aria-label="Secciones del ropero">
+        <a class="is-active" href="/armario">Armario</a>
+        <a href="/crear-outfit">Crear outfit</a>
+        <a href="/seguridad">Seguridad</a>
+    </nav>
+
+    <section class="catalog-controls" aria-label="Filtros del armario">
+        <label class="search-field">
+            <span>Buscar</span>
+            <input type="search" placeholder="Marca, color, tipo…" @bind="_query" @bind:event="oninput" />
+        </label>
+        <div class="filter-chips" aria-label="Filtrar por categoría">
+            <button class="filter-chip @(_category is null ? "is-active" : "")" type="button" @onclick="() => _category = null">Todo</button>
+            @foreach (var category in Categories)
+            {
+                <button class="filter-chip @(string.Equals(_category, category, StringComparison.Ordinal) ? "is-active" : "")" type="button" @onclick="() => _category = category">@category</button>
+            }
+        </div>
+    </section>
+
+    @if (FilteredGarments.Count == 0)
+    {
+        <section class="catalog-empty">
+            <h2>No hay prendas con este filtro.</h2>
+            <p>Prueba otra categoría o borra la búsqueda.</p>
+        </section>
+    }
+    else
+    {
+        <section class="garment-grid" aria-label="Prendas disponibles">
+            @foreach (var garment in FilteredGarments)
+            {
+                var snapshot = Wardrobe.FindGarmentSnapshot(garment.Id);
+                if (snapshot is not null)
+                {
+                    <GarmentCard @key="snapshot.Id" Garment="snapshot" CardId="@($"garment-{snapshot.Id}")" OnActivate="OpenGarment" />
+                }
+            }
+        </section>
+    }
+
+    <LibraryDownloadPanel />
+
+    <GarmentDetailsModal Garment="_selectedGarment" IsOpen="@(_selectedGarment is not null)" ReturnFocusId="_returnFocusId" OnClose="CloseModalAsync" />
+}
+
+@code {
+    private AuthenticationAvailability _availability;
+    private bool _loading = true;
+    private string? _query;
+    private string? _category;
+    private GarmentSnapshot? _selectedGarment;
+    private string? _returnFocusId;
+
+    private IReadOnlyList<string> Categories => Wardrobe.VisibleGarments
+        .Select(garment => garment.Category)
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .OrderBy(category => category, StringComparer.CurrentCulture)
+        .ToArray();
+
+    private IReadOnlyList<Wardrobe.Domain.ClothingItem> FilteredGarments => Wardrobe.Filter(new Wardrobe.Domain.CatalogFilter(_query, _category));
+
+    protected override async Task OnInitializedAsync()
+    {
+        _availability = await Authentication.GetAvailabilityAsync(CancellationToken.None);
+        if (_availability == AuthenticationAvailability.Authenticated)
+        {
+            await Wardrobe.LoadAsync(CancellationToken.None);
+            await Wardrobe.SynchronizeAsync(CancellationToken.None);
+        }
+        _loading = false;
+    }
+
+    private Task OpenGarment(GarmentSnapshot garment)
+    {
+        _selectedGarment = garment;
+        _returnFocusId = "garment-" + garment.Id;
+        return Task.CompletedTask;
+    }
+
+    private Task CloseModalAsync()
+    {
+        _selectedGarment = null;
+        return Task.CompletedTask;
+    }
+}

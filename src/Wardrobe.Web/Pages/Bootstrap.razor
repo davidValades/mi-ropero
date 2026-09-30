@@ -1,0 +1,67 @@
+@page "/bootstrap"
+@inject WebAuthenticationState Authentication
+
+<PageTitle>Crear acceso · Mi Ropero</PageTitle>
+
+<section class="auth-panel" aria-labelledby="bootstrap-title">
+    <p class="eyebrow">Primer acceso</p>
+    <h1 id="bootstrap-title">Protege tu armario.</h1>
+    <p class="auth-copy">Introduce el código de un solo uso entregado al preparar tu copia privada. Se consume al crear tu passkey y nunca se guarda en el navegador.</p>
+
+    @if (_error is not null)
+    {
+        <p class="notice notice-error" role="alert">@_error</p>
+    }
+    else if (_recoveryCode is not null)
+    {
+        <div class="recovery-card" role="status">
+            <p class="eyebrow">Guarda este código</p>
+            <strong>@_recoveryCode</strong>
+            <p>Es la única vez que se muestra. Guárdalo en un lugar seguro para recuperar el acceso en otro dispositivo.</p>
+            <a class="button button-primary" href="/armario">He guardado el código</a>
+        </div>
+    }
+    else
+    {
+        <EditForm Model="this" OnValidSubmit="BootstrapAsync" class="auth-form">
+            <label for="bootstrap-token">Código de un solo uso</label>
+            <InputText id="bootstrap-token" @bind-Value="_bootstrapToken" autocomplete="one-time-code" required />
+            <label for="bootstrap-name">Nombre de este dispositivo</label>
+            <InputText id="bootstrap-name" @bind-Value="_deviceName" autocomplete="nickname" required />
+            <button class="button button-primary" type="submit" disabled="@_busy">@(_busy ? "Creando passkey…" : "Crear mi passkey")</button>
+        </EditForm>
+    }
+</section>
+
+@code {
+    private string _bootstrapToken = string.Empty;
+    private string _deviceName = "Este dispositivo";
+    private string? _error;
+    private string? _recoveryCode;
+    private bool _busy;
+
+    private async Task BootstrapAsync()
+    {
+        _busy = true;
+        _error = null;
+
+        try
+        {
+            var session = await Authentication.BootstrapAsync(_bootstrapToken, _deviceName, CancellationToken.None);
+            _bootstrapToken = string.Empty;
+            _recoveryCode = session.RecoveryCode;
+        }
+        catch (IdentityApiException error)
+        {
+            _error = error.Message;
+        }
+        catch (Exception)
+        {
+            _error = "No se ha podido crear la passkey. Comprueba el código y vuelve a intentarlo.";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

@@ -1,0 +1,8 @@
+{
+  "description": "Catálogo mínimo para la prueba publicada de la PWA. No contiene credenciales ni datos reales.",
+  "garments": [
+    { "id": "W001", "category": "Camisa", "brand": "Prueba", "model": "Camisa verde", "primaryColor": 8 },
+    { "id": "W002", "category": "Chino", "brand": "Prueba", "model": "Pantalón blanco", "primaryColor": 2 },
+    { "id": "W003", "category": "Zapatillas", "brand": "Prueba", "model": "Zapatillas azul marino", "primaryColor": 6 }
+  ]
+}

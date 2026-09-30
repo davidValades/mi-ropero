@@ -1,0 +1,71 @@
+services:
+  db:
+    image: postgres:17-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: wardrobe
+      POSTGRES_USER: wardrobe
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run create-secrets.sh first}
+    volumes:
+      - ${WARDROBE_DATA_DIR:-/srv/wardrobe}/postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wardrobe -d wardrobe"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+    networks:
+      - data
+
+  api:
+    build:
+      context: ../..
+      dockerfile: deploy/oracle-free/Dockerfile
+    restart: unless-stopped
+    environment:
+      ConnectionStrings__Wardrobe: "Host=db;Port=5432;Database=wardrobe;Username=wardrobe;Password=${POSTGRES_PASSWORD:?Run create-secrets.sh first}"
+      Database__Provider: PostgreSql
+      Database__ApplyMigrationsOnStart: "true"
+      Passkeys__Domain: ${APP_DOMAIN:?Set APP_DOMAIN in .env}
+      Passkeys__Origin: https://${APP_DOMAIN:?Set APP_DOMAIN in .env}
+      Security__BootstrapTokenHash: ${BOOTSTRAP_TOKEN_HASH:?Run create-secrets.sh first}
+      Storage__Provider: FileSystem
+      Storage__RootPath: /var/lib/wardrobe/photos
+      Sessions__LifetimeDays: "30"
+    volumes:
+      - ${WARDROBE_DATA_DIR:-/srv/wardrobe}/photos:/var/lib/wardrobe/photos
+    depends_on:
+      db:
+        condition: service_healthy
+    expose:
+      - "8080"
+    networks:
+      - proxy
+      - data
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:?Set APP_DOMAIN in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - api
+    networks:
+      - proxy
+
+networks:
+  proxy: {}
+  data:
+    internal: true
+
+volumes:
+  caddy_data: {}
+  caddy_config: {}

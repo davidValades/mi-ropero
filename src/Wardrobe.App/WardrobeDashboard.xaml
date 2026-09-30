@@ -1,0 +1,184 @@
+<UserControl x:Class="Wardrobe.App.WardrobeDashboard"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="{StaticResource CanvasBrush}" Focusable="True"
+             KeyboardNavigation.TabNavigation="Cycle" KeyboardNavigation.ControlTabNavigation="Cycle"
+             PreviewKeyDown="Panel_PreviewKeyDown" Loaded="Panel_Loaded">
+    <UserControl.Resources>
+        <Style TargetType="Button" BasedOn="{StaticResource ModernButton}">
+            <Setter Property="Margin" Value="0,4,8,4" />
+        </Style>
+        <Style TargetType="TextBlock"><Setter Property="Foreground" Value="{StaticResource InkBrush}" /><Setter Property="TextWrapping" Value="Wrap" /></Style>
+        <Style TargetType="TextBox" BasedOn="{StaticResource ModernTextBox}"><Setter Property="Margin" Value="0,6,8,6" /></Style>
+        <Style TargetType="TabItem" BasedOn="{StaticResource ModernTab}" />
+        <Style x:Key="ProposalFilterChip" TargetType="RadioButton">
+            <Setter Property="Margin" Value="0,0,8,8" />
+            <Setter Property="Padding" Value="13,8" />
+            <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Chip" Background="White" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="15" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True"><Setter TargetName="Chip" Property="Background" Value="{StaticResource AccentBrush}"/><Setter TargetName="Chip" Property="BorderBrush" Value="{StaticResource AccentBrush}"/><Setter Property="Foreground" Value="White"/></Trigger>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Chip" Property="BorderBrush" Value="{StaticResource AccentBrush}"/></Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Chip" Property="BorderBrush" Value="{StaticResource InkBrush}"/><Setter TargetName="Chip" Property="BorderThickness" Value="3"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="ProposalSectionExpander" TargetType="Expander">
+            <Setter Property="Margin" Value="0,0,0,12" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Expander">
+                        <StackPanel>
+                            <ToggleButton x:Name="HeaderToggle" IsChecked="{Binding IsExpanded, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}" Content="{TemplateBinding Header}" Background="Transparent" BorderThickness="0" Padding="0" HorizontalContentAlignment="Stretch">
+                                <ToggleButton.Template>
+                                    <ControlTemplate TargetType="ToggleButton">
+                                        <Border x:Name="SectionHeader" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="10" Padding="14,12">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="24"/></Grid.ColumnDefinitions>
+                                                <ContentPresenter Content="{TemplateBinding Content}" VerticalAlignment="Center" Margin="0,0,12,0" />
+                                                <Path x:Name="Chevron" Grid.Column="1" Data="M 0 0 L 6 6 L 12 0" Stroke="{StaticResource AccentBrush}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            </Grid>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsChecked" Value="True"><Setter TargetName="SectionHeader" Property="BorderBrush" Value="{StaticResource AccentBrush}"/><Setter TargetName="Chevron" Property="Data" Value="M 0 6 L 6 0 L 12 6"/></Trigger>
+                                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="SectionHeader" Property="BorderBrush" Value="{StaticResource AccentBrush}"/></Trigger>
+                                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="SectionHeader" Property="BorderBrush" Value="{StaticResource InkBrush}"/><Setter TargetName="SectionHeader" Property="BorderThickness" Value="3"/></Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
+                            </ToggleButton>
+                            <Border x:Name="SectionContent" Background="White" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="10" Padding="14" Margin="0,4,0,0" Visibility="Collapsed">
+                                <ContentPresenter Content="{TemplateBinding Content}" />
+                            </Border>
+                        </StackPanel>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsExpanded" Value="True"><Setter TargetName="SectionContent" Property="Visibility" Value="Visible"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+    <Grid>
+    <Grid x:Name="DashboardContent" Margin="22">
+        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+        <DockPanel Margin="0,0,0,16">
+            <Button x:Name="CloseButton" Content="Cerrar · Esc" DockPanel.Dock="Right" Click="Close_Click" />
+            <StackPanel>
+                <TextBlock Text="MI ARMARIO" FontSize="12" FontWeight="Bold" Foreground="{StaticResource AccentBrush}" />
+                <TextBlock Text="Combina, utiliza y cuida tu ropa" FontSize="25" FontWeight="SemiBold" Margin="0,4,0,0" />
+            </StackPanel>
+        </DockPanel>
+        <TabControl x:Name="Sections" Grid.Row="1" Background="Transparent" BorderBrush="{StaticResource LineBrush}">
+            <TabItem Header="Editor outfit">
+                <Grid Margin="14">
+                    <StackPanel x:Name="CreateChoicePanel" Visibility="Collapsed" VerticalAlignment="Top">
+                        <TextBlock Text="Crea tu outfit" FontSize="24" FontWeight="SemiBold" />
+                        <TextBlock Text="Empieza con cuatro casillas vacías o elige una prenda base para recibir tres propuestas completas." Margin="0,8,0,18" Foreground="{StaticResource MutedBrush}" />
+                        <WrapPanel>
+                            <Button x:Name="CreateBlankButton" Content="Desde cero" Click="CreateBlank_Click" />
+                            <Button x:Name="CreateFromGarmentButton" Content="Elegir prenda base" Click="CreateFromGarment_Click" />
+                        </WrapPanel>
+                    </StackPanel>
+                    <Grid x:Name="OutfitEditor">
+                        <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                        <ScrollViewer x:Name="BuilderScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel>
+                        <DockPanel>
+                            <Button x:Name="NewOutfitButton" Content="Crear otro outfit" DockPanel.Dock="Right" Click="NewOutfit_Click" Style="{StaticResource QuietButton}" />
+                            <TextBlock x:Name="BuilderHeading" Text="Tu outfit, pieza a pieza" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        </DockPanel>
+                        <TextBlock x:Name="BuilderHint" Foreground="{StaticResource MutedBrush}" Margin="0,8,0,12" />
+                        <WrapPanel x:Name="BuilderSlots" />
+                        <TextBlock x:Name="BuilderSummary" Margin="0,4,0,8" />
+                        <Button x:Name="ShufflePiecesButton" Content="Cambiar piezas no fijadas" Click="ShufflePieces_Click" HorizontalAlignment="Left" />
+                        <Button Content="Ver propuestas completas" Click="ViewInspiration_Click" HorizontalAlignment="Left" Style="{StaticResource QuietButton}" />
+                        </StackPanel>
+                        </ScrollViewer>
+                        <Border x:Name="BuilderFooter" Grid.Row="1" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,10,0,0">
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                <StackPanel><TextBlock Text="Nombre del outfit"/><TextBox x:Name="BuilderNameBox" MaxLength="100" ToolTip="Nombre del outfit" AutomationProperties.Name="Nombre del outfit" /></StackPanel>
+                                <Button x:Name="SaveBuiltOutfitButton" Grid.Column="1" Content="Guardar mi conjunto" Click="SaveBuiltOutfit_Click" Style="{StaticResource PrimaryButton}" VerticalAlignment="Bottom" Margin="0,6,8,6" />
+                                <Button x:Name="ViewMyOutfitsButton" Grid.Column="2" Content="Mis outfits" Click="ViewMyOutfits_Click" VerticalAlignment="Bottom" Margin="0,6,0,6" />
+                            </Grid>
+                        </Border>
+                    </Grid>
+                </Grid>
+            </TabItem>
+            <TabItem Header="Mis outfits">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Margin="18">
+                        <DockPanel Margin="0,0,0,12"><Button x:Name="CreateSavedOutfitButton" Content="Crear outfit" DockPanel.Dock="Right" Click="NewOutfit_Click" Style="{StaticResource PrimaryButton}"/><TextBlock Text="Tus outfits guardados" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" /></DockPanel>
+                        <TextBlock Text="Los conjuntos se conservan aunque alguna prenda esté para lavar o en la papelera; se indica en su tarjeta." Foreground="{StaticResource MutedBrush}" Margin="0,0,0,12" />
+                        <StackPanel x:Name="FavoriteCards" />
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+            <TabItem Header="Actividad">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Margin="18">
+                        <TextBlock Text="Uso de tu armario" FontSize="18" FontWeight="SemiBold" />
+                        <TextBlock x:Name="ActivitySummary" Foreground="{StaticResource MutedBrush}" Margin="0,8,0,12" />
+                        <ComboBox x:Name="ActivitySort" SelectionChanged="ActivitySort_Changed" SelectedIndex="0" HorizontalAlignment="Left" MinWidth="230" Padding="8" Margin="0,0,0,12">
+                            <ComboBoxItem Content="Menos utilizadas primero" /><ComboBoxItem Content="Más utilizadas primero" />
+                        </ComboBox>
+                        <StackPanel x:Name="ActivityCards" />
+                        <TextBlock Text="Historial · últimos 100 registros" FontSize="18" FontWeight="SemiBold" Margin="0,22,0,12" />
+                        <StackPanel x:Name="HistoryCards" />
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+            <TabItem x:Name="MaintenanceTab" Header="Papelera y copias">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Margin="18">
+                        <TextBlock Text="Copia de seguridad completa" FontSize="18" FontWeight="SemiBold" />
+                        <TextBlock Text="Guarda en un ZIP el catálogo, los favoritos, los usos y todas las fotografías originales y de estudio, incluidas las de la papelera. Guarda otra copia fuera de este equipo para protegerte de una avería." Foreground="{StaticResource MutedBrush}" Margin="0,8,0,8" />
+                        <Button x:Name="BackupButton" Content="Crear copia completa" Click="Backup_Click" HorizontalAlignment="Left" />
+                        <TextBlock x:Name="BackupLocation" Foreground="{StaticResource MutedBrush}" Margin="0,8,0,16" />
+                        <TextBlock Text="Papelera" FontSize="18" FontWeight="SemiBold" />
+                        <TextBlock Text="Restaurar recupera la ficha, sus fotos y su historial. No se borran archivos de forma permanente desde este panel." Foreground="{StaticResource MutedBrush}" Margin="0,8,0,12" />
+                        <StackPanel x:Name="TrashCards" />
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+            <TabItem Header="Propuestas">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Margin="18">
+                        <TextBlock x:Name="AnchorText" FontSize="18" FontWeight="SemiBold" />
+                        <TextBlock Text="Elige una estrategia para verla primero o abre Todas para compararlas. Cada sección explica cómo usar su armonía de color; personaliza una propuesta para cambiar solo las piezas que quieras." Foreground="{StaticResource MutedBrush}" Margin="0,8,0,12" />
+                        <Button Content="Volver al editor" Click="BackToEditor_Click" HorizontalAlignment="Left" />
+                        <TextBlock x:Name="ProposalFilterHeading" Text="Explora por estilo" FontWeight="SemiBold" Margin="0,12,0,8" Visibility="Collapsed" />
+                        <WrapPanel x:Name="ProposalQuickFilters" Visibility="Collapsed" />
+                        <StackPanel x:Name="OutfitCards" />
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+        </TabControl>
+        <TextBlock x:Name="PanelStatus" Grid.Row="2" Margin="0,12,0,0" Foreground="{StaticResource AccentBrush}" />
+    </Grid>
+        <Border x:Name="OutfitDiscardBar" Visibility="Collapsed" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="12" Padding="24" Margin="24" MaxWidth="560" VerticalAlignment="Center" Panel.ZIndex="2" KeyboardNavigation.TabNavigation="Cycle">
+            <StackPanel>
+                <TextBlock Text="Tienes un outfit sin guardar. ¿Descartar los cambios?" FontSize="18" FontWeight="SemiBold" />
+                <WrapPanel Margin="0,12,0,0">
+                    <Button x:Name="ContinueOutfitButton" Content="Seguir editando" Click="ContinueOutfit_Click" Style="{StaticResource PrimaryButton}" />
+                    <Button x:Name="DiscardOutfitButton" Content="Descartar" Click="DiscardOutfit_Click" />
+                </WrapPanel>
+            </StackPanel>
+        </Border>
+        <Grid x:Name="PickerOverlay" Visibility="Collapsed" KeyboardNavigation.TabNavigation="Cycle" KeyboardNavigation.ControlTabNavigation="Cycle">
+            <Border x:Name="PickerBackdrop" Background="#88000000" MouseLeftButtonDown="PickerBackdrop_Click" />
+            <Border Margin="28" MaxWidth="1000" Background="{StaticResource CanvasBrush}" CornerRadius="12" Padding="20">
+                <ContentControl x:Name="PickerHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

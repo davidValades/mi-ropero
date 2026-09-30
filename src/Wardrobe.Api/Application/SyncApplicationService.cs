@@ -1,0 +1,279 @@
+using System.Data;
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Wardrobe.Api.Storage;
+using Wardrobe.Contracts;
+
+namespace Wardrobe.Api.Application;
+
+public sealed class SyncApplicationService(WardrobeDbContext db, IClock clock, IBlobStore blobs)
+{
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    public async Task<IReadOnlyList<SyncOperationReceipt>> PushAsync(
+        Guid ownerId,
+        Guid deviceId,
+        SyncPushRequest request,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        await EnsureAuthorizedDeviceAsync(ownerId, deviceId, cancellationToken);
+
+        var receipts = new List<SyncOperationReceipt>();
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        foreach (var operation in request.Operations)
+        {
+            var existing = await db.SyncOperations.SingleOrDefaultAsync(candidate => candidate.OperationId == operation.OperationId, cancellationToken);
+            if (existing is not null)
+            {
+                if (existing.OwnerId != ownerId || existing.DeviceId != deviceId)
+                    throw new UnauthorizedAccessException("La operación pertenece a otro dispositivo.");
+                receipts.Add(existing.ToReceipt());
+                continue;
+            }
+
+            try
+            {
+                receipts.Add(await ApplyNewOperationAsync(ownerId, deviceId, operation, cancellationToken));
+            }
+            catch (OperationRejectedException rejection)
+            {
+                receipts.Add(RecordRejectedOperation(ownerId, deviceId, operation, rejection.Code));
+            }
+
+            // Persist each queued operation inside the enclosing transaction. This makes the
+            // newly allocated revision and entity state visible to the next operation in the
+            // same ordered batch, while preserving all-or-nothing transaction semantics.
+            await db.SaveChangesAsync(cancellationToken);
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+        return receipts;
+    }
+
+    public async Task<SyncPullResponse> PullAsync(Guid ownerId, long cursor, CancellationToken cancellationToken)
+    {
+        if (cursor < 0) throw new ArgumentOutOfRangeException(nameof(cursor));
+
+        var changes = await db.SyncRevisions
+            .Where(revision => revision.OwnerId == ownerId && revision.Revision > cursor)
+            .OrderBy(revision => revision.Revision)
+            .Select(revision => new SyncChange(
+                revision.Revision,
+                revision.EntityKind,
+                revision.EntityId,
+                revision.Kind,
+                revision.EntityVersion,
+                revision.AcceptedAtUtc,
+                revision.PayloadJson))
+            .ToListAsync(cancellationToken);
+
+        return new SyncPullResponse(changes.Count == 0 ? cursor : changes[^1].ServerRevision, changes);
+    }
+
+    private async Task EnsureAuthorizedDeviceAsync(Guid ownerId, Guid deviceId, CancellationToken cancellationToken)
+    {
+        if (ownerId == Guid.Empty || deviceId == Guid.Empty || !await db.Devices.AnyAsync(
+                device => device.Id == deviceId && device.OwnerId == ownerId && device.RevokedAtUtc == null,
+                cancellationToken))
+            throw new UnauthorizedAccessException("El dispositivo no está autorizado.");
+    }
+
+    private async Task<SyncOperationReceipt> ApplyNewOperationAsync(
+        Guid ownerId,
+        Guid deviceId,
+        SyncOperation operation,
+        CancellationToken cancellationToken)
+    {
+        ValidateOperationIdentity(deviceId, operation);
+        await ValidatePayloadAndMediaAsync(ownerId, operation, cancellationToken);
+
+        var state = await db.EntityStates.SingleOrDefaultAsync(candidate =>
+            candidate.EntityKind == operation.EntityKind && candidate.EntityId == operation.EntityId, cancellationToken);
+        if (state is not null && state.OwnerId != ownerId)
+            throw new OperationRejectedException("entity_not_found");
+
+        if (state is not null && state.Version != operation.BaseVersion)
+        {
+            if (!await IsIncomingWinnerAsync(state, operation, cancellationToken))
+            {
+                db.EntityHistory.Add(new EntityHistoryEntity
+                {
+                    Id = Guid.NewGuid(),
+                    OwnerId = ownerId,
+                    EntityKind = operation.EntityKind,
+                    EntityId = operation.EntityId,
+                    ReplacedVersion = operation.BaseVersion,
+                    ServerRevision = state.LastServerRevision,
+                    PayloadJson = operation.PayloadJson,
+                    RecordedAtUtc = clock.UtcNow
+                });
+                return RecordRejectedOperation(ownerId, deviceId, operation, "conflict_lost");
+            }
+
+            db.EntityHistory.Add(new EntityHistoryEntity
+            {
+                Id = Guid.NewGuid(),
+                OwnerId = ownerId,
+                EntityKind = state.EntityKind,
+                EntityId = state.EntityId,
+                ReplacedVersion = state.Version,
+                ServerRevision = state.LastServerRevision,
+                PayloadJson = state.PayloadJson,
+                RecordedAtUtc = clock.UtcNow
+            });
+        }
+
+        var revision = await NextRevisionAsync(cancellationToken);
+        var isDeleted = operation.Kind == SyncOperationKind.Delete;
+        if (state is null)
+        {
+            state = new EntityStateEntity
+            {
+                OwnerId = ownerId,
+                EntityKind = operation.EntityKind,
+                EntityId = operation.EntityId
+            };
+            db.EntityStates.Add(state);
+        }
+
+        state.Version = state.Version + 1;
+        state.IsDeleted = isDeleted;
+        state.DeletedAtUtc = isDeleted ? clock.UtcNow : null;
+        state.PayloadJson = operation.PayloadJson;
+        state.LastServerRevision = revision;
+        state.ClientChangedAtUtc = operation.ClientChangedAtUtc;
+
+        var acceptedAt = clock.UtcNow;
+        db.SyncOperations.Add(new SyncOperationEntity
+        {
+            OperationId = operation.OperationId,
+            OwnerId = ownerId,
+            DeviceId = deviceId,
+            EntityKind = operation.EntityKind,
+            EntityId = operation.EntityId,
+            Kind = operation.Kind,
+            BaseVersion = operation.BaseVersion,
+            ClientChangedAtUtc = operation.ClientChangedAtUtc,
+            PayloadJson = operation.PayloadJson,
+            ServerRevision = revision,
+            AcceptedAtUtc = acceptedAt,
+            Status = SyncApplyStatus.Applied
+        });
+        db.SyncRevisions.Add(new SyncRevisionEntity
+        {
+            Revision = revision,
+            OwnerId = ownerId,
+            OperationId = operation.OperationId,
+            EntityKind = operation.EntityKind,
+            EntityId = operation.EntityId,
+            Kind = operation.Kind,
+            EntityVersion = state.Version,
+            AcceptedAtUtc = acceptedAt,
+            PayloadJson = operation.PayloadJson
+        });
+
+        return new SyncOperationReceipt(operation.OperationId, SyncApplyStatus.Applied, revision, null);
+    }
+
+    private async Task<bool> IsIncomingWinnerAsync(EntityStateEntity state, SyncOperation operation, CancellationToken cancellationToken)
+    {
+        var timestampComparison = operation.ClientChangedAtUtc.CompareTo(state.ClientChangedAtUtc);
+        if (timestampComparison != 0) return timestampComparison > 0;
+
+        var priorOperationId = await db.SyncRevisions
+            .Where(revision => revision.Revision == state.LastServerRevision)
+            .Select(revision => revision.OperationId)
+            .SingleAsync(cancellationToken);
+        return string.CompareOrdinal(operation.OperationId.ToString("N"), priorOperationId.ToString("N")) > 0;
+    }
+
+    private async Task<long> NextRevisionAsync(CancellationToken cancellationToken)
+    {
+        var latest = await db.SyncRevisions
+            .OrderByDescending(revision => revision.Revision)
+            .Select(revision => (long?)revision.Revision)
+            .FirstOrDefaultAsync(cancellationToken);
+        return (latest ?? 0) + 1;
+    }
+
+    private SyncOperationReceipt RecordRejectedOperation(Guid ownerId, Guid deviceId, SyncOperation operation, string code)
+    {
+        db.SyncOperations.Add(new SyncOperationEntity
+        {
+            OperationId = operation.OperationId,
+            OwnerId = ownerId,
+            DeviceId = deviceId,
+            EntityKind = operation.EntityKind,
+            EntityId = operation.EntityId,
+            Kind = operation.Kind,
+            BaseVersion = operation.BaseVersion,
+            ClientChangedAtUtc = operation.ClientChangedAtUtc,
+            PayloadJson = operation.PayloadJson,
+            AcceptedAtUtc = clock.UtcNow,
+            Status = SyncApplyStatus.Rejected,
+            Detail = code
+        });
+        return new SyncOperationReceipt(operation.OperationId, SyncApplyStatus.Rejected, 0, code);
+    }
+
+    private static void ValidateOperationIdentity(Guid deviceId, SyncOperation operation)
+    {
+        if (operation.OperationId == Guid.Empty || operation.DeviceId != deviceId || string.IsNullOrWhiteSpace(operation.EntityId) || operation.BaseVersion < 0)
+            throw new OperationRejectedException("invalid_operation");
+    }
+
+    private async Task ValidatePayloadAndMediaAsync(Guid ownerId, SyncOperation operation, CancellationToken cancellationToken)
+    {
+        try
+        {
+            switch (operation.EntityKind)
+            {
+                case SyncEntityKind.Garment:
+                    var garment = JsonSerializer.Deserialize<GarmentSnapshot>(operation.PayloadJson, Json);
+                    if (garment is null || !string.Equals(garment.Id, operation.EntityId, StringComparison.Ordinal))
+                        throw new OperationRejectedException("invalid_payload");
+                    foreach (var photo in garment.Photos ?? [])
+                    {
+                        if (string.IsNullOrWhiteSpace(photo.Sha256) || !await blobs.ExistsAsync(ownerId, photo.Sha256, cancellationToken))
+                            throw new OperationRejectedException("media_not_found");
+                        if (!string.IsNullOrWhiteSpace(photo.SourceSha256) &&
+                            !await blobs.ExistsAsync(ownerId, photo.SourceSha256, cancellationToken))
+                            throw new OperationRejectedException("media_not_found");
+                    }
+                    break;
+                case SyncEntityKind.Outfit:
+                    var outfit = JsonSerializer.Deserialize<OutfitSnapshot>(operation.PayloadJson, Json);
+                    if (outfit is null || !string.Equals(outfit.Id, operation.EntityId, StringComparison.Ordinal))
+                        throw new OperationRejectedException("invalid_payload");
+                    break;
+                case SyncEntityKind.Favorite:
+                    var favorite = JsonSerializer.Deserialize<FavoriteSnapshot>(operation.PayloadJson, Json);
+                    if (favorite is null || !string.Equals(favorite.ItemId, operation.EntityId, StringComparison.Ordinal))
+                        throw new OperationRejectedException("invalid_payload");
+                    break;
+                case SyncEntityKind.Wear:
+                    if (JsonSerializer.Deserialize<WearSnapshot>(operation.PayloadJson, Json) is null)
+                        throw new OperationRejectedException("invalid_payload");
+                    break;
+                default:
+                    throw new OperationRejectedException("invalid_operation");
+            }
+        }
+        catch (JsonException)
+        {
+            throw new OperationRejectedException("invalid_payload");
+        }
+    }
+
+    private sealed class OperationRejectedException(string code) : Exception
+    {
+        public string Code { get; } = code;
+    }
+}
+
+internal static class SyncOperationEntityExtensions
+{
+    public static SyncOperationReceipt ToReceipt(this SyncOperationEntity operation) =>
+        new(operation.OperationId, operation.Status, operation.ServerRevision, operation.Detail);
+}

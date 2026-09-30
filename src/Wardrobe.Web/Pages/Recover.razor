@@ -1,0 +1,61 @@
+@page "/recover"
+@inject WebAuthenticationState Authentication
+
+<PageTitle>Recuperar acceso · Mi Ropero</PageTitle>
+
+<section class="auth-panel" aria-labelledby="recover-title">
+    <p class="eyebrow">Recuperar acceso</p>
+    <h1 id="recover-title">Vuelve a entrar de forma segura.</h1>
+    <p class="auth-copy">Usa el código de recuperación que guardaste al crear tu cuenta. Después crearás una passkey nueva para este dispositivo.</p>
+
+    @if (_error is not null)
+    {
+        <p class="notice notice-error" role="alert">@_error</p>
+    }
+    else if (_success)
+    {
+        <p class="notice notice-success" role="status">Passkey creada. Este dispositivo ya tiene una copia privada para usar sin conexión.</p>
+    }
+
+    <EditForm Model="this" OnValidSubmit="RecoverAsync" class="auth-form">
+        <label for="recovery-code">Código de recuperación</label>
+        <InputText id="recovery-code" @bind-Value="_recoveryCode" autocomplete="one-time-code" required />
+        <label for="recovery-name">Nombre de este dispositivo</label>
+        <InputText id="recovery-name" @bind-Value="_deviceName" autocomplete="nickname" required />
+        <button class="button button-primary" type="submit" disabled="@_busy">@(_busy ? "Creando passkey…" : "Recuperar con passkey")</button>
+    </EditForm>
+    <a class="text-link" href="/signin">Volver a iniciar sesión</a>
+</section>
+
+@code {
+    private string _recoveryCode = string.Empty;
+    private string _deviceName = "Este dispositivo";
+    private string? _error;
+    private bool _success;
+    private bool _busy;
+
+    private async Task RecoverAsync()
+    {
+        _busy = true;
+        _error = null;
+
+        try
+        {
+            await Authentication.RecoverAsync(_recoveryCode, _deviceName, CancellationToken.None);
+            _recoveryCode = string.Empty;
+            _success = true;
+        }
+        catch (IdentityApiException error)
+        {
+            _error = error.Message;
+        }
+        catch (Exception)
+        {
+            _error = "No se ha podido recuperar el acceso. Comprueba el código e inténtalo de nuevo.";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

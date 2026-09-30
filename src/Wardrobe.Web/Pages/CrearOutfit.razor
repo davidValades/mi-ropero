@@ -1,0 +1,298 @@
+@page "/crear-outfit"
+@using Wardrobe.Domain
+@inject WebAuthenticationState Authentication
+@inject PwaWardrobeState Wardrobe
+
+<PageTitle>Crear outfit · Mi Ropero</PageTitle>
+
+@if (_loading)
+{
+    <section class="page-loading" aria-live="polite">Preparando el creador de outfits…</section>
+}
+else if (_availability != AuthenticationAvailability.Authenticated)
+{
+    <section class="empty-state" aria-live="polite">
+        <p class="eyebrow">Creador privado</p>
+        <h1>Inicia sesión antes de crear un outfit.</h1>
+        <p>Después podrás guardar tus combinaciones aunque te quedes sin conexión.</p>
+        <a class="button button-primary" href="/signin">Entrar con passkey</a>
+    </section>
+}
+else
+{
+    <section class="page-heading">
+        <div>
+            <p class="eyebrow">Creador de outfits</p>
+            <h1>Empieza por una prenda.</h1>
+            <p>Las siguientes opciones se ordenan con el mismo motor cromático de tu app de escritorio.</p>
+        </div>
+        <SyncStatusPill Status="Wardrobe.LastSyncStatus" PendingCount="Wardrobe.Local.Outbox.Count" />
+    </section>
+
+    <nav class="section-navigation" aria-label="Secciones del ropero">
+        <a href="/armario">Armario</a>
+        <a class="is-active" href="/crear-outfit">Crear outfit</a>
+        <a href="/seguridad">Seguridad</a>
+    </nav>
+
+    @if (Wardrobe.SelectedBaseId is null || _selectingBase)
+    {
+        <section class="base-picker" aria-labelledby="base-picker-title">
+            <div class="section-heading-inline">
+                <div>
+                    <p class="eyebrow">Paso 1</p>
+                    <h2 id="base-picker-title">Elige la prenda base</h2>
+                </div>
+                @if (Wardrobe.SelectedBaseId is not null)
+                {
+                    <button class="button button-quiet" type="button" @onclick="() => _selectingBase = false">Mantener la actual</button>
+                }
+            </div>
+            <div class="garment-grid">
+                @foreach (var garment in Wardrobe.VisibleGarments)
+                {
+                    var snapshot = Wardrobe.FindGarmentSnapshot(garment.Id);
+                    if (snapshot is not null)
+                    {
+                        <GarmentCard @key="snapshot.Id" Garment="snapshot" CardId="@($"base-{snapshot.Id}")" OnActivate="SelectBaseAsync" />
+                    }
+                }
+            </div>
+        </section>
+    }
+    else if (Wardrobe.Composer is not null)
+    {
+        <section class="base-summary">
+            <div>
+                <p class="eyebrow">Prenda base</p>
+                <strong>@Wardrobe.SelectedBaseId</strong>
+            </div>
+            <button class="button button-quiet" type="button" @onclick="() => _selectingBase = true">Cambiar prenda</button>
+        </section>
+
+        <section class="harmony-guide" aria-labelledby="harmony-guide-title">
+            <h2 id="harmony-guide-title">Cómo leer las combinaciones</h2>
+            <p><strong>Fácil y equilibrada</strong> usa neutros; <strong>Tonal y análoga</strong> mantiene colores cercanos; <strong>Contraste medido</strong> añade un acento y equilibra el resto.</p>
+        </section>
+
+        <section class="proposal-list" aria-label="Propuestas de combinación">
+            @foreach (var proposal in Wardrobe.Groups)
+            {
+                <ProposalGroup @key="proposal.Intent" Proposal="proposal" SnapshotFor="Wardrobe.FindGarmentSnapshot" OnOpen="OpenGarment" />
+            }
+        </section>
+
+        <section class="composer-panel" aria-labelledby="composer-title">
+            <p class="eyebrow">Paso 2</p>
+            <h2 id="composer-title">Ajusta tu outfit</h2>
+            <p>Elige cómo quieres combinar cada categoría. Las opciones mantienen el orden recomendado por color.</p>
+            @foreach (var group in OutfitComposer.Slots)
+            {
+                var selected = Wardrobe.Composer.Selected(group);
+                var candidates = Wardrobe.Composer.RecommendedCandidates(group);
+                <section class="composer-slot" @key="group">
+                    <div class="composer-slot-heading">
+                        <h3>@GroupLabel(group)</h3>
+                        @if (Wardrobe.Composer.IsLocked(group)) { <span>Base fijada</span> }
+                    </div>
+                    @if (candidates.Count == 0)
+                    {
+                        <p class="muted">No tienes prendas disponibles para esta categoría.</p>
+                    }
+                    else
+                    {
+                        <div class="strategy-filters" role="group" aria-label="Filtrar @GroupLabel(group) por armonía">
+                            <button class="filter-chip @(IsShowingAll(group) ? "is-active" : "")" type="button" aria-pressed="@IsShowingAll(group)" @onclick="() => ExpandAll(group)">Todas</button>
+                            @foreach (var intent in StrategyIntents)
+                            {
+                                <button class="filter-chip @(IsFocused(group, intent) ? "is-active" : "")" type="button" aria-pressed="@IsFocused(group, intent)" @onclick="() => FocusStrategy(group, intent)">@StrategyTitle(intent)</button>
+                            }
+                        </div>
+                        <div class="candidate-strategies">
+                            @foreach (var intent in StrategyIntents)
+                            {
+                                var items = CandidatesFor(candidates, intent);
+                                if (IsVisible(group, intent))
+                                {
+                                    <section class="candidate-strategy">
+                                        <button class="strategy-heading" type="button" aria-expanded="@IsExpanded(group, intent)" @onclick="() => ToggleStrategy(group, intent)">
+                                            <span><strong>@StrategyTitle(intent)</strong><small>@StrategyGuide(intent)</small></span>
+                                            <span class="proposal-count">@items.Count @(items.Count == 1 ? "prenda" : "prendas") <span aria-hidden="true">@(IsExpanded(group, intent) ? "−" : "+")</span></span>
+                                        </button>
+                                        @if (IsExpanded(group, intent))
+                                        {
+                                            @if (items.Count == 0)
+                                            {
+                                                <p class="strategy-empty">No hay prendas de esta categoría en este grupo cromático.</p>
+                                            }
+                                            else
+                                            {
+                                                <div class="candidate-list">
+                                                    @foreach (var candidate in items)
+                                                    {
+                                                        <button class="candidate-button @(selected?.Id == candidate.Item.Id ? "is-selected" : "")" type="button" disabled="@Wardrobe.Composer.IsLocked(group)" @onclick="() => ChooseAsync(group, candidate.Item.Id)">
+                                                            <span>@CandidateName(candidate.Item)</span>
+                                                        </button>
+                                                    }
+                                                </div>
+                                            }
+                                        }
+                                    </section>
+                                }
+                            }
+                        </div>
+                    }
+                </section>
+            }
+
+            <form class="outfit-save-form" @onsubmit="SaveAsync" @onsubmit:preventDefault="true">
+                <label for="outfit-name">Nombre del outfit</label>
+                <input id="outfit-name" @bind="_outfitName" placeholder="Por ejemplo: oficina verde" required />
+                @if (_message is not null)
+                {
+                    <p class="notice @(_error ? "notice-error" : "notice-success")" role="status">@_message</p>
+                }
+                <button class="button button-primary" type="submit">Guardar outfit</button>
+            </form>
+        </section>
+    }
+
+    <GarmentDetailsModal Garment="_selectedGarment" IsOpen="@(_selectedGarment is not null)" ReturnFocusId="_returnFocusId" OnClose="CloseModalAsync" />
+}
+
+@code {
+    private AuthenticationAvailability _availability;
+    private bool _loading = true;
+    private bool _selectingBase;
+    private GarmentSnapshot? _selectedGarment;
+    private string? _returnFocusId;
+    private string _outfitName = string.Empty;
+    private string? _message;
+    private bool _error;
+    private static readonly PaletteIntent[] StrategyIntents = [PaletteIntent.Balanced, PaletteIntent.Related, PaletteIntent.Accent];
+    private readonly Dictionary<CategoryGroup, HashSet<PaletteIntent>> _expandedStrategies = [];
+    private readonly Dictionary<CategoryGroup, PaletteIntent?> _focusedStrategies = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        _availability = await Authentication.GetAvailabilityAsync(CancellationToken.None);
+        if (_availability == AuthenticationAvailability.Authenticated)
+        {
+            await Wardrobe.LoadAsync(CancellationToken.None);
+            await Wardrobe.SynchronizeAsync(CancellationToken.None);
+        }
+        _loading = false;
+    }
+
+    private async Task SelectBaseAsync(GarmentSnapshot garment)
+    {
+        await Wardrobe.SelectBaseAsync(garment.Id, CancellationToken.None);
+        _selectingBase = false;
+        _message = null;
+    }
+
+    private Task ChooseAsync(CategoryGroup group, string garmentId)
+    {
+        Wardrobe.ChooseComposerItem(group, garmentId);
+        return Task.CompletedTask;
+    }
+
+    private HashSet<PaletteIntent> ExpandedFor(CategoryGroup group)
+    {
+        if (!_expandedStrategies.TryGetValue(group, out var expanded))
+        {
+            _expandedStrategies[group] = expanded = [PaletteIntent.Balanced];
+            _focusedStrategies[group] = PaletteIntent.Balanced;
+        }
+        return expanded;
+    }
+
+    private bool IsExpanded(CategoryGroup group, PaletteIntent intent) => ExpandedFor(group).Contains(intent);
+    private bool IsShowingAll(CategoryGroup group) => _focusedStrategies.GetValueOrDefault(group) is null && ExpandedFor(group).Count == StrategyIntents.Length;
+    private bool IsFocused(CategoryGroup group, PaletteIntent intent) => _focusedStrategies.GetValueOrDefault(group) == intent;
+    private bool IsVisible(CategoryGroup group, PaletteIntent intent) => _focusedStrategies.GetValueOrDefault(group) is not { } focused || focused == intent;
+
+    private void ExpandAll(CategoryGroup group)
+    {
+        _focusedStrategies[group] = null;
+        ExpandedFor(group).UnionWith(StrategyIntents);
+    }
+
+    private void FocusStrategy(CategoryGroup group, PaletteIntent intent)
+    {
+        _focusedStrategies[group] = intent;
+        ExpandedFor(group).Add(intent);
+    }
+
+    private void ToggleStrategy(CategoryGroup group, PaletteIntent intent)
+    {
+        var expanded = ExpandedFor(group);
+        if (!expanded.Add(intent)) expanded.Remove(intent);
+        _focusedStrategies[group] = expanded.Count == 1 ? expanded.First() : null;
+    }
+
+    private static List<OutfitCandidate> CandidatesFor(IReadOnlyList<OutfitCandidate> candidates, PaletteIntent intent)
+        => candidates.Where(candidate => StrategyFor(candidate.Harmony) == intent).ToList();
+
+    private static PaletteIntent StrategyFor(OutfitHarmony harmony) => harmony switch
+    {
+        OutfitHarmony.Monochromatic or OutfitHarmony.Analogous => PaletteIntent.Related,
+        OutfitHarmony.Accent or OutfitHarmony.Flexible => PaletteIntent.Accent,
+        _ => PaletteIntent.Balanced
+    };
+
+    private static string StrategyTitle(PaletteIntent intent) => intent switch
+    {
+        PaletteIntent.Balanced => "Fácil y equilibrada",
+        PaletteIntent.Related => "Tonal y análoga",
+        _ => "Contraste medido"
+    };
+
+    private static string StrategyGuide(PaletteIntent intent) => intent switch
+    {
+        PaletteIntent.Balanced => "Neutros y combinaciones fáciles para dejar protagonismo a la prenda elegida.",
+        PaletteIntent.Related => "Misma familia, monocromáticos o tonos cercanos para una transición suave.",
+        _ => "Acentos y contrastes; empieza por una pieza y equilibra el resto con neutros."
+    };
+
+    private async Task SaveAsync()
+    {
+        _message = null;
+        _error = false;
+        try
+        {
+            await Wardrobe.SaveOutfitAsync(_outfitName, CancellationToken.None);
+            _outfitName = string.Empty;
+            _message = "Outfit guardado en este dispositivo. Se sincronizará cuando haya conexión.";
+        }
+        catch (Exception error)
+        {
+            _error = true;
+            _message = error.Message;
+        }
+    }
+
+    private Task OpenGarment(GarmentSnapshot garment)
+    {
+        _selectedGarment = garment;
+        _returnFocusId = "proposal-" + garment.Id;
+        return Task.CompletedTask;
+    }
+
+    private Task CloseModalAsync()
+    {
+        _selectedGarment = null;
+        return Task.CompletedTask;
+    }
+
+    private static string GroupLabel(CategoryGroup group) => group switch
+    {
+        CategoryGroup.Tops => "Parte de arriba",
+        CategoryGroup.Bottoms => "Pantalón",
+        CategoryGroup.Footwear => "Calzado",
+        CategoryGroup.Outerwear => "Capa exterior opcional",
+        _ => group.ToString()
+    };
+
+    private static string CandidateName(ClothingItem item) => string.Join(" ", new[] { item.Brand, item.Model, item.Category }.Where(value => !string.IsNullOrWhiteSpace(value)));
+}

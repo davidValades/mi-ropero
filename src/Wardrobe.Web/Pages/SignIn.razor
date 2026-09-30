@@ -1,0 +1,62 @@
+@page "/signin"
+@inject WebAuthenticationState Authentication
+
+<PageTitle>Entrar · Mi Ropero</PageTitle>
+
+<section class="auth-panel" aria-labelledby="signin-title">
+    <p class="eyebrow">Acceso privado</p>
+    <h1 id="signin-title">Entra con tu passkey.</h1>
+    <p class="auth-copy">Usa la huella, Face ID o el desbloqueo seguro de este dispositivo. No guardamos la passkey ni sus datos de respuesta en el navegador.</p>
+
+    @if (_error is not null)
+    {
+        <p class="notice notice-error" role="alert">@_error</p>
+    }
+    else if (_success)
+    {
+        <p class="notice notice-success" role="status">Este dispositivo ya puede consultar tu copia privada sin conexión.</p>
+        <a class="button button-primary" href="/armario">Abrir mi armario</a>
+    }
+
+    <button class="button button-primary" type="button" disabled="@_busy" @onclick="SignInAsync">
+        @(_busy ? "Abriendo passkey…" : "Entrar con passkey")
+    </button>
+    <nav class="auth-links" aria-label="Opciones de acceso">
+        <a href="/recover">He cambiado de dispositivo</a>
+        <a href="/emparejar">Tengo un código de emparejamiento</a>
+    </nav>
+</section>
+
+@code {
+    private bool _busy;
+    private bool _success;
+    private string? _error;
+
+    private async Task SignInAsync()
+    {
+        _busy = true;
+        _error = null;
+
+        try
+        {
+            await Authentication.SignInAsync(CancellationToken.None);
+            _success = true;
+        }
+        catch (IdentityApiException error)
+        {
+            _error = error.Message;
+        }
+        catch (HttpRequestException)
+        {
+            _error = "Necesitas conexión para entrar por primera vez en este dispositivo.";
+        }
+        catch (Exception)
+        {
+            _error = "No se ha podido abrir tu passkey. Comprueba el desbloqueo del dispositivo e inténtalo de nuevo.";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

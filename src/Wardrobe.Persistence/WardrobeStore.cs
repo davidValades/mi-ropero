@@ -1,0 +1,371 @@
+using Microsoft.Data.Sqlite;
+using Wardrobe.Contracts;
+using Wardrobe.Domain;
+using Wardrobe.Persistence.Sync;
+
+namespace Wardrobe.Persistence;
+
+public sealed partial class WardrobeStore
+{
+    private readonly string _databasePath;
+
+    public WardrobeStore(string databasePath)
+    {
+        if (string.IsNullOrWhiteSpace(databasePath))
+            throw new ArgumentException("La ruta de la base de datos es obligatoria.", nameof(databasePath));
+
+        _databasePath = databasePath;
+    }
+
+    public void Initialize()
+    {
+        var directory = Path.GetDirectoryName(Path.GetFullPath(_databasePath));
+        if (!string.IsNullOrWhiteSpace(directory)) Directory.CreateDirectory(directory);
+
+        using var connection = OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            CREATE TABLE IF NOT EXISTS clothing_items (
+                id TEXT PRIMARY KEY,
+                category TEXT NOT NULL,
+                subcategory TEXT NULL,
+                brand TEXT NULL,
+                model TEXT NULL,
+                size TEXT NULL,
+                materials TEXT NULL,
+                colors TEXT NULL,
+                season TEXT NULL,
+                uses TEXT NULL,
+                price REAL NULL,
+                purchase_year INTEGER NULL,
+                condition INTEGER NOT NULL,
+                notes TEXT NULL
+            );
+            CREATE TABLE IF NOT EXISTS clothing_photos (
+                relative_path TEXT PRIMARY KEY,
+                item_id TEXT NOT NULL REFERENCES clothing_items(id) ON DELETE CASCADE,
+                role INTEGER NOT NULL,
+                source_file_name TEXT NOT NULL,
+                source_relative_path TEXT NOT NULL
+            );
+            """;
+        command.ExecuteNonQuery();
+        InitializeFeatures(connection);
+        LocalSyncJournal.Initialize(connection);
+    }
+
+    public void Save(ClothingItem item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        if (item.PrimaryColor is ColorFamily primary && !Enum.IsDefined(primary)) throw new ArgumentException("Color principal no válido.");
+        if (!Enum.IsDefined(item.Availability) || !Enum.IsDefined(item.SleeveLength))
+            throw new ArgumentException("Disponibilidad o manga no válida.");
+        using var connection = OpenConnection();
+        using var transaction = connection.BeginTransaction();
+
+        WriteItem(connection, transaction, item);
+        var deletedAtUtc = GetDeletedAtUtc(connection, transaction, item.Id);
+        var isDeleted = deletedAtUtc is not null;
+        AppendLocalMutation(
+            connection,
+            transaction,
+            SyncEntityKind.Garment,
+            item.Id,
+            isDeleted ? SyncOperationKind.Delete : SyncOperationKind.Upsert,
+            version => CatalogSnapshotMapper.Serialize(CatalogSnapshotMapper.ToGarment(item, isDeleted, deletedAtUtc, version)),
+            CatalogSnapshotMapper.PhotoRelativePaths(item));
+
+        transaction.Commit();
+    }
+
+    private static void WriteItem(SqliteConnection connection, SqliteTransaction transaction, ClothingItem item)
+    {
+
+        using (var command = connection.CreateCommand())
+        {
+            command.Transaction = transaction;
+            command.CommandText = """
+                INSERT INTO clothing_items
+                    (id, category, subcategory, brand, model, size, materials, colors, season, uses, price, purchase_year, condition, notes, availability, sleeve_length, primary_color, secondary_colors, fit)
+                VALUES
+                    ($id, $category, $subcategory, $brand, $model, $size, $materials, $colors, $season, $uses, $price, $purchase_year, $condition, $notes, $availability, $sleeve, $primary, $secondary, $fit)
+                ON CONFLICT(id) DO UPDATE SET
+                    category = excluded.category,
+                    subcategory = excluded.subcategory,
+                    brand = excluded.brand,
+                    model = excluded.model,
+                    size = excluded.size,
+                    materials = excluded.materials,
+                    fit = excluded.fit,
+                    colors = excluded.colors,
+                    season = excluded.season,
+                    uses = excluded.uses,
+                    price = excluded.price,
+                    purchase_year = excluded.purchase_year,
+                    condition = excluded.condition,
+                    notes = excluded.notes,
+                    availability = excluded.availability,
+                    sleeve_length = excluded.sleeve_length,
+                    primary_color = excluded.primary_color,
+                    secondary_colors = excluded.secondary_colors;
+                """;
+            AddParameter(command, "$id", item.Id);
+            AddParameter(command, "$category", item.Category);
+            AddParameter(command, "$subcategory", item.Subcategory);
+            AddParameter(command, "$brand", item.Brand);
+            AddParameter(command, "$model", item.Model);
+            AddParameter(command, "$size", item.Size);
+            AddParameter(command, "$materials", item.Materials);
+            AddParameter(command, "$fit", item.Fit);
+            AddParameter(command, "$colors", item.Colors);
+            AddParameter(command, "$season", item.Season);
+            AddParameter(command, "$uses", item.Uses);
+            AddParameter(command, "$price", item.Price);
+            AddParameter(command, "$purchase_year", item.PurchaseYear);
+            AddParameter(command, "$condition", (int)item.Condition);
+            AddParameter(command, "$notes", item.Notes);
+            AddParameter(command, "$availability", (int)item.Availability);
+            AddParameter(command, "$primary", item.PrimaryColor is ColorFamily color ? (int)color : null);
+            AddParameter(command, "$secondary", item.SecondaryColors);
+            AddParameter(command, "$sleeve", (int)item.SleeveLength);
+            command.ExecuteNonQuery();
+        }
+
+        using (var deletePhotos = connection.CreateCommand())
+        {
+            deletePhotos.Transaction = transaction;
+            deletePhotos.CommandText = "DELETE FROM clothing_photos WHERE item_id = $item_id;";
+            AddParameter(deletePhotos, "$item_id", item.Id);
+            deletePhotos.ExecuteNonQuery();
+        }
+
+        foreach (var photo in item.Photos)
+        {
+            using var photoCommand = connection.CreateCommand();
+            photoCommand.Transaction = transaction;
+            photoCommand.CommandText = """
+                INSERT INTO clothing_photos
+                    (relative_path, item_id, role, source_file_name, source_relative_path)
+                VALUES ($relative_path, $item_id, $role, $source_file_name, $source_relative_path);
+                """;
+            AddParameter(photoCommand, "$relative_path", photo.RelativePath);
+            AddParameter(photoCommand, "$item_id", item.Id);
+            AddParameter(photoCommand, "$role", (int)photo.Role);
+            AddParameter(photoCommand, "$source_file_name", photo.SourceFileName);
+            AddParameter(photoCommand, "$source_relative_path", photo.SourceRelativePath);
+            photoCommand.ExecuteNonQuery();
+        }
+    }
+
+    public ClothingItem? GetById(string id, bool includeDeleted = false)
+    {
+        using var connection = OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT * FROM clothing_items WHERE id = $id AND ($include = 1 OR deleted_at IS NULL);";
+        AddParameter(command, "$id", id);
+        AddParameter(command, "$include", includeDeleted ? 1 : 0);
+        using var reader = command.ExecuteReader();
+        if (!reader.Read()) return null;
+
+        var item = ReadItem(reader);
+        reader.Close();
+        LoadPhotos(connection, item);
+        return item;
+    }
+
+    public IReadOnlyList<ClothingItem> GetAll(bool includeDeleted = false)
+    {
+        using var connection = OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT * FROM clothing_items WHERE $include = 1 OR deleted_at IS NULL ORDER BY id;";
+        AddParameter(command, "$include", includeDeleted ? 1 : 0);
+        using var reader = command.ExecuteReader();
+        var items = new List<ClothingItem>();
+        while (reader.Read()) items.Add(ReadItem(reader));
+        reader.Close();
+        foreach (var item in items) LoadPhotos(connection, item);
+        return items;
+    }
+
+    public bool Delete(string id)
+    {
+        if (string.IsNullOrWhiteSpace(id))
+            throw new ArgumentException("El identificador es obligatorio.", nameof(id));
+
+        using var connection = OpenConnection();
+        using var transaction = connection.BeginTransaction();
+        var existing = LoadItem(connection, transaction, id.Trim(), includeDeleted: true);
+        if (existing is null) return false;
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "DELETE FROM clothing_items WHERE id = $id;";
+        AddParameter(command, "$id", id.Trim());
+        if (command.ExecuteNonQuery() == 0) return false;
+
+        var deletedAtUtc = DateTimeOffset.UtcNow;
+        AppendLocalMutation(
+            connection,
+            transaction,
+            SyncEntityKind.Garment,
+            existing.Id,
+            SyncOperationKind.Delete,
+            version => CatalogSnapshotMapper.Serialize(CatalogSnapshotMapper.ToGarment(existing, true, deletedAtUtc, version, includePhotos: false)),
+            []);
+        transaction.Commit();
+        return true;
+    }
+
+    public IReadOnlyList<PendingSyncOperation> GetPendingSyncOperations()
+    {
+        using var connection = OpenConnection();
+        return LocalSyncJournal.GetPending(connection);
+    }
+
+    public LocalSyncState GetLocalSyncState()
+    {
+        using var connection = OpenConnection();
+        return LocalSyncJournal.GetState(connection);
+    }
+
+    public IReadOnlyList<SyncConflict> GetSyncConflicts()
+    {
+        using var connection = OpenConnection();
+        return LocalSyncJournal.GetConflicts(connection);
+    }
+
+    public void MarkSyncAcknowledged(IEnumerable<SyncOperationReceipt> receipts)
+    {
+        ArgumentNullException.ThrowIfNull(receipts);
+        using var connection = OpenConnection();
+        using var transaction = connection.BeginTransaction();
+        LocalSyncJournal.MarkAcknowledged(connection, transaction, receipts);
+        transaction.Commit();
+    }
+
+    public Task MarkSyncAcknowledged(IEnumerable<SyncOperationReceipt> receipts, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        MarkSyncAcknowledged(receipts);
+        return Task.CompletedTask;
+    }
+
+    public void ApplyRemoteSnapshot(SyncPullResponse pull)
+    {
+        ArgumentNullException.ThrowIfNull(pull);
+        using var connection = OpenConnection();
+        var appliedCursor = LocalSyncJournal.GetState(connection).Cursor;
+        using var transaction = connection.BeginTransaction();
+        foreach (var change in pull.Changes.OrderBy(change => change.ServerRevision))
+        {
+            if (change.ServerRevision <= appliedCursor) continue;
+            LocalSyncJournal.ResolveIncomingChange(connection, transaction, change);
+            ApplyRemoteChange(connection, transaction, change);
+            LocalSyncJournal.SetEntityVersion(connection, transaction, change.EntityKind, change.EntityId, change.EntityVersion);
+            LocalSyncJournal.SetCursor(connection, transaction, change.ServerRevision);
+            appliedCursor = change.ServerRevision;
+        }
+
+        LocalSyncJournal.SetCursor(connection, transaction, pull.Cursor);
+        transaction.Commit();
+    }
+
+    internal SyncOperation AppendLocalMutation(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        SyncEntityKind entityKind,
+        string entityId,
+        SyncOperationKind kind,
+        Func<long, string> payloadForVersion,
+        IReadOnlyList<string>? photoRelativePaths = null) =>
+        LocalSyncJournal.Append(connection, transaction, entityKind, entityId, kind, payloadForVersion, photoRelativePaths);
+
+    private SqliteConnection OpenConnection()
+    {
+        var connection = new SqliteConnection($"Data Source={_databasePath};Pooling=False");
+        connection.Open();
+        using var pragma = connection.CreateCommand();
+        pragma.CommandText = "PRAGMA foreign_keys = ON;";
+        pragma.ExecuteNonQuery();
+        return connection;
+    }
+
+    private static ClothingItem ReadItem(SqliteDataReader reader)
+    {
+        var item = ClothingItem.Create(reader.GetString(reader.GetOrdinal("id")), reader.GetString(reader.GetOrdinal("category")));
+        item.Subcategory = ReadString(reader, "subcategory");
+        item.Brand = ReadString(reader, "brand");
+        item.Model = ReadString(reader, "model");
+        item.Size = ReadString(reader, "size");
+        item.Materials = ReadString(reader, "materials");
+        item.Fit = ReadString(reader, "fit");
+        item.Colors = ReadString(reader, "colors");
+        item.Season = ReadString(reader, "season");
+        item.Uses = ReadString(reader, "uses");
+        item.Price = reader.IsDBNull(reader.GetOrdinal("price")) ? null : reader.GetDecimal(reader.GetOrdinal("price"));
+        item.SetPurchaseYear(reader.IsDBNull(reader.GetOrdinal("purchase_year")) ? null : reader.GetInt32(reader.GetOrdinal("purchase_year")));
+        item.SetCondition((Condition)reader.GetInt32(reader.GetOrdinal("condition")));
+        item.Notes = ReadString(reader, "notes");
+        item.PrimaryColor = reader.IsDBNull(reader.GetOrdinal("primary_color")) ? null : (ColorFamily)reader.GetInt32(reader.GetOrdinal("primary_color"));
+        item.SecondaryColors = ReadString(reader, "secondary_colors");
+        item.Availability = (Availability)reader.GetInt32(reader.GetOrdinal("availability"));
+        item.SleeveLength = (SleeveLength)reader.GetInt32(reader.GetOrdinal("sleeve_length"));
+        return item;
+    }
+
+    private static void LoadPhotos(SqliteConnection connection, ClothingItem item)
+        => LoadPhotos(connection, item, null);
+
+    private static void LoadPhotos(SqliteConnection connection, ClothingItem item, SqliteTransaction? transaction)
+    {
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "SELECT relative_path, role, source_file_name, source_relative_path FROM clothing_photos WHERE item_id = $item_id ORDER BY relative_path;";
+        AddParameter(command, "$item_id", item.Id);
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            item.AddPhoto(new ClothingPhoto(
+                reader.GetString(0),
+                (PhotoRole)reader.GetInt32(1),
+                reader.GetString(2),
+                reader.GetString(3)));
+        }
+    }
+
+    private static ClothingItem? LoadItem(SqliteConnection connection, SqliteTransaction transaction, string id, bool includeDeleted)
+    {
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "SELECT * FROM clothing_items WHERE id = $id AND ($include = 1 OR deleted_at IS NULL);";
+        AddParameter(command, "$id", id);
+        AddParameter(command, "$include", includeDeleted ? 1 : 0);
+        using var reader = command.ExecuteReader();
+        if (!reader.Read()) return null;
+        var item = ReadItem(reader);
+        reader.Close();
+        LoadPhotos(connection, item, transaction);
+        return item;
+    }
+
+    private static DateTimeOffset? GetDeletedAtUtc(SqliteConnection connection, SqliteTransaction transaction, string id)
+    {
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "SELECT deleted_at FROM clothing_items WHERE id = $id;";
+        AddParameter(command, "$id", id);
+        var value = command.ExecuteScalar();
+        return value is null or DBNull ? null : DateTimeOffset.Parse((string)value, System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.RoundtripKind);
+    }
+
+    private static string? ReadString(SqliteDataReader reader, string column)
+    {
+        var index = reader.GetOrdinal(column);
+        return reader.IsDBNull(index) ? null : reader.GetString(index);
+    }
+
+    private static void AddParameter(SqliteCommand command, string name, object? value)
+    {
+        command.Parameters.AddWithValue(name, value ?? DBNull.Value);
+    }
+}

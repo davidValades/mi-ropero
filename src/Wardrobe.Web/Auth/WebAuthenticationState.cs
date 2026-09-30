@@ -1,0 +1,76 @@
+using Wardrobe.Web.Offline;
+
+namespace Wardrobe.Web.Auth;
+
+public enum AuthenticationAvailability
+{
+    Authenticated,
+    ConnectionRequired,
+    SignInRequired
+}
+
+public sealed class WebAuthenticationState(
+    IIdentityApiClient api,
+    IPasskeyBrowser passkeys,
+    ILocalWardrobeStore local)
+{
+    public async Task<AuthenticationAvailability> GetAvailabilityAsync(CancellationToken cancellationToken)
+    {
+        var state = await local.ReadAsync(cancellationToken);
+        if (state.IsOfflineEligible)
+            return AuthenticationAvailability.Authenticated;
+
+        return await api.IsReachableAsync(cancellationToken)
+            ? AuthenticationAvailability.SignInRequired
+            : AuthenticationAvailability.ConnectionRequired;
+    }
+
+    public async Task<BrowserSession> SignInAsync(CancellationToken cancellationToken)
+    {
+        var ceremony = await api.BeginAuthenticationAsync(cancellationToken);
+        var response = await passkeys.GetAsync(ceremony.PublicKeyOptionsJson, cancellationToken);
+        var session = await api.CompleteAuthenticationAsync(ceremony.CeremonyId, response, cancellationToken);
+        await RememberTrustedDeviceAsync(session, cancellationToken);
+        return session;
+    }
+
+    public async Task<BrowserSession> BootstrapAsync(string bootstrapToken, string deviceName, CancellationToken cancellationToken)
+    {
+        var ownerId = Guid.NewGuid();
+        var ceremony = await api.BeginBootstrapAsync(bootstrapToken, ownerId, deviceName, cancellationToken);
+        var response = await passkeys.CreateAsync(ceremony.PublicKeyOptionsJson, cancellationToken);
+        var session = await api.CompleteBootstrapAsync(bootstrapToken, ceremony.CeremonyId, response, deviceName, cancellationToken);
+        await RememberTrustedDeviceAsync(session, cancellationToken);
+        return session;
+    }
+
+    public async Task<BrowserSession> PairDeviceAsync(string pairingToken, string deviceName, CancellationToken cancellationToken)
+    {
+        var ceremony = await api.BeginPairingAsync(pairingToken, cancellationToken);
+        var response = await passkeys.CreateAsync(ceremony.PublicKeyOptionsJson, cancellationToken);
+        var session = await api.CompletePairingAsync(pairingToken, ceremony.CeremonyId, response, deviceName, cancellationToken);
+        await RememberTrustedDeviceAsync(session, cancellationToken);
+        return session;
+    }
+
+    public async Task<BrowserSession> RecoverAsync(string recoveryCode, string deviceName, CancellationToken cancellationToken)
+    {
+        var recovery = await api.BeginRecoveryAsync(recoveryCode, cancellationToken);
+        var response = await passkeys.CreateAsync(recovery.Ceremony.PublicKeyOptionsJson, cancellationToken);
+        var session = await api.CompleteRecoveryAsync(recovery.OwnerId, recoveryCode, recovery.Ceremony.CeremonyId, response, deviceName, cancellationToken);
+        await RememberTrustedDeviceAsync(session, cancellationToken);
+        return session;
+    }
+
+    public Task SignOutAsync(CancellationToken cancellationToken) => local.ClearForSignOutAsync(cancellationToken);
+
+    private async Task RememberTrustedDeviceAsync(BrowserSession session, CancellationToken cancellationToken)
+    {
+        var current = await local.ReadAsync(cancellationToken);
+        await local.SaveSnapshotAsync(current with
+        {
+            DeviceId = session.DeviceId,
+            IsOfflineEligible = true
+        }, cancellationToken);
+    }
+}

@@ -1,0 +1,54 @@
+<UserControl x:Class="Wardrobe.App.PhotoViewer"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Background="{StaticResource CanvasBrush}" Focusable="True"
+        KeyboardNavigation.TabNavigation="Cycle" KeyboardNavigation.ControlTabNavigation="Cycle"
+        Loaded="Viewer_Loaded" PreviewKeyDown="Viewer_PreviewKeyDown">
+    <UserControl.Resources>
+        <Style TargetType="Button" BasedOn="{StaticResource ModernButton}">
+            <Setter Property="Padding" Value="14,8" />
+            <Setter Property="Margin" Value="4,0" />
+            <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
+            <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+        </Style>
+    </UserControl.Resources>
+    <Grid Margin="18">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <DockPanel Margin="0,0,0,12">
+            <Button x:Name="CloseButton" DockPanel.Dock="Right" Content="Cerrar · Esc" Click="Close_Click" />
+            <StackPanel>
+                <TextBlock x:Name="GarmentTitle" FontSize="22" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}" TextTrimming="CharacterEllipsis" />
+                <TextBlock x:Name="PhotoCaption" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" />
+                <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                    <RadioButton x:Name="StudioToggle" Content="Estudio" GroupName="Version" IsChecked="True" Checked="Version_Checked" Margin="0,0,18,0" />
+                    <RadioButton x:Name="OriginalToggle" Content="Original" GroupName="Version" Checked="Version_Checked" />
+                </StackPanel>
+            </StackPanel>
+        </DockPanel>
+        <Grid Grid.Row="1" Background="{StaticResource SurfaceBrush}">
+            <ScrollViewer x:Name="PhotoScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+                          SizeChanged="PhotoScroll_SizeChanged" PreviewMouseWheel="PhotoScroll_PreviewMouseWheel">
+                <Image x:Name="DetailImage" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </ScrollViewer>
+            <TextBlock x:Name="PhotoError" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center"
+                       Text="No se puede abrir esta foto. Puedes probar con otra." Foreground="{StaticResource InkBrush}" TextWrapping="Wrap" Margin="20" />
+        </Grid>
+        <StackPanel Grid.Row="2" Margin="0,12,0,0">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                <Button x:Name="PreviousButton" Content="← Anterior" Click="Previous_Click" />
+                <Button x:Name="ZoomOutButton" Content="−" Click="ZoomOut_Click" AutomationProperties.Name="Reducir zoom" />
+                <TextBlock x:Name="ZoomLabel" Width="62" TextAlignment="Center" VerticalAlignment="Center" Foreground="{StaticResource InkBrush}" />
+                <Button x:Name="ZoomInButton" Content="+" Click="ZoomIn_Click" AutomationProperties.Name="Aumentar zoom" />
+                <Button Content="Ajustar" Click="Fit_Click" />
+                <Button x:Name="NextButton" Content="Siguiente →" Click="Next_Click" />
+            </StackPanel>
+            <TextBlock Text="Rueda para ampliar · Barras para recorrer la foto · Flechas para cambiar de foto"
+                       Foreground="{StaticResource MutedBrush}" TextAlignment="Center" TextWrapping="Wrap" Margin="0,10,0,0" />
+        </StackPanel>
+    </Grid>
+</UserControl>

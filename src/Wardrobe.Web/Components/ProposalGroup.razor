@@ -1,0 +1,32 @@
+@using Wardrobe.Contracts
+@using Wardrobe.Domain
+
+<details class="proposal-group" open>
+    <summary>
+        <span>
+            <strong>@Proposal.Name</strong>
+            <small>@Proposal.Explanation</small>
+        </span>
+        <span class="proposal-count">@Proposal.Outfit.Items.Count prendas</span>
+    </summary>
+    <div class="proposal-grid">
+        @foreach (var item in Proposal.Outfit.Items)
+        {
+            var snapshot = SnapshotFor(item.Id);
+            if (snapshot is not null)
+            {
+                <GarmentCard @key="snapshot.Id" Garment="snapshot" CardId="@($"proposal-{Proposal.Intent}-{snapshot.Id}")" Compact="true" OnActivate="OnOpen" />
+            }
+        }
+    </div>
+    @if (!Proposal.Outfit.IsComplete)
+    {
+        <p class="proposal-note">Falta alguna categoría en tu armario para completar esta propuesta.</p>
+    }
+</details>
+
+@code {
+    [Parameter, EditorRequired] public StyledOutfit Proposal { get; set; } = default!;
+    [Parameter, EditorRequired] public Func<string, GarmentSnapshot?> SnapshotFor { get; set; } = default!;
+    [Parameter] public EventCallback<GarmentSnapshot> OnOpen { get; set; }
+}

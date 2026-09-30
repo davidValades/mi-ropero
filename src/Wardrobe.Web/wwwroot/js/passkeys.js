@@ -1,0 +1,66 @@
+function base64UrlToBuffer(value) {
+    const padding = '='.repeat((4 - (value.length % 4)) % 4);
+    const base64 = (value + padding).replace(/-/g, '+').replace(/_/g, '/');
+    const binary = atob(base64);
+    const bytes = new Uint8Array(binary.length);
+    for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
+    return bytes.buffer;
+}
+
+function bufferToBase64Url(buffer) {
+    if (buffer == null) return null;
+    const bytes = new Uint8Array(buffer);
+    let binary = '';
+    for (const byte of bytes) binary += String.fromCharCode(byte);
+    return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+
+function fromJson(optionsJson) {
+    const options = JSON.parse(optionsJson);
+    options.challenge = base64UrlToBuffer(options.challenge);
+    if (options.user?.id) options.user.id = base64UrlToBuffer(options.user.id);
+    for (const credential of options.excludeCredentials ?? []) credential.id = base64UrlToBuffer(credential.id);
+    for (const credential of options.allowCredentials ?? []) credential.id = base64UrlToBuffer(credential.id);
+    return options;
+}
+
+function credentialToJson(credential) {
+    const response = credential.response;
+    const serializedResponse = {
+        clientDataJSON: bufferToBase64Url(response.clientDataJSON)
+    };
+
+    if ('attestationObject' in response) serializedResponse.attestationObject = bufferToBase64Url(response.attestationObject);
+    if ('authenticatorData' in response) serializedResponse.authenticatorData = bufferToBase64Url(response.authenticatorData);
+    if ('signature' in response) serializedResponse.signature = bufferToBase64Url(response.signature);
+    if ('userHandle' in response) serializedResponse.userHandle = bufferToBase64Url(response.userHandle);
+    if (typeof response.getTransports === 'function') serializedResponse.transports = response.getTransports();
+
+    return JSON.stringify({
+        id: credential.id,
+        rawId: bufferToBase64Url(credential.rawId),
+        type: credential.type,
+        response: serializedResponse,
+        clientExtensionResults: credential.getClientExtensionResults?.() ?? {}
+    });
+}
+
+function ensureSupport() {
+    if (!window.PublicKeyCredential || !navigator.credentials) {
+        throw new Error('Este navegador no permite iniciar sesión con passkeys.');
+    }
+}
+
+export async function createPasskey(optionsJson) {
+    ensureSupport();
+    const credential = await navigator.credentials.create({ publicKey: fromJson(optionsJson) });
+    if (!credential) throw new Error('No se creó la passkey.');
+    return credentialToJson(credential);
+}
+
+export async function getPasskey(optionsJson) {
+    ensureSupport();
+    const credential = await navigator.credentials.get({ publicKey: fromJson(optionsJson) });
+    if (!credential) throw new Error('No se completó la passkey.');
+    return credentialToJson(credential);
+}

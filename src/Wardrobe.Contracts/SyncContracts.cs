@@ -1,0 +1,68 @@
+namespace Wardrobe.Contracts;
+
+public enum SyncEntityKind
+{
+    Garment,
+    Favorite,
+    Outfit,
+    Wear
+}
+
+public enum SyncOperationKind
+{
+    Upsert,
+    Delete,
+    Restore
+}
+
+public sealed record SyncOperation(
+    Guid OperationId,
+    Guid DeviceId,
+    SyncEntityKind EntityKind,
+    string EntityId,
+    SyncOperationKind Kind,
+    long BaseVersion,
+    DateTimeOffset ClientChangedAtUtc,
+    string PayloadJson);
+
+public sealed record SyncPushRequest
+{
+    public SyncPushRequest(IReadOnlyList<SyncOperation> operations)
+    {
+        ArgumentNullException.ThrowIfNull(operations);
+
+        var copy = operations.ToArray();
+        if (copy.Length == 0)
+            throw new ArgumentException("Cada solicitud necesita al menos una operación.", nameof(operations));
+        if (copy.Select(operation => operation.OperationId).Distinct().Count() != copy.Length)
+            throw new ArgumentException("Cada solicitud necesita operaciones únicas.", nameof(operations));
+
+        Operations = Array.AsReadOnly(copy);
+    }
+
+    public IReadOnlyList<SyncOperation> Operations { get; }
+}
+
+public enum SyncApplyStatus
+{
+    Applied,
+    AlreadyApplied,
+    Rejected
+}
+
+public sealed record SyncOperationReceipt(
+    Guid OperationId,
+    SyncApplyStatus Status,
+    long ServerRevision,
+    string? Detail);
+
+public sealed record SyncChange(
+    long ServerRevision,
+    SyncEntityKind EntityKind,
+    string EntityId,
+    SyncOperationKind Kind,
+    long EntityVersion,
+    DateTimeOffset AcceptedAtUtc,
+    string PayloadJson);
+
+public sealed record SyncPullResponse(long Cursor, IReadOnlyList<SyncChange> Changes);

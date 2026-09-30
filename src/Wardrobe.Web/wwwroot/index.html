@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#21483d" />
+    <meta name="description" content="Mi Ropero, armario privado y creador de outfits." />
+    <base href="/" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" type="image/svg+xml" href="icon.svg" />
+    <link rel="stylesheet" href="css/app.css" />
+    <title>Mi Ropero</title>
+</head>
+<body>
+    <div id="app">
+        <main class="startup" aria-live="polite">Cargando Mi Ropero…</main>
+    </div>
+    <div id="blazor-error-ui" role="alert">
+        Ha ocurrido un error inesperado.
+        <a href="." class="reload">Recargar</a>
+        <button type="button" class="dismiss" aria-label="Cerrar">×</button>
+    </div>
+    <script src="_framework/blazor.webassembly.js"></script>
+    <script src="js/ui.js"></script>
+    <script>
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => navigator.serviceWorker.register('service-worker.js'));
+        }
+    </script>
+</body>
+</html>
