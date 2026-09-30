@@ -18,6 +18,7 @@ public partial class MainWindow : Window
 {
     private readonly WardrobeStore _store;
     private readonly string _photosRoot;
+    private readonly string _dataRoot;
     private readonly ObservableCollection<ItemRow> _allRows = [];
     private ClothingItem? _selectedItem;
     private IInputElement? _focusBeforePhoto;
@@ -28,13 +29,14 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
 
-        var dataRoot = DataPaths.FindDataRoot();
-        _photosRoot = Path.Combine(dataRoot, "photos");
+        _dataRoot = DataPaths.FindDataRoot();
+        _photosRoot = Path.Combine(_dataRoot, "photos");
         Directory.CreateDirectory(_photosRoot);
-        InitializeSidebar(dataRoot);
-        _store = new WardrobeStore(Path.Combine(dataRoot, "wardrobe.db"));
+        InitializeSidebar(_dataRoot);
+        _store = new WardrobeStore(Path.Combine(_dataRoot, "wardrobe.db"));
         _store.Initialize();
         InitializeSynchronization();
+        Closed += (_, _) => _syncHttpClient?.Dispose();
         WardrobeSeedData.ImportInto(_store, _photosRoot);
 
         CategoryFilter.ItemsSource = CategoryOptions.AllWithAll;

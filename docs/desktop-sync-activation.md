@@ -1,19 +1,19 @@
 # Activar la sincronización privada de escritorio
 
-La aplicación de escritorio sigue siendo local hasta que prepares y autorices un entorno remoto privado. No sincroniza directamente `wardrobe.db`, sus archivos de diario de SQLite ni las carpetas de fotos: transmite operaciones del catálogo y fotografías identificadas por checksum a través de la API privada. Ninguna migración se inicia al abrir la aplicación.
+La aplicación de escritorio sigue siendo local hasta que la conectes y confirmes la migración inicial. El destino predeterminado es `https://mi-ropero.vercel.app`; para usar otro origen HTTPS, configura `WARDROBE_API_BASE_URL` antes de iniciar la app. No sincroniza directamente `wardrobe.db`, su diario SQLite ni la carpeta de fotos: transmite operaciones y fotografías identificadas por checksum a través de la API privada. Nada se envía al abrir la aplicación.
 
 ## Antes de conectar nada
 
 1. Desde **Gestionar → Papelera y copias**, crea una **Copia completa** y guárdala también fuera del PC. Conserva el ZIP hasta que hayas verificado la migración en ambos dispositivos.
-2. Configura un despliegue privado siguiendo [cloud-configuration.md](cloud-configuration.md). Esta configuración, el proveedor y sus credenciales son una decisión separada y no se crean desde esta aplicación.
-3. El servicio remoto debe ofrecer un emparejamiento de escritorio con passkey en el navegador y un intercambio de código de un solo uso hacia el listener local. Windows Hello se solicita en el navegador o sistema operativo; la aplicación WPF no recibe ni guarda datos biométricos.
+2. Confirma que puedes entrar en la PWA privada con tu passkey y que la API está disponible. La app no crea cuentas ni cambia la configuración de Render, Vercel o Supabase.
+3. Al conectar, se abre `/desktop-pair` en el navegador del sistema. Inicia sesión con tu passkey, prepara el emparejamiento y registra una passkey de Windows con Windows Hello. La autorización se envía una vez mediante un formulario POST al listener `127.0.0.1`; el token no aparece en la URL y se protege con DPAPI para tu usuario de Windows. WPF no recibe ni guarda datos biométricos.
 
 ## Emparejar y preparar la migración
 
-1. En **Gestionar → Sincronización**, pulsa **Conectar este PC** cuando el endpoint privado compatible ya esté configurado.
-2. Completa el registro de passkey con Windows Hello en el navegador. Cancela si la URL, el propietario o el dispositivo no son los esperados.
+1. En **Gestionar → Sincronización**, pulsa **Conectar**.
+2. En el navegador confirma tu cuenta y, después, registra la passkey del escritorio con Windows Hello. Si cancelas, cierras el navegador o no vuelve la autorización correcta, no se guarda la credencial en el PC.
 3. Vuelve a la aplicación y comprueba que muestra el dispositivo conectado y no un mensaje de error recuperable. El token de dispositivo se protege para el usuario actual de Windows mediante DPAPI; no se muestra ni se guarda en archivos de proyecto.
-4. Pulsa **Preparar migración local** solo cuando quieras iniciar la migración. Es una acción explícita: antes de cualquier petición remota valida las prendas y cada foto original/de estudio y crea un ZIP local. Si aparece un error de preparación, corrígelo antes de volver a intentarlo.
+4. Pulsa **Revisar y migrar armario…**. Primero se comprueban las prendas y las fotos sin subir nada; después aparece una confirmación con el alcance. Solo al aceptar se crea un ZIP local y comienza el envío. Si aparece un error de preparación, corrígelo antes de volver a intentarlo.
 5. La aplicación sube fotos antes de las fichas que las usan y conserva todos los bytes locales. El informe de migración verifica los recuentos del catálogo y los checksums antes de marcar el dispositivo como migrado.
 
 ## Verificar y recuperar

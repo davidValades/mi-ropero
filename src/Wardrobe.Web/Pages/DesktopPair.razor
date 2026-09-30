@@ -1,0 +1,152 @@
+@page "/desktop-pair"
+@using Microsoft.JSInterop
+@inject WebAuthenticationState Authentication
+@inject ISecurityApiClient SecurityApi
+@inject IIdentityApiClient IdentityApi
+@inject IPasskeyBrowser Passkeys
+@inject IJSRuntime JavaScript
+
+<PageTitle>Conectar escritorio · Mi Ropero</PageTitle>
+
+<section class="auth-panel" aria-labelledby="desktop-pair-title">
+    <p class="eyebrow">Conectar escritorio</p>
+    <h1 id="desktop-pair-title">Vincula este ordenador a tu armario.</h1>
+    <p class="auth-copy">El navegador te pedirá confirmar las passkeys. La credencial del escritorio se entrega una sola vez a la aplicación local; no se guarda aquí.</p>
+
+    @if (_error is not null)
+    {
+        <p class="notice notice-error" role="alert">@_error</p>
+    }
+    @if (!_callbackValid)
+    {
+        <p class="notice notice-error" role="alert">La solicitud local no es válida. Cierra esta pestaña y vuelve a pulsar Conectar en Mi Ropero.</p>
+    }
+    else if (_completed)
+    {
+        <p class="notice notice-success" role="status">Autorización enviada al escritorio. Puedes volver a la aplicación.</p>
+    }
+    else if (!_signedIn)
+    {
+        <button class="button button-primary" type="button" disabled="@_busy" @onclick="SignInAsync">
+            @(_busy ? "Comprobando passkey…" : "Entrar con mi passkey")
+        </button>
+    }
+    else if (_ceremony is null)
+    {
+        <p class="notice notice-success" role="status">Cuenta confirmada en este dispositivo.</p>
+        <button class="button button-primary" type="button" disabled="@_busy" @onclick="PreparePairingAsync">
+            @(_busy ? "Preparando conexión…" : "Continuar con este ordenador")
+        </button>
+    }
+    else
+    {
+        <p class="notice notice-success" role="status">Ahora registra una passkey de este ordenador con Windows Hello.</p>
+        <button class="button button-primary" type="button" disabled="@_busy" @onclick="RegisterDesktopAsync">
+            @(_busy ? "Esperando a Windows Hello…" : "Confirmar con Windows Hello")
+        </button>
+    }
+</section>
+
+@code {
+    [SupplyParameterFromQuery(Name = "redirect_uri")]
+    public string? RedirectUri { get; set; }
+
+    [SupplyParameterFromQuery(Name = "state")]
+    public string? State { get; set; }
+
+    private Uri? _callback;
+    private WebPasskeyCeremony? _ceremony;
+    private string? _pairingToken;
+    private string? _error;
+    private bool _callbackValid;
+    private bool _signedIn;
+    private bool _busy;
+    private bool _completed;
+
+    protected override void OnParametersSet()
+    {
+        _callbackValid = TryValidateCallback(RedirectUri, State, out _callback);
+    }
+
+    private async Task SignInAsync()
+    {
+        await RunAsync(async () =>
+        {
+            await Authentication.SignInForDesktopPairingAsync(CancellationToken.None);
+            _signedIn = true;
+        });
+    }
+
+    private async Task PreparePairingAsync()
+    {
+        await RunAsync(async () =>
+        {
+            var ticket = await SecurityApi.CreatePairingAsync("Mi Ropero · escritorio", CancellationToken.None);
+            _pairingToken = ticket.Token;
+            _ceremony = await IdentityApi.BeginPairingAsync(ticket.Token, CancellationToken.None);
+        });
+    }
+
+    private async Task RegisterDesktopAsync()
+    {
+        if (_pairingToken is null || _ceremony is null || _callback is null || State is null) return;
+        var pairingToken = _pairingToken;
+        var ceremony = _ceremony;
+        var callback = _callback;
+        var state = State;
+        await RunAsync(async () =>
+        {
+            var response = await Passkeys.CreateAsync(ceremony.PublicKeyOptionsJson, CancellationToken.None);
+            var session = await IdentityApi.CompleteDesktopPairingAsync(pairingToken, ceremony.CeremonyId,
+                response, "Mi Ropero · escritorio", CancellationToken.None);
+            if (string.IsNullOrWhiteSpace(session.DeviceToken))
+                throw new InvalidDataException("La API no devolvió la credencial del escritorio.");
+
+            var module = await JavaScript.InvokeAsync<IJSObjectReference>("import", "./js/passkeys.js");
+            try
+            {
+                await module.InvokeVoidAsync("postDesktopAuthorization", callback.AbsoluteUri, state,
+                    session.DeviceId.ToString("D"), session.DeviceToken, session.ExpiresAtUtc.ToUniversalTime().ToString("O"));
+            }
+            finally
+            {
+                await module.DisposeAsync();
+            }
+            _pairingToken = null;
+            _completed = true;
+        });
+    }
+
+    private async Task RunAsync(Func<Task> action)
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            await action();
+        }
+        catch (Exception exception) when (exception is HttpRequestException or IdentityApiException or SecurityApiException or InvalidDataException or JSException)
+        {
+            _error = "No se pudo completar la conexión. La credencial no se ha guardado en el escritorio; vuelve a intentarlo.";
+            _pairingToken = null;
+            _ceremony = null;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private static bool TryValidateCallback(string? value, string? state, out Uri? callback)
+    {
+        callback = null;
+        if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) ||
+            uri.Scheme != Uri.UriSchemeHttp || uri.Host != "127.0.0.1" || uri.Port is < 1 or > 65535 ||
+            uri.AbsolutePath != "/mi-ropero-pairing/" || !string.IsNullOrEmpty(uri.Query) || !string.IsNullOrEmpty(uri.Fragment) ||
+            state is null || state.Length != 64 || !state.All(Uri.IsHexDigit))
+            return false;
+
+        callback = uri;
+        return true;
+    }
+}

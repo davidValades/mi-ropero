@@ -10,13 +10,6 @@ namespace Wardrobe.App;
 
 public sealed record PairingResult(Guid DeviceId, string DeviceToken, DateTimeOffset ExpiresAtUtc, string State);
 
-public sealed record DesktopDeviceAuthorization(Guid DeviceId, string DeviceToken, DateTimeOffset ExpiresAtUtc);
-
-public interface IDesktopPairingClient
-{
-    Task<DesktopDeviceAuthorization> ExchangeLoopbackCodeAsync(string code, CancellationToken cancellationToken);
-}
-
 public interface ISyncSetupController
 {
     void SimulateCancelledPairingForTest();
@@ -25,8 +18,9 @@ public interface ISyncSetupController
 public partial class MainWindow : ISyncSetupController
 {
     private ProtectedDesktopTokenStore? _desktopTokenStore;
-    private IDesktopPairingClient? _pairingClient;
     private Uri? _pairingEndpoint;
+    private Uri? _apiBaseAddress;
+    private HttpClient? _syncHttpClient;
     private DesktopSyncCoordinator? _desktopSyncCoordinator;
     private InitialMigrationService? _initialMigrationService;
 
@@ -34,39 +28,59 @@ public partial class MainWindow : ISyncSetupController
     {
         var secureRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MiRopero");
         _desktopTokenStore = new ProtectedDesktopTokenStore(Path.Combine(secureRoot, "desktop-token.bin"));
+        try
+        {
+            _apiBaseAddress = DesktopApiSettings.ResolveBaseAddress(Environment.GetEnvironmentVariable("WARDROBE_API_BASE_URL"));
+            _pairingEndpoint = DesktopApiSettings.PairingPage(_apiBaseAddress);
+            _syncHttpClient = new HttpClient { BaseAddress = _apiBaseAddress, Timeout = TimeSpan.FromMinutes(2) };
+            if (_desktopTokenStore.TryRead() is { } credential)
+                ConfigureCloudSynchronization(credential.DeviceToken);
+        }
+        catch (InvalidOperationException)
+        {
+            SyncStatusText.Text = "Sin configurar · revisa la dirección segura del servicio.";
+        }
         RefreshSynchronizationState();
     }
 
-    public void ConfigureSynchronization(
-        Uri pairingEndpoint,
-        IDesktopPairingClient pairingClient,
-        DesktopSyncCoordinator coordinator,
-        InitialMigrationService migrationService)
+    private void ConfigureCloudSynchronization(string deviceToken)
     {
-        _pairingEndpoint = pairingEndpoint ?? throw new ArgumentNullException(nameof(pairingEndpoint));
-        _pairingClient = pairingClient ?? throw new ArgumentNullException(nameof(pairingClient));
-        _desktopSyncCoordinator = coordinator ?? throw new ArgumentNullException(nameof(coordinator));
-        _initialMigrationService = migrationService ?? throw new ArgumentNullException(nameof(migrationService));
-        RefreshSynchronizationState();
+        if (_syncHttpClient is null) throw new InvalidOperationException("La dirección de sincronización no está configurada.");
+        var cloud = new CloudWardrobeClient(_syncHttpClient, deviceToken);
+        _desktopSyncCoordinator = new DesktopSyncCoordinator(
+            _store,
+            cloud,
+            new LocalPhotoProvider(_photosRoot),
+            new RemoteChangeApplier(_store),
+            TimeProvider.System);
+        _initialMigrationService = new InitialMigrationService(
+            _store,
+            _photosRoot,
+            Path.Combine(_dataRoot, "backups"),
+            _desktopSyncCoordinator,
+            cloud,
+            TimeProvider.System);
     }
 
     public async Task<PairingResult> PairDesktopAsync(CancellationToken cancellationToken)
     {
-        if (_pairingEndpoint is null || _pairingClient is null || _desktopTokenStore is null)
+        if (_pairingEndpoint is null || _desktopTokenStore is null)
             throw new InvalidOperationException("La conexión privada todavía no está configurada.");
 
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromMinutes(10));
         var state = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
-        using var listener = new LoopbackPairingListener();
+        using var listener = new LoopbackPairingListener(_pairingEndpoint.GetLeftPart(UriPartial.Authority));
         var redirectUri = listener.CreateLoopbackUri(state);
         var pairingUri = BuildPairingUri(_pairingEndpoint, redirectUri, state);
         Process.Start(new ProcessStartInfo(pairingUri.AbsoluteUri) { UseShellExecute = true });
-        var callback = await listener.WaitForCompletionAsync(cancellationToken);
+        var callback = await listener.WaitForCompletionAsync(timeout.Token);
         if (!CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(state), Encoding.UTF8.GetBytes(callback.State)))
             throw new UnauthorizedAccessException("La respuesta de emparejamiento no coincide.");
 
-        var authorization = await _pairingClient.ExchangeLoopbackCodeAsync(callback.Code, cancellationToken);
-        var result = new PairingResult(authorization.DeviceId, authorization.DeviceToken, authorization.ExpiresAtUtc, callback.State);
+        var result = new PairingResult(callback.DeviceId, callback.DeviceToken, callback.ExpiresAtUtc, callback.State);
         _desktopTokenStore.Save(result);
+        ConfigureCloudSynchronization(result.DeviceToken);
         RefreshSynchronizationState();
         return result;
     }
@@ -84,12 +98,6 @@ public partial class MainWindow : ISyncSetupController
     private async void ConnectSync_Click(object sender, RoutedEventArgs e)
     {
         if (!IsManaging) return;
-        if (_pairingEndpoint is null || _pairingClient is null)
-        {
-            new SyncSetupDialog { Owner = this }.ShowDialog();
-            return;
-        }
-
         try
         {
             SyncStatusText.Text = "Esperando la confirmación de Windows Hello en el navegador…";
@@ -100,7 +108,7 @@ public partial class MainWindow : ISyncSetupController
         {
             SyncStatusText.Text = "Emparejamiento cancelado. No se ha guardado ninguna credencial.";
         }
-        catch (Exception exception) when (exception is UnauthorizedAccessException or InvalidOperationException or IOException)
+        catch (Exception exception) when (exception is UnauthorizedAccessException or InvalidOperationException or IOException or HttpRequestException or System.ComponentModel.Win32Exception or CryptographicException)
         {
             SyncStatusText.Text = "No se pudo completar el emparejamiento. No se ha guardado ninguna credencial.";
         }
@@ -136,13 +144,28 @@ public partial class MainWindow : ISyncSetupController
         try
         {
             StartMigrationButton.IsEnabled = false;
-            SyncStatusText.Text = "Verificando fotos y creando una copia local antes de migrar…";
+            SyncStatusText.Text = "Comprobando prendas y fotos. Todavía no se ha enviado nada…";
+            var preview = await _initialMigrationService.PrepareAsync(CancellationToken.None);
+            var decision = MessageBox.Show(
+                this,
+                $"Se enviarán {preview.GarmentCount} prendas y {preview.PhotoCount} pares de fotos (original y estudio) a tu armario privado. Antes se creará una copia ZIP local; los archivos del ordenador no se borrarán.\n\n¿Quieres iniciar ahora la migración?",
+                "Revisar migración inicial",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Warning,
+                MessageBoxResult.No);
+            if (decision != MessageBoxResult.Yes)
+            {
+                SyncStatusText.Text = "Migración cancelada. No se ha enviado ningún dato.";
+                return;
+            }
+
+            SyncStatusText.Text = "Creando la copia local y enviando el armario…";
             var report = await _initialMigrationService.MigrateAsync(null, CancellationToken.None);
             SyncStatusText.Text = report.Verified
                 ? "Migración verificada. La copia local original se conserva intacta."
                 : "La migración necesita revisión.";
         }
-        catch (Exception exception) when (exception is IOException or InvalidOperationException or DesktopSyncApiException or HttpRequestException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException or DesktopSyncApiException or HttpRequestException)
         {
             SyncStatusText.Text = "La migración no se completó. El armario y sus fotos locales se conservan intactos.";
         }
@@ -165,9 +188,9 @@ public partial class MainWindow : ISyncSetupController
         if (SyncStatusText is null) return;
         var state = _store.GetLocalSyncState();
         var pending = _store.GetPendingSyncOperations().Count;
-        var isConfigured = _pairingEndpoint is not null && _pairingClient is not null &&
+        var isConfigured = _pairingEndpoint is not null &&
             _desktopSyncCoordinator is not null && _desktopTokenStore?.TryRead() is not null;
-        if (!isConfigured && !SyncStatusText.Text.StartsWith("Emparejamiento cancelado", StringComparison.Ordinal))
+        if (!isConfigured && string.IsNullOrWhiteSpace(SyncStatusText.Text))
             SyncStatusText.Text = "Sin configurar · tu armario sigue siendo local.";
         SyncPendingText.Text = pending == 1 ? "1 cambio pendiente" : $"{pending} cambios pendientes";
         SyncNowButton.IsEnabled = isConfigured;

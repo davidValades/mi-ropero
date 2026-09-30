@@ -33,4 +33,21 @@ public sealed class WebAuthenticationStateTests
 
         Assert.Equal(AuthenticationAvailability.ConnectionRequired, await state.GetAvailabilityAsync(CancellationToken.None));
     }
+
+    [Fact]
+    public async Task DesktopPairingSignInDoesNotCreateAnOfflineWardrobeCopyInTheBrowser()
+    {
+        var store = new FakeLocalWardrobeStore();
+        var state = new WebAuthenticationState(
+            new FakeWardrobeApiClient().WithSuccessfulSignIn(),
+            new FakePasskeyBrowser(),
+            store);
+
+        await state.SignInForDesktopPairingAsync(CancellationToken.None);
+
+        var local = await store.ReadAsync(CancellationToken.None);
+        Assert.False(local.IsOfflineEligible);
+        Assert.Null(local.DeviceId);
+    }
+
 }

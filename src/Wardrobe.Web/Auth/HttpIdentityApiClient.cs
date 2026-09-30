@@ -38,6 +38,9 @@ public sealed class HttpIdentityApiClient(HttpClient http) : IIdentityApiClient
     public Task<BrowserSession> CompletePairingAsync(string pairingToken, string ceremonyId, PasskeyBrowserResponse response, string deviceName, CancellationToken cancellationToken) =>
         PostAsync<BrowserSession>("/api/devices/pairings/complete", new PairingCompleteRequest(pairingToken, ceremonyId, response.Json, deviceName, null), cancellationToken);
 
+    public Task<BrowserSession> CompleteDesktopPairingAsync(string pairingToken, string ceremonyId, PasskeyBrowserResponse response, string deviceName, CancellationToken cancellationToken) =>
+        PostAsync<BrowserSession>("/api/devices/pairings/complete", new PairingCompleteRequest(pairingToken, ceremonyId, response.Json, deviceName, "desktop"), cancellationToken);
+
     public Task<RecoveryBeginResponse> BeginRecoveryAsync(string recoveryCode, CancellationToken cancellationToken) =>
         PostAsync<RecoveryBeginResponse>("/api/recovery/begin", new RecoveryBeginRequest(recoveryCode), cancellationToken);
 

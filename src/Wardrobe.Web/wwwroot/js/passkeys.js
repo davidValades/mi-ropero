@@ -64,3 +64,26 @@ export async function getPasskey(optionsJson) {
     if (!credential) throw new Error('No se completó la passkey.');
     return credentialToJson(credential);
 }
+
+export function postDesktopAuthorization(callbackUrl, state, deviceId, deviceToken, expiresAtUtc) {
+    const callback = new URL(callbackUrl);
+    if (callback.protocol !== 'http:' || callback.hostname !== '127.0.0.1' ||
+        callback.pathname !== '/mi-ropero-pairing/' || callback.search || callback.hash ||
+        !Number.isInteger(Number(callback.port)) || Number(callback.port) < 1 || Number(callback.port) > 65535) {
+        throw new Error('El destino local del emparejamiento no es válido.');
+    }
+
+    const form = document.createElement('form');
+    form.method = 'post';
+    form.action = callback.href;
+    form.hidden = true;
+    for (const [name, value] of Object.entries({ state, deviceId, deviceToken, expiresAtUtc })) {
+        const input = document.createElement('input');
+        input.type = 'hidden';
+        input.name = name;
+        input.value = value;
+        form.append(input);
+    }
+    document.body.append(form);
+    form.submit();
+}

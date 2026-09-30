@@ -79,10 +79,10 @@ public sealed class DeploymentConfigurationTests
             .Cast<YamlMappingNode>()
             .Single(step => Scalar(step, "name") == "Deploy to Vercel production");
 
-        Assert.Equal("master", ((YamlScalarNode)branches.Children.Single()).Value);
+        Assert.Equal("main", ((YamlScalarNode)branches.Children.Single()).Value);
         Assert.True(triggers.Children.ContainsKey(new YamlScalarNode("workflow_dispatch")));
         Assert.False(triggers.Children.ContainsKey(new YamlScalarNode("pull_request")));
-        Assert.Equal("github.ref == 'refs/heads/master'", Scalar(deploy, "if"));
+        Assert.Equal("github.ref == 'refs/heads/main'", Scalar(deploy, "if"));
         Assert.Equal("${{ vars.WARDROBE_API_ORIGIN }}", Scalar(jobEnvironment, "WARDROBE_API_ORIGIN"));
         Assert.Equal(
             "${{ secrets.VERCEL_TOKEN }}",

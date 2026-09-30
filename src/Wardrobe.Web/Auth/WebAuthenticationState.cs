@@ -34,6 +34,13 @@ public sealed class WebAuthenticationState(
         return session;
     }
 
+    public async Task<BrowserSession> SignInForDesktopPairingAsync(CancellationToken cancellationToken)
+    {
+        var ceremony = await api.BeginAuthenticationAsync(cancellationToken);
+        var response = await passkeys.GetAsync(ceremony.PublicKeyOptionsJson, cancellationToken);
+        return await api.CompleteAuthenticationAsync(ceremony.CeremonyId, response, cancellationToken);
+    }
+
     public async Task<BrowserSession> BootstrapAsync(string bootstrapToken, string deviceName, CancellationToken cancellationToken)
     {
         var ownerId = Guid.NewGuid();

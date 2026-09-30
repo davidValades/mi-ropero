@@ -99,6 +99,12 @@ internal sealed class FakeWardrobeApiClient : IIdentityApiClient, IWardrobeApiCl
         return Task.FromResult(Session());
     }
 
+    public Task<BrowserSession> CompleteDesktopPairingAsync(string pairingToken, string ceremonyId, PasskeyBrowserResponse response, string deviceName, CancellationToken cancellationToken)
+    {
+        EnsureOnline();
+        return Task.FromResult(Session(deviceToken: "one-time-desktop-session"));
+    }
+
     public Task<RecoveryBeginResponse> BeginRecoveryAsync(string recoveryCode, CancellationToken cancellationToken)
     {
         EnsureOnline();
@@ -161,7 +167,7 @@ internal sealed class FakeWardrobeApiClient : IIdentityApiClient, IWardrobeApiCl
 
     private static WebPasskeyCeremony Ceremony(string name) => new($"{name}-ceremony", "{\"challenge\":\"temporary-challenge\"}");
 
-    private static BrowserSession Session(string? recoveryCode = null) => new(OwnerId, DeviceId, new DateTimeOffset(2026, 10, 21, 10, 0, 0, TimeSpan.Zero), recoveryCode);
+    private static BrowserSession Session(string? recoveryCode = null, string? deviceToken = null) => new(OwnerId, DeviceId, new DateTimeOffset(2026, 10, 21, 10, 0, 0, TimeSpan.Zero), recoveryCode, deviceToken);
 
     private void EnsureOnline()
     {

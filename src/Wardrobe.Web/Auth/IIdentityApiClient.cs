@@ -9,6 +9,7 @@ public interface IIdentityApiClient
     Task<BrowserSession> CompleteBootstrapAsync(string bootstrapToken, string ceremonyId, PasskeyBrowserResponse response, string deviceName, CancellationToken cancellationToken);
     Task<WebPasskeyCeremony> BeginPairingAsync(string pairingToken, CancellationToken cancellationToken);
     Task<BrowserSession> CompletePairingAsync(string pairingToken, string ceremonyId, PasskeyBrowserResponse response, string deviceName, CancellationToken cancellationToken);
+    Task<BrowserSession> CompleteDesktopPairingAsync(string pairingToken, string ceremonyId, PasskeyBrowserResponse response, string deviceName, CancellationToken cancellationToken);
     Task<RecoveryBeginResponse> BeginRecoveryAsync(string recoveryCode, CancellationToken cancellationToken);
     Task<BrowserSession> CompleteRecoveryAsync(Guid ownerId, string recoveryCode, string ceremonyId, PasskeyBrowserResponse response, string deviceName, CancellationToken cancellationToken);
 }
@@ -17,7 +18,7 @@ public sealed record WebPasskeyCeremony(string CeremonyId, string PublicKeyOptio
 
 public sealed record RecoveryBeginResponse(Guid OwnerId, WebPasskeyCeremony Ceremony);
 
-public sealed record BrowserSession(Guid OwnerId, Guid DeviceId, DateTimeOffset ExpiresAtUtc, string? RecoveryCode);
+public sealed record BrowserSession(Guid OwnerId, Guid DeviceId, DateTimeOffset ExpiresAtUtc, string? RecoveryCode, string? DeviceToken = null);
 
 public sealed class IdentityApiException(string code, string message) : Exception(message)
 {

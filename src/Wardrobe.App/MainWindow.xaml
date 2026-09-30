@@ -150,7 +150,7 @@
                                 <Button x:Name="ConnectSyncButton" Content="Conectar" Click="ConnectSync_Click" Padding="10,7" Margin="0,0,6,6" />
                                 <Button x:Name="SyncNowButton" Content="Sincronizar ahora" Click="SyncNow_Click" Padding="10,7" Margin="0,0,0,6" IsEnabled="False" />
                             </WrapPanel>
-                            <Button x:Name="StartMigrationButton" Content="Preparar migración local" Click="StartMigration_Click" Style="{StaticResource QuietButton}" HorizontalAlignment="Left" Padding="4" IsEnabled="False" />
+                            <Button x:Name="StartMigrationButton" Content="Revisar y migrar armario…" Click="StartMigration_Click" Style="{StaticResource QuietButton}" HorizontalAlignment="Left" Padding="4" IsEnabled="False" />
                             <ItemsControl x:Name="SyncConflictsList" Margin="0,8,0,0">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
