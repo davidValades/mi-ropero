@@ -47,13 +47,20 @@ public sealed class InitialMigrationService
         progress?.Report(new MigrationProgress("Fotos verificadas", preflight.Photos.Count, preflight.Photos.Count, preflight.TotalBytes));
 
         cancellationToken.ThrowIfCancellationRequested();
-        var backup = WardrobeBackup.Create(_store, _photosRoot, _backupRoot);
+        var backup = _store.GetInitialMigrationBackupPath();
+        if (backup is null)
+        {
+            progress?.Report(new MigrationProgress("Creando copia local", 0, 1, 0));
+            backup = await Task.Run(() => WardrobeBackup.Create(_store, _photosRoot, _backupRoot), cancellationToken);
+        }
+        else if (!File.Exists(backup))
+            throw new IOException("No se encuentra la copia de seguridad de la migración. Revisa su ubicación antes de continuar.");
         progress?.Report(new MigrationProgress("Copia local creada", 1, 1, preflight.TotalBytes));
 
-        await _store.EnqueueCompleteLocalSnapshotAsync(cancellationToken);
+        await _store.EnqueueCompleteLocalSnapshotAsync(cancellationToken, backup);
         progress?.Report(new MigrationProgress("Catálogo preparado", preflight.Garments.Count, preflight.Garments.Count, preflight.TotalBytes));
 
-        var sync = await _coordinator.SynchronizeAsync(cancellationToken);
+        var sync = await _coordinator.SynchronizeAsync(cancellationToken, progress);
         if (sync.RecoverableErrors.Count > 0)
             throw new InvalidOperationException("La migración no pudo completar todos los cambios; la copia local se conserva intacta.");
 

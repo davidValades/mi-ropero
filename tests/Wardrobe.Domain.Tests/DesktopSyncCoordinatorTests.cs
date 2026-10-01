@@ -9,6 +9,71 @@ namespace Wardrobe.Domain.Tests;
 
 public sealed class DesktopSyncCoordinatorTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task LargeQueueUsesBoundedBatchesAndKeepsOnlyUnsentChangesAfterFailure(bool failSecondBatch)
+    {
+        var (store, _) = LocalSyncFixtures.CreateStore();
+        for (var index = 0; index < 114; index++)
+            store.Save(Wardrobe.Domain.ClothingItem.Create($"W{index:000}", "Camisa"));
+        var originals = store.GetPendingSyncOperations().Select(entry => entry.Operation.OperationId).ToArray();
+        var cloud = new BoundedCloudClient(failSecondBatch);
+        var coordinator = new DesktopSyncCoordinator(store, cloud,
+            new LocalPhotoProvider(Path.Combine(Path.GetTempPath(), "unused-photos")),
+            new RemoteChangeApplier(store), TimeProvider.System);
+
+        if (failSecondBatch)
+        {
+            await Assert.ThrowsAsync<HttpRequestException>(() => coordinator.SynchronizeAsync(CancellationToken.None));
+            Assert.Equal(originals.Skip(100), store.GetPendingSyncOperations().Select(entry => entry.Operation.OperationId));
+        }
+        else
+        {
+            var result = await coordinator.SynchronizeAsync(CancellationToken.None);
+            Assert.Equal(0, result.PendingCount);
+            Assert.Equal(originals, cloud.Accepted);
+        }
+    }
+
+    private sealed class BoundedCloudClient(bool failSecondBatch) : ICloudWardrobeClient
+    {
+        private int _batches;
+        public List<Guid> Accepted { get; } = [];
+        public Task UploadIfMissingAsync(DesktopMediaUpload upload, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task<SyncPullResponse> PullAsync(long afterRevision, CancellationToken cancellationToken) => Task.FromResult(new SyncPullResponse(afterRevision, []));
+        public Task<IReadOnlyList<SyncOperationReceipt>> PushAsync(SyncPushRequest request, CancellationToken cancellationToken)
+        {
+            if (request.Operations.Count > 100) throw new InvalidOperationException("sync_payload_too_large");
+            if (JsonSerializer.SerializeToUtf8Bytes(request, JsonSerializerOptions.Web).Length > 2 * 1024 * 1024)
+                throw new InvalidOperationException("sync_payload_too_large_bytes");
+            if (++_batches == 2 && failSecondBatch) throw new HttpRequestException("Interrupción del segundo lote");
+            Accepted.AddRange(request.Operations.Select(operation => operation.OperationId));
+            return Task.FromResult<IReadOnlyList<SyncOperationReceipt>>(request.Operations.Select(operation =>
+                new SyncOperationReceipt(operation.OperationId, SyncApplyStatus.Applied, 1, null)).ToArray());
+        }
+    }
+
+    [Fact]
+    public async Task LargeJsonPayloadsAreSplitEvenWhenThereAreFewerThanOneHundredOperations()
+    {
+        var (store, _) = LocalSyncFixtures.CreateStore();
+        for (var index = 0; index < 30; index++)
+        {
+            var item = Wardrobe.Domain.ClothingItem.Create($"W{index:000}", "Camisa");
+            item.Notes = new string('x', 100_000);
+            store.Save(item);
+        }
+        var cloud = new BoundedCloudClient(false);
+        var coordinator = new DesktopSyncCoordinator(store, cloud,
+            new LocalPhotoProvider(Path.Combine(Path.GetTempPath(), "unused-photos")),
+            new RemoteChangeApplier(store), TimeProvider.System);
+        var result = await coordinator.SynchronizeAsync(CancellationToken.None);
+        Assert.Equal(0, result.PendingCount);
+        Assert.Equal(30, cloud.Accepted.Count);
+    }
+
+
     [Fact]
     public async Task SyncRecoversPreviouslyRejectedIdentityWithoutDuplicatingAcceptedOperations()
     {

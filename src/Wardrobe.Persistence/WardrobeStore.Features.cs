@@ -313,16 +313,41 @@ public sealed partial class WardrobeStore
         source.BackupDatabase(target);
     }
 
-    public Task EnqueueCompleteLocalSnapshotAsync(CancellationToken cancellationToken)
+    public string? GetInitialMigrationBackupPath()
+    {
+        using var connection = OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT backup_path FROM sync_initial_migration WHERE id = 1;";
+        return command.ExecuteScalar() as string;
+    }
+
+    public Task EnqueueCompleteLocalSnapshotAsync(CancellationToken cancellationToken, string? migrationBackupPath = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         using var connection = OpenConnection();
         using var transaction = connection.BeginTransaction();
+        if (migrationBackupPath is not null)
+        {
+            using var checkpoint = connection.CreateCommand();
+            checkpoint.Transaction = transaction;
+            checkpoint.CommandText = "SELECT backup_path FROM sync_initial_migration WHERE id = 1;";
+            if (checkpoint.ExecuteScalar() is string) return Task.CompletedTask;
+        }
+        var latestPending = LocalSyncJournal.GetPending(connection, transaction)
+            .GroupBy(entry => (entry.Operation.EntityKind, entry.Operation.EntityId))
+            .ToDictionary(group => group.Key, group => group.Last().Operation);
+        void AppendSnapshotMutation(SqliteConnection db, SqliteTransaction tx, SyncEntityKind entityKind,
+            string entityId, SyncOperationKind kind, Func<long, string> payloadForVersion, IReadOnlyList<string>? photos = null)
+        {
+            if (latestPending.TryGetValue((entityKind, entityId), out var pending) &&
+                pending.Kind == kind && pending.PayloadJson == payloadForVersion(pending.BaseVersion)) return;
+            AppendLocalMutation(db, tx, entityKind, entityId, kind, payloadForVersion, photos);
+        }
         foreach (var item in LoadAllItems(connection, transaction))
         {
             var deletedAtUtc = GetDeletedAtUtc(connection, transaction, item.Id);
             var isDeleted = deletedAtUtc is not null;
-            AppendLocalMutation(
+            AppendSnapshotMutation(
                 connection,
                 transaction,
                 SyncEntityKind.Garment,
@@ -341,7 +366,7 @@ public sealed partial class WardrobeStore
             while (rows.Read()) ids.Add(rows.GetString(0));
             foreach (var itemId in ids)
             {
-                AppendLocalMutation(
+                AppendSnapshotMutation(
                     connection,
                     transaction,
                     SyncEntityKind.Favorite,
@@ -363,7 +388,7 @@ public sealed partial class WardrobeStore
         {
             var outfit = LoadOutfit(connection, transaction, outfitId)
                 ?? throw new InvalidOperationException("No se pudo leer un conjunto local para migrarlo.");
-            AppendLocalMutation(
+            AppendSnapshotMutation(
                 connection,
                 transaction,
                 SyncEntityKind.Outfit,
@@ -386,7 +411,7 @@ public sealed partial class WardrobeStore
             }
             foreach (var wear in entries)
             {
-                AppendLocalMutation(
+                AppendSnapshotMutation(
                     connection,
                     transaction,
                     SyncEntityKind.Wear,
@@ -396,6 +421,14 @@ public sealed partial class WardrobeStore
             }
         }
 
+        if (migrationBackupPath is not null)
+        {
+            using var checkpoint = connection.CreateCommand();
+            checkpoint.Transaction = transaction;
+            checkpoint.CommandText = "INSERT INTO sync_initial_migration(id, backup_path) VALUES (1, $backup);";
+            checkpoint.Parameters.AddWithValue("$backup", migrationBackupPath);
+            checkpoint.ExecuteNonQuery();
+        }
         transaction.Commit();
         return Task.CompletedTask;
     }

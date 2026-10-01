@@ -19,6 +19,8 @@ public static class LocalSyncJournal
                 CREATE TABLE IF NOT EXISTS sync_state (
                     id INTEGER PRIMARY KEY CHECK (id = 1), device_id TEXT NOT NULL,
                     cursor INTEGER NOT NULL DEFAULT 0, migration_completed_at TEXT NULL);
+                CREATE TABLE IF NOT EXISTS sync_initial_migration (
+                    id INTEGER PRIMARY KEY CHECK (id = 1), backup_path TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS sync_outbox (
                     operation_id TEXT PRIMARY KEY, entity_kind INTEGER NOT NULL, entity_id TEXT NOT NULL,
                     kind INTEGER NOT NULL, base_version INTEGER NOT NULL, client_changed_at TEXT NOT NULL,

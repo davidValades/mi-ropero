@@ -7,6 +7,33 @@ namespace Wardrobe.Domain.Tests;
 public sealed class LocalSyncJournalTests
 {
     [Fact]
+    public async Task RepreparingMigrationPreservesQueuedKeysWithoutDuplicatingTheSameSnapshot()
+    {
+        var (store, _) = LocalSyncFixtures.CreateStore();
+        store.Save(ClothingItem.Create("W901", "Camisa"));
+        await store.EnqueueCompleteLocalSnapshotAsync(CancellationToken.None);
+        var before = store.GetPendingSyncOperations().Select(entry => entry.Operation).ToArray();
+        await store.EnqueueCompleteLocalSnapshotAsync(CancellationToken.None);
+        Assert.Equal(before, store.GetPendingSyncOperations().Select(entry => entry.Operation));
+    }
+
+    [Fact]
+    public async Task MigrationRetryRetainsEditsMadeSinceThePreviousAttempt()
+    {
+        var (store, _) = LocalSyncFixtures.CreateStore();
+        var item = ClothingItem.Create("W901", "Camisa");
+        store.Save(item);
+        await store.EnqueueCompleteLocalSnapshotAsync(CancellationToken.None);
+        item.Brand = "Marca corregida";
+        store.Save(item);
+        var updated = store.GetPendingSyncOperations().Last().Operation;
+        await store.EnqueueCompleteLocalSnapshotAsync(CancellationToken.None);
+        Assert.Equal(2, store.GetPendingSyncOperations().Count);
+        Assert.Equal(updated, store.GetPendingSyncOperations().Last().Operation);
+        Assert.Equal("Marca corregida", store.GetById("W901")!.Brand);
+    }
+
+    [Fact]
     public void BindingAuthorizedDevicePreservesPendingOperationAndLocalCatalog()
     {
         var (store, _) = LocalSyncFixtures.CreateStore();

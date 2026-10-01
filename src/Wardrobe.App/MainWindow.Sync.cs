@@ -23,6 +23,7 @@ public partial class MainWindow : ISyncSetupController
     private HttpClient? _syncHttpClient;
     private DesktopSyncCoordinator? _desktopSyncCoordinator;
     private InitialMigrationService? _initialMigrationService;
+    private bool _synchronizationBusy;
 
     private void InitializeSynchronization()
     {
@@ -98,7 +99,9 @@ public partial class MainWindow : ISyncSetupController
 
     private async void ConnectSync_Click(object sender, RoutedEventArgs e)
     {
-        if (!IsManaging) return;
+        if (!IsManaging || _synchronizationBusy) return;
+        _synchronizationBusy = true;
+        RefreshSynchronizationState();
         try
         {
             SyncStatusText.Text = "Esperando el código de tu móvil en el navegador…";
@@ -115,12 +118,16 @@ public partial class MainWindow : ISyncSetupController
         }
         finally
         {
+            _synchronizationBusy = false;
             RefreshSynchronizationState();
         }
     }
 
     private async void SyncNow_Click(object sender, RoutedEventArgs e)
     {
+        if (_synchronizationBusy) return;
+        _synchronizationBusy = true;
+        RefreshSynchronizationState();
         try
         {
             SyncStatusText.Text = "Sincronizando cambios pendientes…";
@@ -129,19 +136,22 @@ public partial class MainWindow : ISyncSetupController
                 ? "Sincronizado correctamente."
                 : "Hay cambios que necesitan revisión antes de sincronizarse.";
         }
-        catch (Exception exception) when (exception is DesktopSyncApiException or HttpRequestException or IOException or InvalidOperationException)
+        catch (Exception exception) when (exception is DesktopSyncApiException or HttpRequestException or IOException or InvalidOperationException or OperationCanceledException)
         {
             SyncStatusText.Text = "No se pudo sincronizar. Tus cambios locales siguen guardados para reintentarlo.";
         }
         finally
         {
+            _synchronizationBusy = false;
             RefreshSynchronizationState();
         }
     }
 
     private async void StartMigration_Click(object sender, RoutedEventArgs e)
     {
-        if (_initialMigrationService is null) return;
+        if (_initialMigrationService is null || _synchronizationBusy) return;
+        _synchronizationBusy = true;
+        RefreshSynchronizationState();
         try
         {
             StartMigrationButton.IsEnabled = false;
@@ -161,17 +171,22 @@ public partial class MainWindow : ISyncSetupController
             }
 
             SyncStatusText.Text = "Creando la copia local y enviando el armario…";
-            var report = await _initialMigrationService.MigrateAsync(null, CancellationToken.None);
+            var progress = new Progress<MigrationProgress>(update =>
+                SyncStatusText.Text = $"{update.Stage} · {update.Completed}/{update.Total} · {update.BytesProcessed / (1024d * 1024d):F1} MB");
+            var report = await _initialMigrationService.MigrateAsync(progress, CancellationToken.None);
             SyncStatusText.Text = report.Verified
                 ? "Migración verificada. La copia local original se conserva intacta."
                 : "La migración necesita revisión.";
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException or DesktopSyncApiException or HttpRequestException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException or DesktopSyncApiException or HttpRequestException or OperationCanceledException)
         {
-            SyncStatusText.Text = "La migración no se completó. El armario y sus fotos locales se conservan intactos.";
+            SyncStatusText.Text = exception is DesktopSyncApiException
+                ? "El servidor no pudo completar el envío. Los datos locales siguen guardados para reintentar; revisa el servicio de almacenamiento."
+                : "La migración se interrumpió. El armario y sus fotos locales se conservan; puedes reintentar sin duplicar la cola.";
         }
         finally
         {
+            _synchronizationBusy = false;
             RefreshSynchronizationState();
         }
     }
@@ -194,8 +209,9 @@ public partial class MainWindow : ISyncSetupController
         if (!isConfigured && string.IsNullOrWhiteSpace(SyncStatusText.Text))
             SyncStatusText.Text = "Sin configurar · tu armario sigue siendo local.";
         SyncPendingText.Text = pending == 1 ? "1 cambio pendiente" : $"{pending} cambios pendientes";
-        SyncNowButton.IsEnabled = isConfigured;
-        StartMigrationButton.IsEnabled = isConfigured && !state.MigrationCompleted;
+        ConnectSyncButton.IsEnabled = !_synchronizationBusy;
+        SyncNowButton.IsEnabled = isConfigured && !_synchronizationBusy;
+        StartMigrationButton.IsEnabled = isConfigured && !state.MigrationCompleted && !_synchronizationBusy;
         SyncConflictsList.ItemsSource = _store.GetSyncConflicts()
             .Select(conflict => new SyncConflictRow(conflict.ServerRevision,
                 $"Versión reemplazada de {conflict.EntityId} · revisión {conflict.ServerRevision}"))

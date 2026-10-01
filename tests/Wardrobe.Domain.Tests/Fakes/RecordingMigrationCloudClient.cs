@@ -8,11 +8,16 @@ internal sealed class RecordingMigrationCloudClient : ICloudWardrobeClient
     private readonly List<SyncChange> _changes = [];
 
     public List<string> Calls { get; } = [];
+    public int? FailPushCallOnce { get; set; }
+    private int _pushCalls;
+    public List<Guid> AcceptedOperationIds { get; } = [];
 
     public Task UploadIfMissingAsync(DesktopMediaUpload upload, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         Calls.Add("media");
+        // HttpRequestMessage disposes its StreamContent after a real upload.
+        upload.Content.Dispose();
         return Task.CompletedTask;
     }
 
@@ -20,9 +25,11 @@ internal sealed class RecordingMigrationCloudClient : ICloudWardrobeClient
     {
         cancellationToken.ThrowIfCancellationRequested();
         Calls.Add("push");
+        if (++_pushCalls == FailPushCallOnce) throw new HttpRequestException("Interrupción de lote");
         var receipts = new List<SyncOperationReceipt>();
         foreach (var operation in request.Operations)
         {
+            AcceptedOperationIds.Add(operation.OperationId);
             var revision = _changes.Count + 1L;
             _changes.Add(new SyncChange(
                 revision,
