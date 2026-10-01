@@ -1,12 +1,13 @@
 @page "/emparejar"
 @inject WebAuthenticationState Authentication
+@inject ILocalWardrobeStore Local
 
 <PageTitle>Emparejar dispositivo · Mi Ropero</PageTitle>
 
 <section class="auth-panel" aria-labelledby="pair-title">
     <p class="eyebrow">Añadir dispositivo</p>
     <h1 id="pair-title">Conecta esta copia privada.</h1>
-    <p class="auth-copy">Escanea el QR desde tu armario o pega aquí el código temporal. El código solo sirve una vez.</p>
+    <p class="auth-copy">En el móvil donde ya tienes abierto tu armario, entra en Seguridad y pulsa Crear código / QR. Pega aquí ese código: no necesitas passkey ni Windows Hello en este ordenador.</p>
 
     @if (_error is not null)
     {
@@ -15,15 +16,25 @@
     else if (_success)
     {
         <p class="notice notice-success" role="status">Dispositivo emparejado. Ya tendrá una copia privada disponible sin conexión.</p>
+        <a class="button button-primary" href="/armario">Abrir mi armario</a>
     }
 
+    @if (!_success)
+    {
     <EditForm Model="this" OnValidSubmit="PairAsync" class="auth-form">
         <label for="pair-code">Código de emparejamiento</label>
-        <InputText id="pair-code" @bind-Value="_pairingCode" autocomplete="one-time-code" required />
+        <InputText id="pair-code" @bind-Value="_pairingCode" autocomplete="one-time-code" autocapitalize="none" spellcheck="false" maxlength="256" required />
         <label for="pair-name">Nombre de este dispositivo</label>
-        <InputText id="pair-name" @bind-Value="_deviceName" autocomplete="nickname" required />
-        <button class="button button-primary" type="submit" disabled="@_busy">@(_busy ? "Emparejando…" : "Emparejar con passkey")</button>
+        <InputText id="pair-name" @bind-Value="_deviceName" autocomplete="nickname" maxlength="80" required />
+        @if (_hasPreviousDevice)
+        {
+            <label for="pair-new-device"><InputCheckbox id="pair-new-device" @bind-Value="_registerNewDevice" /> Registrar como dispositivo nuevo</label>
+            <p class="auth-copy">Márcalo si revocaste este navegador. Tus prendas y outfits pendientes se conservarán y se enviarán con el nuevo acceso.</p>
+        }
+        <button class="button button-primary" type="submit" disabled="@_busy">@(_busy ? "Conectando…" : "Conectar con código")</button>
     </EditForm>
+    <p class="auth-copy">Caduca a los diez minutos y solo puede utilizarse una vez. No lo compartas: permite acceder a tu armario.</p>
+    }
 </section>
 
 @code {
@@ -35,6 +46,13 @@
     private string? _error;
     private bool _success;
     private bool _busy;
+    private bool _hasPreviousDevice;
+    private bool _registerNewDevice;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _hasPreviousDevice = (await Local.ReadAsync(CancellationToken.None)).DeviceId is not null;
+    }
 
     protected override void OnParametersSet()
     {
@@ -49,13 +67,13 @@
 
         try
         {
-            await Authentication.PairDeviceAsync(_pairingCode, _deviceName, CancellationToken.None);
+            await Authentication.PairDeviceAsync(_pairingCode, _deviceName, CancellationToken.None, _registerNewDevice);
             _pairingCode = string.Empty;
             _success = true;
         }
-        catch (IdentityApiException)
+        catch (IdentityApiException error)
         {
-            _error = "El código ha caducado o ya se ha usado";
+            _error = error.Message;
         }
         catch (Exception)
         {

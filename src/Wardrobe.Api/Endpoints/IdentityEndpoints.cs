@@ -1,4 +1,8 @@
 using Wardrobe.Api.Identity;
+using Wardrobe.Api.Storage;
+using Microsoft.EntityFrameworkCore;
+using System.Data;
+using Npgsql;
 
 namespace Wardrobe.Api.Endpoints;
 
@@ -34,6 +38,7 @@ public static class IdentityEndpoints
         pairings.MapPost("/begin", async (PairingBeginRequest request, IdentityApplicationService identity, CancellationToken cancellationToken) =>
             Results.Ok(await identity.BeginPairingAsync(request.PairingToken, cancellationToken)));
         pairings.MapPost("/complete", CompletePairingAsync);
+        pairings.MapPost("/code/complete", CompleteCodePairingAsync);
 
         var recovery = app.MapGroup("/api/recovery");
         recovery.MapPost("/begin", async (RecoveryBeginRequest request, IdentityApplicationService identity, CancellationToken cancellationToken) =>
@@ -87,6 +92,43 @@ public static class IdentityEndpoints
         return CreateSessionResult(context, request.Client, device.OwnerId, device.DeviceId, session, null);
     }
 
+    private static async Task<IResult> CompleteCodePairingAsync(
+        CodePairingCompleteRequest request, HttpContext context,
+        IdentityApplicationService identity, IDeviceSessionIssuer sessions, WardrobeDbContext db,
+        CancellationToken cancellationToken)
+    {
+        if (request.Client is not null && !string.Equals(request.Client, "desktop", StringComparison.OrdinalIgnoreCase))
+            return ApiResults.BadRequest("invalid_client", "El tipo de dispositivo no es válido.");
+        context.Response.Headers.CacheControl = "no-store";
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            try
+            {
+                await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+                var device = await identity.CompleteCodePairingAsync(request.PairingToken, request.DeviceName, cancellationToken, request.ExistingDeviceId);
+                var session = await sessions.CreateAsync(device.OwnerId, device.DeviceId, cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+                return CreateSessionResult(context, request.Client, device.OwnerId, device.DeviceId, session, null);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return ApiResults.Unauthorized("pairing_code_invalid",
+                    "El código no es válido, ha caducado, ya se ha usado o un dispositivo ha sido revocado. Crea uno nuevo desde Seguridad en tu móvil.");
+            }
+            catch (Exception exception) when (IsSerializationConflict(exception))
+            {
+                // The failed transaction has been rolled back. Retry the entire operation
+                // with fresh tracked state, so a concurrent winner is seen as already used.
+                db.ChangeTracker.Clear();
+            }
+        }
+        return Results.Json(new ApiError("pairing_retry_required", "Hay otra conexión en curso. Espera unos segundos y vuelve a intentarlo."), statusCode: StatusCodes.Status409Conflict);
+    }
+
+    private static bool IsSerializationConflict(Exception exception) =>
+        exception is PostgresException { SqlState: PostgresErrorCodes.SerializationFailure }
+        || exception is DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.SerializationFailure } };
+
     private static async Task<IResult> CompleteRecoveryAsync(
         RecoveryCompleteRequest request,
         HttpContext context,
@@ -126,6 +168,7 @@ public sealed record AuthenticationCompleteRequest(string CeremonyId, string Res
 public sealed record PairingCreateRequest(string DeviceName);
 public sealed record PairingBeginRequest(string PairingToken);
 public sealed record PairingCompleteRequest(string PairingToken, string CeremonyId, string ResponseJson, string DeviceName, string? Client);
+public sealed record CodePairingCompleteRequest(string PairingToken, string DeviceName, string? Client, Guid? ExistingDeviceId = null);
 public sealed record RecoveryBeginRequest(string RecoveryCode);
 public sealed record RecoveryCompleteRequest(Guid OwnerId, string RecoveryCode, string CeremonyId, string ResponseJson, string DeviceName, string? Client);
 public sealed record SessionResponse(Guid OwnerId, Guid DeviceId, DateTimeOffset ExpiresAtUtc, string? DeviceToken, string? RecoveryCode);

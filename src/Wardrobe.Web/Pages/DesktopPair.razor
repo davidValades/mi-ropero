@@ -11,7 +11,7 @@
 <section class="auth-panel" aria-labelledby="desktop-pair-title">
     <p class="eyebrow">Conectar escritorio</p>
     <h1 id="desktop-pair-title">Vincula este ordenador a tu armario.</h1>
-    <p class="auth-copy">El navegador te pedirá confirmar las passkeys. La credencial del escritorio se entrega una sola vez a la aplicación local; no se guarda aquí.</p>
+    <p class="auth-copy">Conecta con un código generado desde tu móvil. No necesitas passkey ni Windows Hello en el ordenador. La credencial se entrega directamente a la aplicación local.</p>
 
     @if (_error is not null)
     {
@@ -25,25 +25,44 @@
     {
         <p class="notice notice-success" role="status">Autorización enviada al escritorio. Puedes volver a la aplicación.</p>
     }
-    else if (!_signedIn)
-    {
-        <button class="button button-primary" type="button" disabled="@_busy" @onclick="SignInAsync">
-            @(_busy ? "Comprobando passkey…" : "Entrar con mi passkey")
-        </button>
-    }
-    else if (_ceremony is null)
-    {
-        <p class="notice notice-success" role="status">Cuenta confirmada en este dispositivo.</p>
-        <button class="button button-primary" type="button" disabled="@_busy" @onclick="PreparePairingAsync">
-            @(_busy ? "Preparando conexión…" : "Continuar con este ordenador")
-        </button>
-    }
     else
     {
-        <p class="notice notice-success" role="status">Ahora registra una passkey de este ordenador con Windows Hello.</p>
-        <button class="button button-primary" type="button" disabled="@_busy" @onclick="RegisterDesktopAsync">
-            @(_busy ? "Esperando a Windows Hello…" : "Confirmar con Windows Hello")
-        </button>
+        <ol class="auth-copy">
+            <li>Abre tu armario en el móvil donde ya tienes acceso.</li>
+            <li>Entra en Seguridad y pulsa Crear código / QR.</li>
+            <li>Pega el código aquí y pulsa Conectar.</li>
+        </ol>
+        <EditForm Model="this" OnValidSubmit="ConnectWithCodeAsync" class="auth-form">
+            <label for="desktop-code">Código de emparejamiento</label>
+            <InputText id="desktop-code" @bind-Value="_code" autocomplete="one-time-code" autocapitalize="none" spellcheck="false" maxlength="256" required disabled="@_busy" />
+            <label for="desktop-name">Nombre de este ordenador</label>
+            <InputText id="desktop-name" @bind-Value="_deviceName" maxlength="80" required disabled="@_busy" />
+            <button class="button button-primary" type="submit" disabled="@_busy">@(_busy ? "Conectando…" : "Conectar con código")</button>
+        </EditForm>
+        <p class="auth-copy">El código caduca a los diez minutos y solo funciona una vez. No lo compartas.</p>
+        <details class="auth-links">
+            <summary>Prefiero utilizar una passkey</summary>
+            @if (!_signedIn)
+            {
+                <button class="button button-primary" type="button" disabled="@_busy" @onclick="SignInAsync">
+                    @(_busy ? "Comprobando passkey…" : "Entrar con mi passkey")
+                </button>
+            }
+            else if (_ceremony is null)
+            {
+                <p class="notice notice-success" role="status">Cuenta confirmada en este dispositivo.</p>
+                <button class="button button-primary" type="button" disabled="@_busy" @onclick="PreparePairingAsync">
+                    @(_busy ? "Preparando conexión…" : "Continuar con este ordenador")
+                </button>
+            }
+            else
+            {
+                <p class="notice notice-success" role="status">Ahora registra una passkey de este ordenador con Windows Hello.</p>
+                <button class="button button-primary" type="button" disabled="@_busy" @onclick="RegisterDesktopAsync">
+                    @(_busy ? "Esperando a Windows Hello…" : "Confirmar con Windows Hello")
+                </button>
+            }
+        </details>
     }
 </section>
 
@@ -58,6 +77,8 @@
     private WebPasskeyCeremony? _ceremony;
     private string? _pairingToken;
     private string? _error;
+    private string _code = string.Empty;
+    private string _deviceName = "Mi Ropero · escritorio";
     private bool _callbackValid;
     private bool _signedIn;
     private bool _busy;
@@ -77,6 +98,35 @@
         });
     }
 
+    private async Task ConnectWithCodeAsync()
+    {
+        if (_busy || !_callbackValid || _completed) return;
+        await RunAsync(async () =>
+        {
+            var session = await IdentityApi.CompleteCodePairingAsync(_code, _deviceName, desktop: true, CancellationToken.None);
+            _code = string.Empty;
+            await SendToDesktopAsync(session);
+        });
+    }
+
+    private async Task SendToDesktopAsync(BrowserSession session)
+    {
+        if (_callback is null || State is null || string.IsNullOrWhiteSpace(session.DeviceToken))
+            throw new InvalidDataException("La API no devolvió la credencial del escritorio.");
+        var module = await JavaScript.InvokeAsync<IJSObjectReference>("import", "./js/passkeys.js");
+        try
+        {
+            await module.InvokeVoidAsync("postDesktopAuthorization", _callback.AbsoluteUri, State,
+                session.DeviceId.ToString("D"), session.DeviceToken, session.ExpiresAtUtc.ToUniversalTime().ToString("O"));
+        }
+        finally
+        {
+            await module.DisposeAsync();
+        }
+        _pairingToken = null;
+        _completed = true;
+    }
+
     private async Task PreparePairingAsync()
     {
         await RunAsync(async () =>
@@ -92,28 +142,12 @@
         if (_pairingToken is null || _ceremony is null || _callback is null || State is null) return;
         var pairingToken = _pairingToken;
         var ceremony = _ceremony;
-        var callback = _callback;
-        var state = State;
         await RunAsync(async () =>
         {
             var response = await Passkeys.CreateAsync(ceremony.PublicKeyOptionsJson, CancellationToken.None);
             var session = await IdentityApi.CompleteDesktopPairingAsync(pairingToken, ceremony.CeremonyId,
                 response, "Mi Ropero · escritorio", CancellationToken.None);
-            if (string.IsNullOrWhiteSpace(session.DeviceToken))
-                throw new InvalidDataException("La API no devolvió la credencial del escritorio.");
-
-            var module = await JavaScript.InvokeAsync<IJSObjectReference>("import", "./js/passkeys.js");
-            try
-            {
-                await module.InvokeVoidAsync("postDesktopAuthorization", callback.AbsoluteUri, state,
-                    session.DeviceId.ToString("D"), session.DeviceToken, session.ExpiresAtUtc.ToUniversalTime().ToString("O"));
-            }
-            finally
-            {
-                await module.DisposeAsync();
-            }
-            _pairingToken = null;
-            _completed = true;
+            await SendToDesktopAsync(session);
         });
     }
 
@@ -125,9 +159,16 @@
         {
             await action();
         }
-        catch (Exception exception) when (exception is HttpRequestException or IdentityApiException or SecurityApiException or InvalidDataException or JSException)
+        catch (Exception exception) when (exception is HttpRequestException or IdentityApiException or SecurityApiException or InvalidDataException or JSException or TaskCanceledException)
         {
-            _error = "No se pudo completar la conexión. La credencial no se ha guardado en el escritorio; vuelve a intentarlo.";
+            _error = exception switch
+            {
+                IdentityApiException identity => identity.Message,
+                HttpRequestException => "No se pudo contactar con el servidor. Comprueba tu conexión y vuelve a intentarlo.",
+                TaskCanceledException => "El servidor tardó demasiado en responder. Comprueba si la app se conectó antes de reintentar; si no, genera un código nuevo en el móvil.",
+                JSException => "No se pudo completar la confirmación o entregar el acceso a la app. Puedes usar un código nuevo; si cerraste la app, vuelve a pulsar Conectar en el escritorio.",
+                _ => "No se pudo completar la conexión. Vuelve a pulsar Conectar en la app y genera un código nuevo desde tu móvil."
+            };
             _pairingToken = null;
             _ceremony = null;
         }

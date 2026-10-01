@@ -51,11 +51,10 @@ public sealed class WebAuthenticationState(
         return session;
     }
 
-    public async Task<BrowserSession> PairDeviceAsync(string pairingToken, string deviceName, CancellationToken cancellationToken)
+    public async Task<BrowserSession> PairDeviceAsync(string pairingToken, string deviceName, CancellationToken cancellationToken, bool registerNewDevice = false)
     {
-        var ceremony = await api.BeginPairingAsync(pairingToken, cancellationToken);
-        var response = await passkeys.CreateAsync(ceremony.PublicKeyOptionsJson, cancellationToken);
-        var session = await api.CompletePairingAsync(pairingToken, ceremony.CeremonyId, response, deviceName, cancellationToken);
+        var current = await local.ReadAsync(cancellationToken);
+        var session = await api.CompleteCodePairingAsync(pairingToken, deviceName, desktop: false, cancellationToken, registerNewDevice ? null : current.DeviceId);
         await RememberTrustedDeviceAsync(session, cancellationToken);
         return session;
     }
@@ -77,7 +76,10 @@ public sealed class WebAuthenticationState(
         await local.SaveSnapshotAsync(current with
         {
             DeviceId = session.DeviceId,
-            IsOfflineEligible = true
+            IsOfflineEligible = true,
+            // Keep operation IDs: a previously accepted operation whose acknowledgement
+            // was lost must remain idempotent after authorizing a replacement device.
+            Outbox = current.Outbox.Select(operation => operation with { DeviceId = session.DeviceId }).ToArray()
         }, cancellationToken);
     }
 }

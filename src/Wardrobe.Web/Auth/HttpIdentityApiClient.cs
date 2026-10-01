@@ -41,6 +41,9 @@ public sealed class HttpIdentityApiClient(HttpClient http) : IIdentityApiClient
     public Task<BrowserSession> CompleteDesktopPairingAsync(string pairingToken, string ceremonyId, PasskeyBrowserResponse response, string deviceName, CancellationToken cancellationToken) =>
         PostAsync<BrowserSession>("/api/devices/pairings/complete", new PairingCompleteRequest(pairingToken, ceremonyId, response.Json, deviceName, "desktop"), cancellationToken);
 
+    public Task<BrowserSession> CompleteCodePairingAsync(string pairingToken, string deviceName, bool desktop, CancellationToken cancellationToken, Guid? existingDeviceId = null) =>
+        PostAsync<BrowserSession>("/api/devices/pairings/code/complete", new CodePairingCompleteRequest(pairingToken.Trim(), deviceName.Trim(), desktop ? "desktop" : null, existingDeviceId), cancellationToken);
+
     public Task<RecoveryBeginResponse> BeginRecoveryAsync(string recoveryCode, CancellationToken cancellationToken) =>
         PostAsync<RecoveryBeginResponse>("/api/recovery/begin", new RecoveryBeginRequest(recoveryCode), cancellationToken);
 
@@ -65,7 +68,15 @@ public sealed class HttpIdentityApiClient(HttpClient http) : IIdentityApiClient
 
     private static async Task<IdentityApiException> ReadFailureAsync(HttpResponseMessage response, CancellationToken cancellationToken)
     {
-        var error = await response.Content.ReadFromJsonAsync<ApiErrorResponse>(Json, cancellationToken);
+        ApiErrorResponse? error;
+        try
+        {
+            error = await response.Content.ReadFromJsonAsync<ApiErrorResponse>(Json, cancellationToken);
+        }
+        catch (JsonException)
+        {
+            return new IdentityApiException("identity_server_unavailable", "El servidor no está disponible. Espera unos segundos y vuelve a intentarlo; no significa que el código se haya utilizado.");
+        }
         return error is null
             ? new IdentityApiException("identity_request_failed", "No se pudo completar la solicitud de seguridad.")
             : new IdentityApiException(error.Code, error.Message);
@@ -76,6 +87,7 @@ public sealed class HttpIdentityApiClient(HttpClient http) : IIdentityApiClient
     private sealed record BootstrapCompleteRequest(string BootstrapToken, string CeremonyId, string ResponseJson, string DeviceName, string? Client);
     private sealed record AuthenticationCompleteRequest(string CeremonyId, string ResponseJson, string? Client);
     private sealed record PairingBeginRequest(string PairingToken);
+    private sealed record CodePairingCompleteRequest(string PairingToken, string DeviceName, string? Client, Guid? ExistingDeviceId);
     private sealed record PairingCompleteRequest(string PairingToken, string CeremonyId, string ResponseJson, string DeviceName, string? Client);
     private sealed record RecoveryBeginRequest(string RecoveryCode);
     private sealed record RecoveryCompleteRequest(Guid OwnerId, string RecoveryCode, string CeremonyId, string ResponseJson, string DeviceName, string? Client);

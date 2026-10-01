@@ -8,7 +8,7 @@
             <header class="modal-header">
                 <div>
                     <p class="eyebrow">Emparejamiento temporal</p>
-                    <h2 id="pairing-title">Escanea desde el dispositivo nuevo</h2>
+                    <h2 id="pairing-title">Conecta tu ordenador o móvil</h2>
                 </div>
                 <button class="icon-button" type="button" aria-label="Cerrar código QR" @onclick="CloseAsync">×</button>
             </header>
@@ -17,7 +17,7 @@
             {
                 <div class="pairing-qr" aria-label="Código QR de emparejamiento">@((MarkupString)_svg)</div>
             }
-            <p class="pairing-fallback">Si la cámara no abre el enlace, introduce este código en el dispositivo nuevo:</p>
+            <p class="pairing-fallback">En la app de escritorio pulsa Conectar y pega este código en el navegador. Para la versión web entra en Emparejar. No necesitas otra passkey.</p>
             <code class="pairing-token">@Pairing.Token</code>
         </section>
     </div>

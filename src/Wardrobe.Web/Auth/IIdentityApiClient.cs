@@ -10,6 +10,7 @@ public interface IIdentityApiClient
     Task<WebPasskeyCeremony> BeginPairingAsync(string pairingToken, CancellationToken cancellationToken);
     Task<BrowserSession> CompletePairingAsync(string pairingToken, string ceremonyId, PasskeyBrowserResponse response, string deviceName, CancellationToken cancellationToken);
     Task<BrowserSession> CompleteDesktopPairingAsync(string pairingToken, string ceremonyId, PasskeyBrowserResponse response, string deviceName, CancellationToken cancellationToken);
+    Task<BrowserSession> CompleteCodePairingAsync(string pairingToken, string deviceName, bool desktop, CancellationToken cancellationToken, Guid? existingDeviceId = null);
     Task<RecoveryBeginResponse> BeginRecoveryAsync(string recoveryCode, CancellationToken cancellationToken);
     Task<BrowserSession> CompleteRecoveryAsync(Guid ownerId, string recoveryCode, string ceremonyId, PasskeyBrowserResponse response, string deviceName, CancellationToken cancellationToken);
 }

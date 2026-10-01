@@ -36,6 +36,39 @@ public sealed class DesktopPairingApiTests
         Assert.Equal("one-time-desktop-session", result.DeviceToken);
     }
 
+    [Fact]
+    public async Task DesktopCodePairingSendsCodeOnlyInPostBodyAndRequestsDesktopToken()
+    {
+        var handler = new RecordingHandler(async request =>
+        {
+            Assert.Equal(HttpMethod.Post, request.Method);
+            Assert.Equal("https://mi-ropero.vercel.app/api/devices/pairings/code/complete", request.RequestUri!.AbsoluteUri);
+            using var json = JsonDocument.Parse(await request.Content!.ReadAsStringAsync());
+            Assert.Equal("temporary-code", json.RootElement.GetProperty("pairingToken").GetString());
+            Assert.Equal("desktop", json.RootElement.GetProperty("client").GetString());
+            Assert.False(json.RootElement.TryGetProperty("responseJson", out _));
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = JsonContent.Create(new BrowserSession(Guid.NewGuid(), Guid.NewGuid(), DateTimeOffset.UtcNow.AddDays(30), null, "desktop-session"))
+            };
+        });
+        var client = new HttpIdentityApiClient(new HttpClient(handler) { BaseAddress = new Uri("https://mi-ropero.vercel.app") });
+        var result = await client.CompleteCodePairingAsync(" temporary-code ", "Mi PC", desktop: true, CancellationToken.None);
+        Assert.Equal("desktop-session", result.DeviceToken);
+    }
+
+    [Fact]
+    public async Task UnavailableServerIsNotMisreportedAsUsedPairingCode()
+    {
+        var handler = new RecordingHandler(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)
+        {
+            Content = new StringContent("<html>Service unavailable</html>")
+        }));
+        var client = new HttpIdentityApiClient(new HttpClient(handler) { BaseAddress = new Uri("https://localhost") });
+        var error = await Assert.ThrowsAsync<IdentityApiException>(() => client.CompleteCodePairingAsync("code", "PC", true, CancellationToken.None));
+        Assert.Equal("identity_server_unavailable", error.Code);
+    }
+
     private sealed class RecordingHandler(Func<HttpRequestMessage, Task<HttpResponseMessage>> respond) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => respond(request);

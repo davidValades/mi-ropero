@@ -26,8 +26,11 @@ public sealed class SyncApplicationService(WardrobeDbContext db, IClock clock, I
             var existing = await db.SyncOperations.SingleOrDefaultAsync(candidate => candidate.OperationId == operation.OperationId, cancellationToken);
             if (existing is not null)
             {
-                if (existing.OwnerId != ownerId || existing.DeviceId != deviceId)
-                    throw new UnauthorizedAccessException("La operación pertenece a otro dispositivo.");
+                // A replacement device of the same owner may recover a lost receipt.
+                // Keep the original operation untouched: never apply it twice. The
+                // submitted operation must still identify the authenticated device.
+                if (existing.OwnerId != ownerId || operation.DeviceId != deviceId)
+                    throw new UnauthorizedAccessException("La operación no pertenece a este armario o dispositivo autorizado.");
                 receipts.Add(existing.ToReceipt());
                 continue;
             }

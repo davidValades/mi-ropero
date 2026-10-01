@@ -105,6 +105,12 @@ internal sealed class FakeWardrobeApiClient : IIdentityApiClient, IWardrobeApiCl
         return Task.FromResult(Session(deviceToken: "one-time-desktop-session"));
     }
 
+    public Task<BrowserSession> CompleteCodePairingAsync(string pairingToken, string deviceName, bool desktop, CancellationToken cancellationToken, Guid? existingDeviceId = null)
+    {
+        EnsureOnline();
+        return Task.FromResult(Session(deviceToken: desktop ? "one-time-desktop-session" : null) with { DeviceId = existingDeviceId ?? DeviceId });
+    }
+
     public Task<RecoveryBeginResponse> BeginRecoveryAsync(string recoveryCode, CancellationToken cancellationToken)
     {
         EnsureOnline();

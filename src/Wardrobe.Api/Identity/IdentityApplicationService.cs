@@ -96,6 +96,48 @@ public sealed class IdentityApplicationService(
         return new PairedDeviceResult(pairing.OwnerId, device.Id);
     }
 
+    public async Task<PairedDeviceResult> CompleteCodePairingAsync(
+        string pairingToken, string deviceName, CancellationToken cancellationToken, Guid? existingDeviceId = null)
+    {
+        var normalizedName = NormalizeDeviceName(deviceName);
+        if (string.IsNullOrWhiteSpace(pairingToken) || pairingToken.Length > 256)
+            throw Unauthorized();
+        // The HTTP endpoint owns the transaction so issuing the session is atomic too.
+        // Direct callers still get transactional ticket/device creation.
+        await using var transaction = db.Database.CurrentTransaction is null
+            ? await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken) : null;
+        var pairing = await FindActivePairingAsync(pairingToken.Trim(), cancellationToken);
+        DeviceEntity device;
+        if (existingDeviceId is Guid existing)
+        {
+            device = await db.Devices.SingleOrDefaultAsync(d => d.Id == existing && d.OwnerId == pairing.OwnerId && d.RevokedAtUtc == null, cancellationToken)
+                ?? throw Unauthorized();
+            device.Name = normalizedName;
+        }
+        else
+        {
+            device = new DeviceEntity
+            {
+                Id = Guid.NewGuid(), OwnerId = pairing.OwnerId,
+                Name = normalizedName, CreatedAtUtc = clock.UtcNow
+            };
+            db.Devices.Add(device);
+        }
+        // Conditional claim protects against concurrent redemption; the transaction also
+        // keeps device creation and ticket consumption all-or-nothing.
+        var claimed = await db.Pairings
+            .Where(p => p.Id == pairing.Id && p.RedeemedAtUtc == null)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(p => p.RedeemedAtUtc, (DateTimeOffset?)clock.UtcNow)
+                .SetProperty(p => p.RedeemedByDeviceId, (Guid?)device.Id), cancellationToken);
+        if (claimed != 1) throw Unauthorized();
+        pairing.RedeemedAtUtc = clock.UtcNow;
+        pairing.RedeemedByDeviceId = device.Id;
+        await db.SaveChangesAsync(cancellationToken);
+        if (transaction is not null) await transaction.CommitAsync(cancellationToken);
+        return new PairedDeviceResult(pairing.OwnerId, device.Id);
+    }
+
     public async Task<RecoveryBeginResult> BeginRecoveryAsync(string recoveryCode, CancellationToken cancellationToken)
     {
         var recovery = await FindActiveRecoveryCodeAsync(recoveryCode, null, cancellationToken);

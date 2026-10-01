@@ -100,7 +100,7 @@ public partial class MainWindow : ISyncSetupController
         if (!IsManaging) return;
         try
         {
-            SyncStatusText.Text = "Esperando la confirmación de Windows Hello en el navegador…";
+            SyncStatusText.Text = "Esperando el código de tu móvil en el navegador…";
             await PairDesktopAsync(CancellationToken.None);
             SyncStatusText.Text = "Dispositivo conectado. Puedes sincronizar cuando quieras.";
         }

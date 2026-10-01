@@ -42,10 +42,10 @@ else
     <section class="security-card" aria-labelledby="pair-device-title">
         <p class="eyebrow">Añadir dispositivo</p>
         <h2 id="pair-device-title">Crear código de emparejamiento</h2>
-        <p>El QR sirve una sola vez y caduca a los diez minutos. El dispositivo nuevo creará su propia passkey.</p>
+        <p>Genera un código para conectar tu ordenador sin passkey ni Windows Hello. Caduca a los diez minutos, sirve una sola vez y autoriza el acceso a tu armario; no lo compartas.</p>
         <label for="new-device-name">Nombre del dispositivo nuevo</label>
         <input id="new-device-name" @bind="_newDeviceName" autocomplete="nickname" />
-        <button class="button button-primary" type="button" @onclick="CreatePairingAsync">Crear QR temporal</button>
+        <button class="button button-primary" type="button" @onclick="CreatePairingAsync">Crear código / QR</button>
     </section>
 
     <section class="security-card" aria-labelledby="devices-title">

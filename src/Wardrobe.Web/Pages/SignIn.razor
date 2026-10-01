@@ -5,8 +5,8 @@
 
 <section class="auth-panel" aria-labelledby="signin-title">
     <p class="eyebrow">Acceso privado</p>
-    <h1 id="signin-title">Entra con tu passkey.</h1>
-    <p class="auth-copy">Usa la huella, Face ID o el desbloqueo seguro de este dispositivo. No guardamos la passkey ni sus datos de respuesta en el navegador.</p>
+    <h1 id="signin-title">Entra en tu armario.</h1>
+    <p class="auth-copy">Si ya tienes acceso en el móvil, puedes conectar este ordenador con un código desde Seguridad, sin Windows Hello. También puedes usar tu passkey con huella o Face ID.</p>
 
     @if (_error is not null)
     {
@@ -23,7 +23,7 @@
     </button>
     <nav class="auth-links" aria-label="Opciones de acceso">
         <a href="/recover">He cambiado de dispositivo</a>
-        <a href="/emparejar">Tengo un código de emparejamiento</a>
+        <a class="button button-quiet" href="/emparejar">Conectar con código del móvil (sin passkey)</a>
     </nav>
 </section>
 

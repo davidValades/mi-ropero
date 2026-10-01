@@ -113,6 +113,33 @@ public sealed class IdentityApplicationServiceTests
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => harness.Identity.BeginPairingAsync(pairing.Token, CancellationToken.None));
     }
 
+    [Fact]
+    public async Task CodePairingCreatesDeviceWithoutCreatingAnotherPasskey()
+    {
+        await using var harness = await IdentityHarness.CreateAsync();
+        var owner = await harness.BootstrapAsync();
+        var ticket = await harness.Identity.CreatePairingAsync(owner.DeviceId, "PC", CancellationToken.None);
+        var paired = await harness.Identity.CompleteCodePairingAsync(ticket.Token, " Mi PC ", CancellationToken.None);
+        Assert.Equal(owner.OwnerId, paired.OwnerId);
+        Assert.Single(harness.Db.PasskeyCredentials);
+        Assert.Equal("Mi PC", harness.Db.Devices.Single(d => d.Id == paired.DeviceId).Name);
+        Assert.Equal(paired.DeviceId, harness.Db.Pairings.Single().RedeemedByDeviceId);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => harness.Identity.CompleteCodePairingAsync(ticket.Token, "PC", CancellationToken.None));
+        Assert.Equal(2, harness.Db.Devices.Count());
+    }
+
+    [Fact]
+    public async Task CodePairingRejectsExpiryAtExactlyTenMinutes()
+    {
+        await using var harness = await IdentityHarness.CreateAsync();
+        var owner = await harness.BootstrapAsync();
+        var ticket = await harness.Identity.CreatePairingAsync(owner.DeviceId, "PC", CancellationToken.None);
+        harness.Clock.Advance(TimeSpan.FromMinutes(10));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => harness.Identity.CompleteCodePairingAsync(ticket.Token, "PC", CancellationToken.None));
+        Assert.Single(harness.Db.Devices);
+        Assert.Null(harness.Db.Pairings.Single().RedeemedAtUtc);
+    }
+
     private sealed class IdentityHarness : IAsyncDisposable
     {
         private readonly ApiDbFixture _fixture;

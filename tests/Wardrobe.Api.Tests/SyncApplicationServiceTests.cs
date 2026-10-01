@@ -23,6 +23,33 @@ public sealed class SyncApplicationServiceTests
     }
 
     [Fact]
+    public async Task ReplacementDeviceCanRecoverLostReceiptWithoutApplyingOperationTwice()
+    {
+        await using var harness = await SyncHarness.CreateAsync();
+        var operation = SyncFixtures.GarmentOperation(harness.DeviceId);
+        var original = Assert.Single(await harness.Service.PushAsync(harness.OwnerId, harness.DeviceId, new SyncPushRequest([operation]), CancellationToken.None));
+        var replacementId = Guid.NewGuid();
+        harness.Db.Devices.Single(d => d.Id == harness.DeviceId).RevokedAtUtc = harness.Clock.UtcNow;
+        harness.Db.Devices.Add(new DeviceEntity { Id = replacementId, OwnerId = harness.OwnerId, Name = "PC reemplazado", CreatedAtUtc = harness.Clock.UtcNow });
+        await harness.Db.SaveChangesAsync();
+        var replay = operation with { DeviceId = replacementId };
+        var recovered = Assert.Single(await harness.Service.PushAsync(harness.OwnerId, replacementId, new SyncPushRequest([replay]), CancellationToken.None));
+        Assert.Equal(original.ServerRevision, recovered.ServerRevision);
+        Assert.Equal(SyncApplyStatus.Applied, recovered.Status);
+        Assert.Single(harness.Db.SyncRevisions);
+        Assert.Single(harness.Db.SyncOperations);
+        Assert.Empty(harness.Db.EntityHistory);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => harness.Service.PushAsync(harness.OwnerId, replacementId, new SyncPushRequest([operation]), CancellationToken.None));
+
+        var otherOwner = Guid.NewGuid();
+        var otherDevice = Guid.NewGuid();
+        harness.Db.Owners.Add(new OwnerEntity { Id = otherOwner, SingletonKey = 2, CreatedAtUtc = harness.Clock.UtcNow });
+        harness.Db.Devices.Add(new DeviceEntity { Id = otherDevice, OwnerId = otherOwner, Name = "Otro propietario", CreatedAtUtc = harness.Clock.UtcNow });
+        await harness.Db.SaveChangesAsync();
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => harness.Service.PushAsync(otherOwner, otherDevice, new SyncPushRequest([operation with { DeviceId = otherDevice }]), CancellationToken.None));
+    }
+
+    [Fact]
     public async Task BatchOfNewOperationsAllocatesDistinctIncreasingRevisions()
     {
         await using var harness = await SyncHarness.CreateAsync();
