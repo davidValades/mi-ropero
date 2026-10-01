@@ -73,9 +73,10 @@ public static class LocalSyncJournal
         return new LocalSyncState(deviceId, cursor, completedAt, entityVersions);
     }
 
-    public static IReadOnlyList<PendingSyncOperation> GetPending(SqliteConnection connection)
+    public static IReadOnlyList<PendingSyncOperation> GetPending(SqliteConnection connection, SqliteTransaction? transaction = null)
     {
         using var command = connection.CreateCommand();
+        command.Transaction = transaction;
         command.CommandText = """
             SELECT operation_id, entity_kind, entity_id, kind, base_version, client_changed_at, payload_json, photo_paths_json
             FROM sync_outbox
@@ -89,7 +90,7 @@ public static class LocalSyncJournal
             var paths = JsonSerializer.Deserialize<string[]>(reader.GetString(7), CatalogSnapshotMapper.JsonOptions) ?? [];
             var operation = new SyncOperation(
                 Guid.Parse(reader.GetString(0)),
-                GetDeviceId(connection),
+                GetDeviceId(connection, transaction),
                 (SyncEntityKind)reader.GetInt32(1),
                 reader.GetString(2),
                 (SyncOperationKind)reader.GetInt32(3),

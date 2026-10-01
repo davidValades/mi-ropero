@@ -227,6 +227,42 @@ public sealed partial class WardrobeStore
         return LocalSyncJournal.GetState(connection);
     }
 
+    public void BindSyncDevice(Guid deviceId)
+    {
+        if (deviceId == Guid.Empty) throw new ArgumentException("El dispositivo autorizado es obligatorio.", nameof(deviceId));
+        using var connection = OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE sync_state SET device_id = $device_id WHERE id = 1;";
+        AddParameter(command, "$device_id", deviceId.ToString("D"));
+        if (command.ExecuteNonQuery() != 1)
+            throw new InvalidOperationException("El diario de sincronización no está inicializado.");
+    }
+
+    public Guid? RenewRejectedSyncOperation(SyncOperationReceipt receipt)
+    {
+        ArgumentNullException.ThrowIfNull(receipt);
+        // Never change the idempotency key of an accepted or uncertain operation.
+        // A durable invalid_operation rejection proves that nothing was applied.
+        if (receipt.Status != SyncApplyStatus.Rejected || receipt.Detail != "invalid_operation" || receipt.ServerRevision != 0)
+            return null;
+        using var connection = OpenConnection();
+        using var transaction = connection.BeginTransaction();
+        var pending = LocalSyncJournal.GetPending(connection, transaction).SingleOrDefault(candidate => candidate.Operation.OperationId == receipt.OperationId);
+        if (pending is null || pending.Operation.DeviceId == Guid.Empty ||
+            !Enum.IsDefined(pending.Operation.EntityKind) || !Enum.IsDefined(pending.Operation.Kind) ||
+            string.IsNullOrWhiteSpace(pending.Operation.EntityId) || pending.Operation.BaseVersion < 0)
+            return null;
+        var replacementId = Guid.NewGuid();
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "UPDATE sync_outbox SET operation_id = $replacement WHERE operation_id = $rejected AND acknowledged_revision IS NULL;";
+        AddParameter(command, "$replacement", replacementId.ToString("D"));
+        AddParameter(command, "$rejected", receipt.OperationId.ToString("D"));
+        var changed = command.ExecuteNonQuery();
+        transaction.Commit();
+        return changed == 1 ? replacementId : null;
+    }
+
     public IReadOnlyList<SyncConflict> GetSyncConflicts()
     {
         using var connection = OpenConnection();

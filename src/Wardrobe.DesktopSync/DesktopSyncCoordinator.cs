@@ -46,6 +46,24 @@ public sealed class DesktopSyncCoordinator
         {
             receipts = await _client.PushAsync(new SyncPushRequest(prepared), cancellationToken);
             await _store.MarkSyncAcknowledged(receipts, cancellationToken);
+            var retries = new List<SyncOperation>();
+            var renewedIds = new HashSet<Guid>();
+            foreach (var receipt in receipts)
+            {
+                var rejected = prepared.SingleOrDefault(operation => operation.OperationId == receipt.OperationId);
+                if (rejected is not null && _store.RenewRejectedSyncOperation(receipt) is { } replacementId)
+                {
+                    retries.Add(rejected with { OperationId = replacementId });
+                    renewedIds.Add(receipt.OperationId);
+                }
+            }
+            if (retries.Count > 0)
+            {
+                // One bounded retry, retaining the payload, timestamp and uploaded media.
+                var retryReceipts = await _client.PushAsync(new SyncPushRequest(retries), cancellationToken);
+                await _store.MarkSyncAcknowledged(retryReceipts, cancellationToken);
+                receipts = receipts.Where(receipt => !renewedIds.Contains(receipt.OperationId)).Concat(retryReceipts).ToArray();
+            }
         }
 
         var pull = await _client.PullAsync(_store.GetLocalSyncState().Cursor, cancellationToken);

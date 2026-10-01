@@ -34,7 +34,7 @@ public partial class MainWindow : ISyncSetupController
             _pairingEndpoint = DesktopApiSettings.PairingPage(_apiBaseAddress);
             _syncHttpClient = new HttpClient { BaseAddress = _apiBaseAddress, Timeout = TimeSpan.FromMinutes(2) };
             if (_desktopTokenStore.TryRead() is { } credential)
-                ConfigureCloudSynchronization(credential.DeviceToken);
+                ConfigureCloudSynchronization(credential);
         }
         catch (InvalidOperationException)
         {
@@ -43,10 +43,11 @@ public partial class MainWindow : ISyncSetupController
         RefreshSynchronizationState();
     }
 
-    private void ConfigureCloudSynchronization(string deviceToken)
+    private void ConfigureCloudSynchronization(DesktopDeviceCredential credential)
     {
         if (_syncHttpClient is null) throw new InvalidOperationException("La dirección de sincronización no está configurada.");
-        var cloud = new CloudWardrobeClient(_syncHttpClient, deviceToken);
+        _store.BindSyncDevice(credential.DeviceId);
+        var cloud = new CloudWardrobeClient(_syncHttpClient, credential.DeviceToken);
         _desktopSyncCoordinator = new DesktopSyncCoordinator(
             _store,
             cloud,
@@ -80,7 +81,7 @@ public partial class MainWindow : ISyncSetupController
 
         var result = new PairingResult(callback.DeviceId, callback.DeviceToken, callback.ExpiresAtUtc, callback.State);
         _desktopTokenStore.Save(result);
-        ConfigureCloudSynchronization(result.DeviceToken);
+        ConfigureCloudSynchronization(new DesktopDeviceCredential(result.DeviceId, result.DeviceToken, result.ExpiresAtUtc));
         RefreshSynchronizationState();
         return result;
     }
