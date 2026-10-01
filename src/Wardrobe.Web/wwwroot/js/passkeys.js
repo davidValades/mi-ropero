@@ -85,5 +85,12 @@ export function postDesktopAuthorization(callbackUrl, state, deviceId, deviceTok
         form.append(input);
     }
     document.body.append(form);
+    // A non-CORS form POST from HTTPS to HTTP otherwise sends Origin: null.
+    // Share only the public web origin (never the pairing URL/query) with the
+    // validated loopback receiver, so it can keep checking the exact origin.
+    const referrerPolicy = document.createElement('meta');
+    referrerPolicy.name = 'referrer';
+    referrerPolicy.content = 'origin';
+    document.head.append(referrerPolicy);
     form.submit();
 }

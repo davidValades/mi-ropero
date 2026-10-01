@@ -34,7 +34,7 @@ internal static partial class Program
             {
                 ["deviceId"] = "22222222-2222-2222-2222-222222222222",
                 ["deviceToken"] = "single-use-device-authorization",
-                ["expiresAtUtc"] = "2026-10-01T12:00:00Z",
+                ["expiresAtUtc"] = DateTimeOffset.UtcNow.AddMinutes(10).ToString("O"),
                 ["state"] = state
             })
         };
@@ -60,7 +60,7 @@ internal static partial class Program
             {
                 ["deviceId"] = "22222222-2222-2222-2222-222222222222",
                 ["deviceToken"] = "must-not-be-accepted",
-                ["expiresAtUtc"] = "2026-10-01T12:00:00Z",
+                ["expiresAtUtc"] = DateTimeOffset.UtcNow.AddMinutes(10).ToString("O"),
                 ["state"] = "0000000000000000000000000000000000000000000000000000000000000000"
             })
         };

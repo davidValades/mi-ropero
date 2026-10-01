@@ -18,6 +18,8 @@ La aplicación de escritorio sigue siendo local hasta que la conectes y confirme
 
 ## Verificar y recuperar
 
+Si el navegador mostró **No se pudo validar el emparejamiento**, cierra esa pestaña local y empieza un intento nuevo desde **Conectar**. El código puede haberse consumido antes de que llegara la autorización al escritorio: crea otro código, no reutilices el anterior. Si acabas de actualizar la web, recarga la nueva página de emparejamiento antes de introducirlo; no borres los datos del navegador ni los outfits sin sincronizar. El envío HTTPS al receptor local conserva únicamente el origen público de la web, nunca la ruta ni los parámetros en el referrer; el escritorio sigue validando el origen exacto, el estado aleatorio y la caducidad.
+
 Para entrar solo en el navegador del ordenador, abre `https://mi-ropero.vercel.app/emparejar` y usa otro código nuevo del móvil. Esa sesión utiliza una cookie HttpOnly/Secure; no se entrega el token al almacenamiento local del navegador. La sesión del navegador y la de la app de escritorio son dispositivos independientes y se pueden revocar desde Seguridad. La sesión caduca según la configuración del servidor (30 días por defecto); entonces necesitarás un código nuevo. Los códigos caducados, usados o creados por un dispositivo revocado no autorizan ningún acceso. No hay cambios en la base de datos para activar este flujo.
 
 Al renovar un navegador, se conserva su identidad y su cola de outfits pendientes. Si lo revocaste y quieres autorizarlo otra vez, marca **Registrar como dispositivo nuevo** al emparejar: se crea un acceso distinto sin reactivar el revocado y se conservan las operaciones pendientes con sus claves de idempotencia.

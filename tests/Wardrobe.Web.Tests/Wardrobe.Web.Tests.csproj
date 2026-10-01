@@ -15,6 +15,7 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="../../src/Wardrobe.App/LoopbackPairingListener.cs" Link="Desktop/LoopbackPairingListener.cs" />
     <ProjectReference Include="..\..\src\Wardrobe.Contracts\Wardrobe.Contracts.csproj" />
     <ProjectReference Include="..\..\src\Wardrobe.Api\Wardrobe.Api.csproj" />
     <ProjectReference Include="..\..\src\Wardrobe.Web\Wardrobe.Web.csproj" />
