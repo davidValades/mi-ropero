@@ -251,6 +251,165 @@ public sealed class PublishedPwaOfflineTests
         });
     }
 
+    [Fact]
+    public async Task OutfitGalleryEditsSameIdAndDuplicatesOnlyOnSave()
+    {
+        await WithEditorPage(async (page, context, host) => {
+            await page.GotoAsync(host.Url + "/crear-outfit");
+            await page.GetByRole(AriaRole.Button, new() { Name = "Ver todo", Exact = true }).ClickAsync();
+            await page.Locator("#base-W002").ClickAsync();
+            await CompleteSlot(page, "creator", "Tops", "W005", "Cambiar parte de arriba");
+            await CompleteSlot(page, "creator", "Footwear", "W003", "Cambiar calzado");
+            await page.GetByLabel("Nombre del outfit").FillAsync("Original");
+            await page.GetByRole(AriaRole.Button, new() { Name = "Guardar outfit", Exact = true }).ClickAsync();
+            await page.GetByRole(AriaRole.Status).GetByText("Outfit guardado", new() { Exact = false }).WaitForAsync();
+            var original = Assert.Single(await ReadOutfits(page));
+            await page.GetByRole(AriaRole.Link, new() { Name = "Ver mis outfits", Exact = true }).ClickAsync();
+            await page.Locator("#outfit-" + original.Id).ClickAsync();
+            var dialog = page.GetByRole(AriaRole.Dialog);
+            await dialog.GetByRole(AriaRole.Button, new() { Name = "Editar", Exact = true }).ClickAsync();
+            await dialog.GetByLabel("Nombre del outfit").FillAsync("No guardar");
+            await dialog.GetByRole(AriaRole.Button, new() { Name = "Cerrar outfit", Exact = true }).ClickAsync();
+            await dialog.GetByRole(AriaRole.Button, new() { Name = "Descartar cambios", Exact = true }).ClickAsync();
+            var cancelled = Assert.Single(await ReadOutfits(page));
+            Assert.Equal(original.Id, cancelled.Id);
+            Assert.Equal(original.Name, cancelled.Name);
+            Assert.Equal(original.ItemIds, cancelled.ItemIds);
+            await context.SetOfflineAsync(true);
+            await page.Locator("#outfit-" + original.Id).ClickAsync();
+            await dialog.GetByRole(AriaRole.Button, new() { Name = "Editar", Exact = true }).ClickAsync();
+            await dialog.GetByLabel("Nombre del outfit").FillAsync("Editado offline");
+            await dialog.GetByRole(AriaRole.Button, new() { Name = "Guardar outfit", Exact = true }).ClickAsync();
+            await dialog.GetByRole(AriaRole.Status).GetByText("Outfit guardado", new() { Exact = false }).WaitForAsync();
+            await dialog.GetByRole(AriaRole.Button, new() { Name = "Cerrar outfit", Exact = true }).ClickAsync();
+            await page.ReloadAsync();
+            await page.Locator("#outfit-" + original.Id).ClickAsync();
+            await dialog.GetByRole(AriaRole.Button, new() { Name = "Duplicar", Exact = true }).ClickAsync();
+            await dialog.GetByRole(AriaRole.Button, new() { Name = "Cerrar outfit", Exact = true }).ClickAsync();
+            Assert.Single(await ReadOutfits(page));
+            await page.Locator("#outfit-" + original.Id).ClickAsync();
+            await dialog.GetByRole(AriaRole.Button, new() { Name = "Duplicar", Exact = true }).ClickAsync();
+            await dialog.GetByRole(AriaRole.Button, new() { Name = "Guardar outfit", Exact = true }).ClickAsync();
+            await dialog.GetByRole(AriaRole.Status).GetByText("Outfit guardado", new() { Exact = false }).WaitForAsync();
+            var saved = await ReadOutfits(page);
+            Assert.Equal(2, saved.Length);
+            Assert.Equal("Editado offline", saved.Single(o => o.Id == original.Id).Name);
+            Assert.Equal("Editado offline — copia", saved.Single(o => o.Id != original.Id).Name);
+            Assert.Equal(original.ItemIds.Order(), saved.Single(o => o.Id == original.Id).ItemIds.Order());
+        });
+    }
+
+    [Fact]
+    public async Task LegacyOutfitShowsMissingReferencesWithoutChangingSavedData()
+    {
+        await WithEditorPage(async (page, context, host) => {
+            await page.GotoAsync(host.Url + "/armario");
+            await page.GetByRole(AriaRole.Button, new() { Name = "Ver todo", Exact = true }).WaitForAsync();
+            await SeedOutfits(page);
+            var before = await ReadOutfits(page);
+            await page.GotoAsync(host.Url + "/outfits");
+            await page.Locator("#outfit-OMISSING").ClickAsync();
+            var dialog = page.GetByRole(AriaRole.Dialog);
+            await Assertions.Expect(dialog.GetByText("Prenda no disponible · LOST", new() { Exact = true })).ToBeVisibleAsync();
+            await dialog.GetByRole(AriaRole.Button, new() { Name = "Editar", Exact = true }).ClickAsync();
+            Assert.Equal(2, await dialog.Locator("[data-outfit-preview] [data-garment-id]").CountAsync());
+            Assert.True(await dialog.GetByRole(AriaRole.Button, new() { Name = "Guardar outfit", Exact = true }).IsDisabledAsync());
+            await dialog.GetByRole(AriaRole.Button, new() { Name = "Cerrar outfit", Exact = true }).ClickAsync();
+            await page.Locator("#outfit-ODUPLICATE").ClickAsync();
+            await dialog.GetByRole(AriaRole.Button, new() { Name = "Editar", Exact = true }).ClickAsync();
+            await Assertions.Expect(dialog.GetByText("Este conjunto contiene piezas", new() { Exact = false })).ToBeVisibleAsync();
+            Assert.Equal(0, await dialog.GetByRole(AriaRole.Button, new() { Name = "Guardar outfit", Exact = true }).CountAsync());
+            await dialog.GetByRole(AriaRole.Button, new() { Name = "Cerrar outfit", Exact = true }).ClickAsync();
+            await page.Locator("#outfit-OEMPTY").ClickAsync();
+            await dialog.GetByRole(AriaRole.Button, new() { Name = "Editar", Exact = true }).ClickAsync();
+            await Assertions.Expect(dialog.GetByText("Reemplaza la base no disponible.")).ToBeVisibleAsync();
+            Assert.Equal(before.Select(o => System.Text.Json.JsonSerializer.Serialize(o)), (await ReadOutfits(page)).Select(o => System.Text.Json.JsonSerializer.Serialize(o)));
+        });
+    }
+
+    [Fact]
+    public async Task GalleryDoesNotNestInteractivePhotoButtons()
+    {
+        await WithEditorPage(async (page, context, host) => {
+            await page.GotoAsync(host.Url + "/armario");
+            await page.GetByRole(AriaRole.Button, new() { Name = "Ver todo", Exact = true }).WaitForAsync();
+            await SeedOutfits(page);
+            await page.GotoAsync(host.Url + "/outfits");
+            await page.Locator(".outfit-card").First.WaitForAsync();
+            Assert.Equal(3, await page.Locator(".outfit-card").CountAsync());
+            Assert.Equal(0, await page.Locator("button button").CountAsync());
+            await page.GetByLabel("Buscar outfits").FillAsync("Ausente");
+            Assert.Equal(1, await page.Locator(".outfit-card").CountAsync());
+            await page.GetByLabel("Buscar outfits").FillAsync("no-existe");
+            Assert.Equal(0, await page.Locator(".outfit-card").CountAsync());
+            Assert.Equal(1, await page.GetByRole(AriaRole.Link, new() { Name = "Crear outfit", Exact = true }).CountAsync());
+        });
+    }
+
+    [Fact]
+    public async Task LegacyUnavailableBaseAndRejectedPendingRemainRecoverable()
+    {
+        await WithEditorPage(async (page, context, host) => {
+            await page.GotoAsync(host.Url + "/armario");
+            await page.GetByRole(AriaRole.Button, new() { Name = "Ver todo", Exact = true }).WaitForAsync();
+            using var client = new HttpClient { BaseAddress = new Uri(host.Url) };
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", host.SessionToken);
+            var serverOutfit = new Wardrobe.Contracts.OutfitSnapshot("OCONFLICT", "Servidor más reciente", ["W001", "W002", "W003"], false, 0);
+            var response = await client.PostAsJsonAsync("/api/sync/push", new Wardrobe.Contracts.SyncPushRequest([
+                new Wardrobe.Contracts.SyncOperation(Guid.NewGuid(), host.DeviceId, Wardrobe.Contracts.SyncEntityKind.Outfit, "OCONFLICT", Wardrobe.Contracts.SyncOperationKind.Upsert, 0,
+                    DateTimeOffset.UtcNow, System.Text.Json.JsonSerializer.Serialize(serverOutfit, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)))]));
+            response.EnsureSuccessStatusCode();
+            await page.EvaluateAsync("""
+                async () => {
+                    const module = await import('/js/wardrobe-indexeddb.js'); const e = JSON.parse(await module.read());
+                    const outfit = {id:'OCONFLICT',name:'Conservar',itemIds:['W001','W002','W003'],isDeleted:false,version:0};
+                    e.state.outfits.OCONFLICT = outfit;
+                    e.outbox.push({operationId:'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee',deviceId:e.state.deviceId,entityKind:2,entityId:'OCONFLICT',kind:0,baseVersion:0,
+                        clientChangedAtUtc:'2020-01-01T00:00:00Z',payloadJson:JSON.stringify(outfit)});
+                    await module.saveSnapshot(JSON.stringify(e.state),JSON.stringify(e.outbox));
+                }
+                """);
+            await page.GotoAsync(host.Url + "/outfits");
+            await page.Locator("#outfit-OCONFLICT").ClickAsync();
+            var dialog = page.GetByRole(AriaRole.Dialog);
+            await dialog.GetByRole(AriaRole.Button, new() { Name = "Duplicar", Exact = true }).ClickAsync();
+            await dialog.GetByRole(AriaRole.Button, new() { Name = "Guardar outfit", Exact = true }).ClickAsync();
+            await dialog.GetByRole(AriaRole.Status).GetByText("Outfit guardado", new() { Exact = false }).WaitForAsync();
+            Assert.Equal(2, (await ReadOutfits(page)).Length);
+            var operationIds = await page.EvaluateAsync<string[]>("async () => JSON.parse(await (await import('/js/wardrobe-indexeddb.js')).read()).outbox.map(o => o.operationId)");
+            Assert.Contains("eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee", operationIds);
+            Assert.Equal(2, operationIds.Length);
+            await dialog.GetByRole(AriaRole.Button, new() { Name = "Cerrar outfit", Exact = true }).ClickAsync();
+            await page.EvaluateAsync("""
+                async () => { const m = await import('/js/wardrobe-indexeddb.js'); const e = JSON.parse(await m.read()); e.state.garments.W001.availability = 1;
+                    await m.saveSnapshot(JSON.stringify(e.state), JSON.stringify(e.outbox)); }
+                """);
+            await context.SetOfflineAsync(true); await page.ReloadAsync();
+            await page.Locator("#outfit-OCONFLICT").ClickAsync();
+            await Assertions.Expect(dialog.GetByText("Prenda no disponible · W001", new() { Exact = true })).ToBeVisibleAsync();
+            await dialog.GetByRole(AriaRole.Button, new() { Name = "Editar", Exact = true }).ClickAsync();
+            await Assertions.Expect(dialog.GetByText("Reemplaza la base no disponible.")).ToBeVisibleAsync();
+            Assert.Equal(0, await dialog.Locator("[data-outfit-preview]").CountAsync());
+            Assert.Equal(0, await dialog.GetByRole(AriaRole.Button, new() { Name = "Guardar outfit", Exact = true }).CountAsync());
+        });
+    }
+
+    private static async Task<Wardrobe.Contracts.OutfitSnapshot[]> ReadOutfits(IPage page)
+        => System.Text.Json.JsonSerializer.Deserialize<Wardrobe.Contracts.OutfitSnapshot[]>(await page.EvaluateAsync<string>("async () => JSON.stringify(Object.values(JSON.parse(await (await import('/js/wardrobe-indexeddb.js')).read()).state.outfits))"), new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))!;
+
+    private static Task SeedOutfits(IPage page) => page.EvaluateAsync("""
+        async () => {
+            const module = await import('/js/wardrobe-indexeddb.js'); const envelope = JSON.parse(await module.read());
+            const outfit = (id, name, itemIds) => ({id,name,itemIds,isDeleted:false,version:0});
+            envelope.state.outfits = {
+                OMISSING: outfit('OMISSING','Ausente',['W001','LOST','W003']),
+                ODUPLICATE: outfit('ODUPLICATE','Duplicadas',['W001','W005','W003']),
+                OEMPTY: outfit('OEMPTY','Vacío',[])
+            };
+            await module.saveSnapshot(JSON.stringify(envelope.state), JSON.stringify(envelope.outbox));
+        }
+        """);
+
     private static async Task CompleteSlot(IPage page, string prefix, string slot, string id, string action)
     {
         await page.GetByRole(AriaRole.Button, new() { Name = action, Exact = true }).ClickAsync();

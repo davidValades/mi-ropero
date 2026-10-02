@@ -1,0 +1,18 @@
+<button id="@($"outfit-{Outfit.Id}")" type="button" class="outfit-card" @onclick="() => OnOpen.InvokeAsync(Outfit)">
+    <span class="outfit-card-photos">
+        @foreach (var id in Outfit.ItemIds)
+        {
+            var garment = Garments.GetValueOrDefault(id);
+            if (garment is { IsDeleted: false }) { <StudioPhoto Photo="@(garment.Photos.FirstOrDefault(p => p.Role == PhotoRole.Front))" Decorative="true" /> }
+            else { <span class="lost-piece">Prenda no disponible · @id</span> }
+        }
+        @if (Outfit.ItemIds.Count == 0) { <span class="lost-piece">Sin prendas</span> }
+    </span>
+    <strong>@Outfit.Name</strong>
+    <small>@Outfit.ItemIds.Count piezas</small>
+</button>
+@code {
+    [Parameter, EditorRequired] public OutfitSnapshot Outfit { get; set; } = default!;
+    [Parameter] public IReadOnlyDictionary<string, GarmentSnapshot> Garments { get; set; } = new Dictionary<string, GarmentSnapshot>();
+    [Parameter] public EventCallback<OutfitSnapshot> OnOpen { get; set; }
+}

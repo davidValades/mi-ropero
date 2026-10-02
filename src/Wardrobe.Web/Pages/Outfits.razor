@@ -1,0 +1,31 @@
+@page "/outfits"
+@inject WebAuthenticationState Authentication
+@inject PwaWardrobeState Wardrobe
+<PageTitle>Mis outfits · Mi Ropero</PageTitle>
+@if (_loading) { <p class="page-loading">Abriendo tus conjuntos…</p> }
+else if (_availability != AuthenticationAvailability.Authenticated) { <section class="empty-state"><h1>Inicia sesión para ver tus outfits.</h1><a class="button button-primary" href="/signin">Entrar con passkey</a></section> }
+else
+{
+    <section class="page-heading"><div><p class="eyebrow">Mis outfits</p><h1>Listos para llevar.</h1></div><SyncStatusPill Status="Wardrobe.LastSyncStatus" PendingCount="Wardrobe.Local.Outbox.Count" /></section>
+    <div class="gallery-controls"><label class="search-field"><span>Buscar outfits</span><input type="search" placeholder="Nombre del conjunto…" @bind="_query" @bind:event="oninput" /></label><a class="button button-primary" href="/crear-outfit">Crear outfit</a></div>
+    @if (Wardrobe.FilterOutfits(_query).Count == 0) { <section class="catalog-empty"><h2>@(string.IsNullOrWhiteSpace(_query) ? "Tu primer outfit empieza con una prenda." : "No hay outfits con este nombre.")</h2></section> }
+    <div class="outfit-gallery">
+        @foreach (var outfit in Wardrobe.FilterOutfits(_query)) { <OutfitCard @key="outfit.Id" Outfit="outfit" Garments="Wardrobe.Local.Garments" OnOpen="Open" /> }
+    </div>
+    <OutfitDetailsModal Outfit="_selected" IsOpen="@(_selected is not null)" ReturnFocusId="@_returnFocusId" OnClose="Close" OnSaved="Saved" />
+}
+@code {
+    private bool _loading = true;
+    private AuthenticationAvailability _availability;
+    private string? _query, _returnFocusId;
+    private OutfitSnapshot? _selected;
+    protected override async Task OnInitializedAsync()
+    {
+        _availability = await Authentication.GetAvailabilityAsync(CancellationToken.None);
+        if (_availability == AuthenticationAvailability.Authenticated) { await Wardrobe.LoadAsync(CancellationToken.None); await Wardrobe.SynchronizeAsync(CancellationToken.None); }
+        _loading = false;
+    }
+    private void Open(OutfitSnapshot outfit) { _selected = outfit; _returnFocusId = "outfit-" + outfit.Id; }
+    private void Close() => _selected = null;
+    private void Saved(OutfitSnapshot saved) { _selected = saved; _returnFocusId = "outfit-" + saved.Id; }
+}

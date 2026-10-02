@@ -1,0 +1,61 @@
+@using Microsoft.JSInterop
+@inject PwaWardrobeState Wardrobe
+@inject IJSRuntime Javascript
+@implements IAsyncDisposable
+@if (IsOpen && Outfit is not null)
+{
+    <div class="modal-backdrop" role="presentation" @onclick="CloseAsync">
+        <section id="outfit-dialog" class="garment-modal" role="dialog" aria-modal="true" aria-labelledby="outfit-modal-title" tabindex="-1" @onclick:stopPropagation="true" @onkeydown="KeyAsync">
+            <header class="modal-header"><h2 id="outfit-modal-title">@(_session?.Name ?? Outfit.Name)</h2><button type="button" class="icon-button" aria-label="Cerrar outfit" @onclick="CloseAsync">×</button></header>
+            @if (_session is null)
+            {
+                <div class="editor-preview">
+                    @foreach (var id in Outfit.ItemIds)
+                    {
+                        if (Wardrobe.FindGarmentSnapshot(id) is { } garment)
+                        {
+                            <div class="editor-piece"><StudioPhoto Photo="@(garment.Photos.FirstOrDefault(p => p.Role == PhotoRole.Front))" Alt="@(garment.Model ?? garment.Category)" /><p>@(garment.Model ?? garment.Category)</p>
+                            @if (garment.Availability != Availability.Available) { <p class="notice">Prenda no disponible · @id</p> }</div>
+                        }
+                        else { <div class="editor-piece lost-piece">Prenda no disponible · @id</div> }
+                    }
+                </div>
+                @if (Outfit.ItemIds.Count == 0) { <p>Este outfit no tiene prendas.</p> }
+                <div class="hero-actions"><button type="button" class="button button-primary" @onclick="() => Edit(OutfitEditMode.Edit)">Editar</button><button type="button" class="button button-quiet" @onclick="() => Edit(OutfitEditMode.Duplicate)">Duplicar</button></div>
+            }
+            else
+            {
+                <button type="button" class="text-button" @onclick="BackAsync">Volver al conjunto</button>
+                <OutfitEditor @ref="_editor" Session="_session" IdPrefix="gallery" OnSaved="SavedAsync" />
+            }
+        </section>
+    </div>
+}
+@code {
+    [Parameter] public OutfitSnapshot? Outfit { get; set; }
+    [Parameter] public bool IsOpen { get; set; }
+    [Parameter] public string? ReturnFocusId { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback<OutfitSnapshot> OnSaved { get; set; }
+    private OutfitEditorSession? _session;
+    private OutfitEditor? _editor;
+    private string? _id;
+    private bool _active, _closing;
+    protected override void OnParametersSet() { var id = IsOpen ? Outfit?.Id : null; if (id != _id) { _id = id; _session = null; _editor = null; } }
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (IsOpen && Outfit is not null && !_active) { _active = true; await Javascript.InvokeVoidAsync("wardrobeUi.activateDialog", "outfit-dialog", ReturnFocusId); }
+        else if ((!IsOpen || Outfit is null) && _active) { _active = false; await Javascript.InvokeVoidAsync("wardrobeUi.deactivateDialog", "outfit-dialog"); }
+    }
+    private void Edit(OutfitEditMode mode) => _session = OutfitEditorSession.Open(Wardrobe.Local, Outfit!.Id, mode);
+    private async Task SavedAsync(OutfitSnapshot saved) { _id = saved.Id; await OnSaved.InvokeAsync(saved); }
+    private async Task BackAsync() { if (_editor is null || await _editor.RequestLeaveAsync()) { _session = null; _editor = null; } }
+    private async Task CloseAsync()
+    {
+        if (_closing) return; _closing = true;
+        try { if (_editor is not null && !await _editor.RequestLeaveAsync()) return; await Javascript.InvokeVoidAsync("wardrobeUi.deactivateDialog", "outfit-dialog"); _active = false; await OnClose.InvokeAsync(); }
+        finally { _closing = false; }
+    }
+    private Task KeyAsync(KeyboardEventArgs args) => args.Key == "Escape" ? CloseAsync() : Task.CompletedTask;
+    public async ValueTask DisposeAsync() { if (_active) await Javascript.InvokeVoidAsync("wardrobeUi.deactivateDialog", "outfit-dialog"); }
+}

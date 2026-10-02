@@ -138,6 +138,12 @@ public sealed class PwaWardrobeState(ILocalWardrobeStore local, WebSyncClient sy
     public GarmentSnapshot? FindGarmentSnapshot(string garmentId) =>
         Local.Garments.GetValueOrDefault(garmentId) is { IsDeleted: false } garment ? garment : null;
 
+    public OutfitSnapshot? FindOutfitSnapshot(string outfitId) => Local.Outfits.GetValueOrDefault(outfitId) is { IsDeleted: false } outfit ? outfit : null;
+    public IReadOnlyList<OutfitSnapshot> FilterOutfits(string? query) => Local.Outfits.Values.Where(o => !o.IsDeleted &&
+        (string.IsNullOrWhiteSpace(query) || System.Globalization.CultureInfo.CurrentCulture.CompareInfo.IndexOf(o.Name, query.Trim(),
+            System.Globalization.CompareOptions.IgnoreCase | System.Globalization.CompareOptions.IgnoreNonSpace) >= 0))
+        .OrderBy(o => o.Name, StringComparer.CurrentCulture).ThenBy(o => o.Id, StringComparer.Ordinal).ToArray();
+
     private void Replace(LocalWardrobeState localState)
     {
         Local = localState.Normalize();
