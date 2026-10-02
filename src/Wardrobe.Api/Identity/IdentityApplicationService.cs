@@ -196,11 +196,13 @@ public sealed class IdentityApplicationService(
         if (ownerId == Guid.Empty || !await db.Owners.AnyAsync(owner => owner.Id == ownerId, cancellationToken))
             throw Unauthorized();
 
-        return await db.Devices
+        var query = db.Devices
             .Where(device => device.OwnerId == ownerId)
-            .OrderByDescending(device => device.CreatedAtUtc)
-            .Select(device => new DeviceSummary(device.Id, device.Name, device.CreatedAtUtc, device.RevokedAtUtc))
-            .ToListAsync(cancellationToken);
+            .Select(device => new DeviceSummary(device.Id, device.Name, device.CreatedAtUtc, device.RevokedAtUtc));
+        // SQLite cannot order DateTimeOffset. Keep production PostgreSQL sorting on the server.
+        if (!db.Database.IsSqlite())
+            return await query.OrderByDescending(device => device.CreatedAtUtc).ToListAsync(cancellationToken);
+        return (await query.ToListAsync(cancellationToken)).OrderByDescending(device => device.CreatedAtUtc).ToArray();
     }
 
     public async Task<bool> RevokeDeviceAsync(Guid ownerId, Guid deviceId, CancellationToken cancellationToken)

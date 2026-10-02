@@ -487,7 +487,8 @@ public sealed class PublishedPwaOfflineTests
         await context.AddCookiesAsync([new Cookie { Name = "mi_ropero_session", Value = host.SessionToken, Url = host.Url }]);
         var page = await context.NewPageAsync(); page.SetDefaultTimeout(10_000);
         await page.GotoAsync(host.Url); await SeedTrustedDeviceAsync(page, host.DeviceId);
-        await test(page, context, host);
+        try { await test(page, context, host); }
+        catch (Exception error) { throw new Xunit.Sdk.XunitException($"{error}\nUI: {await page.Locator("body").InnerTextAsync()}\nServer: {host.ServerDiagnostics}"); }
     }
 
     [Fact]
