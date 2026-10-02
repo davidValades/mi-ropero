@@ -4,7 +4,7 @@ namespace Wardrobe.Domain.Tests;
 public class StyledOutfitTests
 {
     [Fact]
-    public void LegacyConsumersDoNotReceiveSwimwearProposalsTheyCannotPersonalize()
+    public void DesktopDefaultsStillExcludeSwimwearProposals()
     {
         var anchor = Item("B", "Bañador", ColorFamily.Navy);
         Assert.Empty(StyledOutfitEngine.GetFor(anchor, [anchor, Item("T", "Camiseta", ColorFamily.White),

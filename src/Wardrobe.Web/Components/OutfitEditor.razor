@@ -47,7 +47,7 @@
             <label for="@(IdPrefix + "-outfit-name")">Nombre del outfit</label>
             <input id="@(IdPrefix + "-outfit-name")" @bind="_session.Name" @bind:event="oninput" placeholder="Ponle un nombre" required disabled="@_saving" />
             @if (_message is not null) { <p class="notice @(_error ? "notice-error" : "notice-success")" role="status">@_message</p> }
-            <button type="submit" class="button button-primary" disabled="@(_saving || !composer.Build().IsComplete || _session.Issues.Count > 0)">@(_saving ? "Guardando…" : "Guardar outfit")</button>
+            <button type="submit" class="button button-primary" disabled="@(_saving || string.IsNullOrWhiteSpace(_session.Name) || !composer.Build().IsComplete || _session.Issues.Count > 0)">@(_saving ? "Guardando…" : _session.Mode == OutfitEditMode.Edit ? "Guardar cambios" : "Guardar outfit")</button>
             @if (_changed)
             { <button type="button" class="button button-quiet" @onclick="ReloadAsync">Recargar conjunto</button><button type="button" class="button button-quiet" @onclick="SaveCopyAsync">Guardar como copia</button> }
         </form>
