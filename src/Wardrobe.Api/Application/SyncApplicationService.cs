@@ -96,7 +96,8 @@ public sealed class SyncApplicationService(WardrobeDbContext db, IClock clock, I
         if (state is not null && state.OwnerId != ownerId)
             throw new OperationRejectedException("entity_not_found");
 
-        if (state is not null && state.Version != operation.BaseVersion)
+        var hasConflict = state is not null && state.Version != operation.BaseVersion;
+        if (hasConflict && state is not null)
         {
             if (!await IsIncomingWinnerAsync(state, operation, cancellationToken))
             {
@@ -114,6 +115,22 @@ public sealed class SyncApplicationService(WardrobeDbContext db, IClock clock, I
                 return RecordRejectedOperation(ownerId, deviceId, operation, "conflict_lost");
             }
 
+        }
+
+        string effectivePayload;
+        try
+        {
+            effectivePayload = operation.EntityKind == SyncEntityKind.Garment
+                ? GarmentStylePayload.PreserveWhenAbsent(operation.PayloadJson, state?.PayloadJson)
+                : operation.PayloadJson;
+        }
+        catch (JsonException)
+        {
+            throw new OperationRejectedException("invalid_payload");
+        }
+
+        if (hasConflict && state is not null)
+        {
             db.EntityHistory.Add(new EntityHistoryEntity
             {
                 Id = Guid.NewGuid(),
@@ -143,7 +160,7 @@ public sealed class SyncApplicationService(WardrobeDbContext db, IClock clock, I
         state.Version = state.Version + 1;
         state.IsDeleted = isDeleted;
         state.DeletedAtUtc = isDeleted ? clock.UtcNow : null;
-        state.PayloadJson = operation.PayloadJson;
+        state.PayloadJson = effectivePayload;
         state.LastServerRevision = revision;
         state.ClientChangedAtUtc = operation.ClientChangedAtUtc;
 
@@ -173,7 +190,7 @@ public sealed class SyncApplicationService(WardrobeDbContext db, IClock clock, I
             Kind = operation.Kind,
             EntityVersion = state.Version,
             AcceptedAtUtc = acceptedAt,
-            PayloadJson = operation.PayloadJson
+            PayloadJson = effectivePayload
         });
 
         return new SyncOperationReceipt(operation.OperationId, SyncApplyStatus.Applied, revision, null);
@@ -233,6 +250,7 @@ public sealed class SyncApplicationService(WardrobeDbContext db, IClock clock, I
             switch (operation.EntityKind)
             {
                 case SyncEntityKind.Garment:
+                    GarmentStylePayload.Validate(operation.PayloadJson);
                     var garment = JsonSerializer.Deserialize<GarmentSnapshot>(operation.PayloadJson, Json);
                     if (garment is null || !string.Equals(garment.Id, operation.EntityId, StringComparison.Ordinal))
                         throw new OperationRejectedException("invalid_payload");

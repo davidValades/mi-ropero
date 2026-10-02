@@ -5,7 +5,7 @@ using Xunit;
 
 namespace Wardrobe.Api.Tests;
 
-public sealed class SyncApplicationServiceTests
+public sealed partial class SyncApplicationServiceTests
 {
     [Fact]
     public async Task SequentialOutfitEditsWithKnownVersionReachLatestSelection()
