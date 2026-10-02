@@ -8,6 +8,49 @@ namespace Wardrobe.Domain.Tests;
 
 public sealed class InitialMigrationServiceTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MigrationRepublishesCorrectedStudioPhotosAfterAnEarlierUpload(bool lostAcknowledgement)
+    {
+        var (service, store, cloud, _, studio) = CreateMigration(includePhotos: true);
+        Guid? unacknowledged = null;
+        if (lostAcknowledgement)
+        {
+            cloud.LoseNextPushReceipt = true;
+            await Assert.ThrowsAsync<HttpRequestException>(() => service.MigrateAsync(null, CancellationToken.None));
+            unacknowledged = Assert.Single(store.GetPendingSyncOperations()).Operation.OperationId;
+            Assert.Equal(unacknowledged, Assert.Single(cloud.AcceptedOperationIds));
+        }
+        else await service.MigrateAsync(null, CancellationToken.None);
+        File.WriteAllBytes(studio, [1, 2, 3, 4]);
+
+        var report = await service.MigrateAsync(null, CancellationToken.None);
+
+        Assert.True(report.Verified);
+        Assert.Empty(store.GetPendingSyncOperations());
+        var remote = await cloud.PullAsync(0, CancellationToken.None);
+        var garment = Wardrobe.Persistence.Sync.CatalogSnapshotMapper.Deserialize<Wardrobe.Contracts.GarmentSnapshot>(remote.Changes.Last().PayloadJson);
+        Assert.Equal("9f64a747e1b97f131fabb6b447296c9b6f0201e79fb3c5356e6c77e89b6a806a", Assert.Single(garment.Photos).Sha256);
+        Assert.Equal(2, cloud.AcceptedOperationIds.Count);
+        if (unacknowledged is not null) Assert.Equal(unacknowledged, Assert.Single(cloud.ReplayedOperationIds));
+    }
+
+    [Fact]
+    public async Task MigrationAcceptsStudioOnlyPhotosAndVerifiesNoOriginalReferences()
+    {
+        var (service, store, cloud, original, _) = CreateMigration(includePhotos: true);
+        File.Delete(original);
+
+        var report = await service.MigrateAsync(null, CancellationToken.None);
+
+        Assert.True(report.Verified);
+        Assert.True(store.GetLocalSyncState().MigrationCompleted);
+        var remote = await cloud.PullAsync(0, CancellationToken.None);
+        var garment = Wardrobe.Persistence.Sync.CatalogSnapshotMapper.Deserialize<Wardrobe.Contracts.GarmentSnapshot>(remote.Changes.Last().PayloadJson);
+        Assert.Null(Assert.Single(garment.Photos).SourceSha256);
+    }
+
     [Fact]
     public async Task MigrationRetryAfterReopeningDoesNotRequeueAlreadyAcknowledgedGarments()
     {

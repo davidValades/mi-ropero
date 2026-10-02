@@ -159,7 +159,7 @@ public partial class MainWindow : ISyncSetupController
             var preview = await _initialMigrationService.PrepareAsync(CancellationToken.None);
             var decision = MessageBox.Show(
                 this,
-                $"Se enviarán {preview.GarmentCount} prendas y {preview.PhotoCount} pares de fotos (original y estudio) a tu armario privado. Antes se creará una copia ZIP local; los archivos del ordenador no se borrarán.\n\n¿Quieres iniciar ahora la migración?",
+                $"Se enviarán {preview.GarmentCount} prendas y {preview.PhotoCount} fotos de estudio a tu armario privado. Las originales no se subirán: permanecerán en el ordenador y en la copia ZIP local. Si falta una retocada, la migración se detendrá.\n\n¿Quieres iniciar ahora la migración?",
                 "Revisar migración inicial",
                 MessageBoxButton.YesNo,
                 MessageBoxImage.Warning,

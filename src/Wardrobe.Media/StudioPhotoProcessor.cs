@@ -383,7 +383,6 @@ public sealed class StudioPhotoProcessor
         var reviewPath = Path.Combine(photosRoot, "studio-review.md");
         var reviewBySource = ReadReviewReport(reviewPath);
         var knownSources = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var forceReprocess = !File.Exists(versionPath) || !string.Equals(File.ReadAllText(versionPath).Trim(), CurrentVersion, StringComparison.Ordinal);
 
         foreach (var itemDirectory in Directory.EnumerateDirectories(photosRoot).OrderBy(path => path))
         {
@@ -395,7 +394,9 @@ public sealed class StudioPhotoProcessor
                 var relativeSource = Path.GetRelativePath(photosRoot, sourcePath).Replace(Path.DirectorySeparatorChar, '/');
                 knownSources.Add(relativeSource);
                 var outputPath = Path.Combine(studioDirectory, Path.GetFileName(sourcePath));
-                if (!forceReprocess && File.Exists(outputPath) && File.GetLastWriteTimeUtc(outputPath) >= File.GetLastWriteTimeUtc(sourcePath))
+                // Existing outputs may be approved AI retouches or manual edits, not products
+                // of this processor. Startup must never replace them, even after an upgrade.
+                if (File.Exists(outputPath))
                 {
                     skipped++;
                     continue;

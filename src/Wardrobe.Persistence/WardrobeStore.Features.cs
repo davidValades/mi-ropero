@@ -433,6 +433,26 @@ public sealed partial class WardrobeStore
         return Task.CompletedTask;
     }
 
+    public Task EnqueueGarmentMediaRepairAsync(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        using var connection = OpenConnection();
+        using var transaction = connection.BeginTransaction();
+        // Fresh identities are essential: an accepted operation is immutable on the server,
+        // even if its acknowledgement was lost. Only garments are republished, not outfits.
+        foreach (var item in LoadAllItems(connection, transaction))
+        {
+            var deletedAtUtc = GetDeletedAtUtc(connection, transaction, item.Id);
+            var isDeleted = deletedAtUtc is not null;
+            AppendLocalMutation(connection, transaction, SyncEntityKind.Garment, item.Id,
+                isDeleted ? SyncOperationKind.Delete : SyncOperationKind.Upsert,
+                version => CatalogSnapshotMapper.Serialize(CatalogSnapshotMapper.ToGarment(item, isDeleted, deletedAtUtc, version)),
+                CatalogSnapshotMapper.PhotoRelativePaths(item));
+        }
+        transaction.Commit();
+        return Task.CompletedTask;
+    }
+
     public Task MarkMigrationCompletedAsync(DateTimeOffset completedAtUtc, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();

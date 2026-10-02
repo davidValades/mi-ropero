@@ -66,6 +66,18 @@ public sealed class InitialMigrationService
 
         var verified = await VerifyRemoteSnapshotAsync(preflight, cancellationToken);
         if (!verified)
+        {
+            // A legacy migration may have uploaded originals or older studio outputs.
+            // Reusing those accepted IDs cannot correct them. Reconcile once with fresh
+            // garment operations after pulling the latest metadata; never replay outfits.
+            progress?.Report(new MigrationProgress("Actualizando fotos de estudio anteriores", 0, preflight.Garments.Count, 0));
+            await _store.EnqueueGarmentMediaRepairAsync(cancellationToken);
+            sync = await _coordinator.SynchronizeAsync(cancellationToken, progress);
+            if (sync.RecoverableErrors.Count > 0)
+                throw new InvalidOperationException("No se pudieron actualizar todas las fotos de estudio; los cambios siguen pendientes y la copia local se conserva intacta.");
+            verified = await VerifyRemoteSnapshotAsync(preflight, cancellationToken);
+        }
+        if (!verified)
             throw new InvalidOperationException("La migración no pudo verificarse; la copia local se conserva intacta.");
 
         await _store.MarkMigrationCompletedAsync(_timeProvider.GetUtcNow(), cancellationToken);
@@ -76,13 +88,14 @@ public sealed class InitialMigrationService
     private async Task<MigrationPreflight> PrepareDetailsAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var pairs = WardrobeBackup.EnumeratePhotoPairs(_store, _photosRoot, requireOriginalAndStudio: true);
+        var pairs = WardrobeBackup.EnumeratePhotoPairs(_store, _photosRoot, requireOriginalAndStudio: false);
         var photos = new List<MigrationPhoto>();
         foreach (var pair in pairs)
         {
-            var source = await DescribeAsync(pair.OriginalPath, cancellationToken);
+            if (!File.Exists(pair.StudioPath))
+                throw new IOException($"Falta la foto de estudio '{pair.RelativePath}'. No se enviará la original; prepara la versión retocada antes de migrar.");
             var studio = await DescribeAsync(pair.StudioPath, cancellationToken);
-            photos.Add(new MigrationPhoto(pair.ItemId, pair.RelativePath, source.Sha256, studio.Sha256, source.Bytes + studio.Bytes));
+            photos.Add(new MigrationPhoto(pair.ItemId, pair.RelativePath, studio.Sha256, studio.Bytes));
         }
 
         var garments = _store.GetAll(includeDeleted: true)
@@ -116,7 +129,7 @@ public sealed class InitialMigrationService
             var photo = garment.Photos.SingleOrDefault(candidate =>
                 string.Equals(candidate.RelativePath, expected.RelativePath, StringComparison.Ordinal));
             if (photo is null || !string.Equals(photo.Sha256, expected.StudioSha256, StringComparison.OrdinalIgnoreCase) ||
-                !string.Equals(photo.SourceSha256, expected.SourceSha256, StringComparison.OrdinalIgnoreCase))
+                photo.SourceSha256 is not null || photo.SourceBytes is not null || photo.SourceContentType is not null)
             {
                 return false;
             }
@@ -139,7 +152,7 @@ public sealed class InitialMigrationService
 
     private sealed record MigrationGarment(string Id, bool IsDeleted);
 
-    private sealed record MigrationPhoto(string ItemId, string RelativePath, string SourceSha256, string StudioSha256, long Bytes);
+    private sealed record MigrationPhoto(string ItemId, string RelativePath, string StudioSha256, long Bytes);
 
     private sealed record MediaDigest(string Sha256, long Bytes);
 }

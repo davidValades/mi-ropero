@@ -34,23 +34,21 @@ public sealed class LocalPhotoProvider
             var photos = new List<PhotoSnapshot>();
             foreach (var photo in snapshot.Photos)
             {
-                var original = await DescribeAsync(ResolveExisting(photo.RelativePath), cancellationToken);
                 var studioPath = StudioPathFor(photo.RelativePath);
-                var studio = File.Exists(studioPath)
-                    ? await DescribeAsync(studioPath, cancellationToken)
-                    : original;
+                if (!File.Exists(studioPath))
+                    throw new IOException($"Falta la foto de estudio '{photo.RelativePath}'. No se enviará la original; prepara la versión retocada antes de sincronizar.");
+                var studio = await DescribeAsync(studioPath, cancellationToken);
 
                 Retain(studio, retainedStreams);
-                if (!ReferenceEquals(studio, original)) Retain(original, retainedStreams);
 
                 photos.Add(photo with
                 {
                     Sha256 = studio.Sha256,
                     Bytes = studio.Bytes,
                     ContentType = studio.ContentType,
-                    SourceSha256 = original.Sha256,
-                    SourceBytes = original.Bytes,
-                    SourceContentType = original.ContentType
+                    SourceSha256 = null,
+                    SourceBytes = null,
+                    SourceContentType = null
                 });
             }
 
@@ -75,14 +73,6 @@ public sealed class LocalPhotoProvider
     {
         if (retainedStreams.TryAdd(media.Sha256, media)) return;
         if (media.Content is not null) media.Content.Dispose();
-    }
-
-    private string ResolveExisting(string relativePath)
-    {
-        var path = Resolve(relativePath);
-        if (!File.Exists(path))
-            throw new IOException($"Falta la foto local '{CatalogSnapshotMapper.NormalizeRelativePath(relativePath)}'.");
-        return path;
     }
 
     private string StudioPathFor(string relativePath)

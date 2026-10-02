@@ -11,6 +11,8 @@ internal sealed class RecordingMigrationCloudClient : ICloudWardrobeClient
     public int? FailPushCallOnce { get; set; }
     private int _pushCalls;
     public List<Guid> AcceptedOperationIds { get; } = [];
+    public bool LoseNextPushReceipt { get; set; }
+    public List<Guid> ReplayedOperationIds { get; } = [];
 
     public Task UploadIfMissingAsync(DesktopMediaUpload upload, CancellationToken cancellationToken)
     {
@@ -29,6 +31,13 @@ internal sealed class RecordingMigrationCloudClient : ICloudWardrobeClient
         var receipts = new List<SyncOperationReceipt>();
         foreach (var operation in request.Operations)
         {
+            var acceptedIndex = AcceptedOperationIds.IndexOf(operation.OperationId);
+            if (acceptedIndex >= 0)
+            {
+                ReplayedOperationIds.Add(operation.OperationId);
+                receipts.Add(new SyncOperationReceipt(operation.OperationId, SyncApplyStatus.AlreadyApplied, acceptedIndex + 1L, null));
+                continue;
+            }
             AcceptedOperationIds.Add(operation.OperationId);
             var revision = _changes.Count + 1L;
             _changes.Add(new SyncChange(
@@ -42,6 +51,11 @@ internal sealed class RecordingMigrationCloudClient : ICloudWardrobeClient
             receipts.Add(new SyncOperationReceipt(operation.OperationId, SyncApplyStatus.Applied, revision, null));
         }
 
+        if (LoseNextPushReceipt)
+        {
+            LoseNextPushReceipt = false;
+            throw new HttpRequestException("Respuesta perdida después de aceptar la operación");
+        }
         return Task.FromResult<IReadOnlyList<SyncOperationReceipt>>(receipts);
     }
 

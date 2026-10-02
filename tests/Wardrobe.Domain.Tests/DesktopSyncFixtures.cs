@@ -13,6 +13,8 @@ internal static class DesktopSyncFixtures
         var photosRoot = Path.Combine(root, "photos");
         Directory.CreateDirectory(Path.Combine(photosRoot, "W901"));
         File.WriteAllBytes(Path.Combine(photosRoot, "W901", "front.jpg"), [0xFF, 0xD8, 0xFF, 0xD9]);
+        Directory.CreateDirectory(Path.Combine(photosRoot, "W901", "studio"));
+        File.WriteAllBytes(Path.Combine(photosRoot, "W901", "studio", "front.jpg"), [0xFF, 0xD8, 0xFF, 0xD9]);
 
         var item = ClothingItem.Create("W901", "Camisa");
         item.Brand = "Prueba";

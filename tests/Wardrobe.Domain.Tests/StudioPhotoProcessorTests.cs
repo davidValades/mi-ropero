@@ -7,6 +7,35 @@ namespace Wardrobe.Domain.Tests;
 
 public sealed class StudioPhotoProcessorTests
 {
+    [Theory]
+    [InlineData(null)]
+    [InlineData("old-version")]
+    [InlineData(StudioPhotoProcessor.CurrentVersion)]
+    public void LibraryNeverOverwritesAnExistingRetouchedPhoto(string? version)
+    {
+        var root = Path.Combine(Path.GetTempPath(), "wardrobe-preserve-studio-" + Guid.NewGuid().ToString("N"));
+        var item = Path.Combine(root, "W901");
+        var studio = Path.Combine(item, "studio", "front.jpg");
+        Directory.CreateDirectory(Path.GetDirectoryName(studio)!);
+        try
+        {
+            using (var source = new Image<Rgba32>(100, 100, new Rgba32(220, 40, 40)))
+                source.SaveAsJpeg(Path.Combine(item, "front.jpg"));
+            using (var approved = new Image<Rgba32>(80, 100, new Rgba32(30, 90, 210)))
+                approved.SaveAsJpeg(studio);
+            var approvedBytes = File.ReadAllBytes(studio);
+            File.SetLastWriteTimeUtc(studio, DateTime.UtcNow.AddDays(-10));
+            if (version is not null) File.WriteAllText(Path.Combine(root, ".studio-version"), version);
+
+            var result = new StudioPhotoProcessor().ProcessLibrary(root);
+
+            Assert.Equal(approvedBytes, File.ReadAllBytes(studio));
+            Assert.Equal(0, result.Processed);
+            Assert.Equal(1, result.Skipped);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
     [Fact]
     public void LibraryWritesProcessorVersionAndSkipsUnchangedOutputs()
     {
