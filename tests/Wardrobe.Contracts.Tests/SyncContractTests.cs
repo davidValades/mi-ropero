@@ -1,11 +1,45 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Wardrobe.Contracts;
+using Wardrobe.Domain;
 using Xunit;
 
 namespace Wardrobe.Contracts.Tests;
 
 public sealed class SyncContractTests
 {
+    private static readonly JsonSerializerOptions WebJson = new(JsonSerializerDefaults.Web);
+    private static GarmentSnapshot StyleSnapshot() => new("W1", "Camisa", null, "Prueba", null,
+        "L", "Algodón", null, "Azul", ColorFamily.Navy, null, null, null, 29.95m, null,
+        Condition.New, Availability.Available, SleeveLength.Long, null, false, null, 0,
+        [new("W1/front.webp", PhotoRole.Front, "front.jpeg", "W1/originals/front.jpeg", null, null, null)]);
+
+    [Fact]
+    public void LegacyGarmentWithoutStyleDeserializesAsUnknown()
+    {
+        var legacy = JsonSerializer.SerializeToNode(StyleSnapshot(), WebJson)!.AsObject();
+        legacy.Remove("styleProfile");
+        var result = JsonSerializer.Deserialize<GarmentSnapshot>(legacy.ToJsonString(), WebJson)!;
+        var payload = JsonSerializer.SerializeToNode(result, WebJson)!;
+        Assert.Equal(0, payload["styleProfile"]?.GetValue<int>());
+        Assert.Equal("W1", result.Id);
+        Assert.Equal("W1/front.webp", Assert.Single(result.Photos).RelativePath);
+    }
+
+    [Theory]
+    [InlineData(0)] [InlineData(1)] [InlineData(2)] [InlineData(3)] [InlineData(4)] [InlineData(5)]
+    public void StyleProfileRoundTripsWithStableNumericValues(int style)
+    {
+        var incoming = JsonSerializer.SerializeToNode(StyleSnapshot(), WebJson)!.AsObject();
+        incoming["styleProfile"] = style;
+        var garment = JsonSerializer.Deserialize<GarmentSnapshot>(incoming.ToJsonString(), WebJson)!;
+        var outgoing = JsonSerializer.SerializeToNode(garment, WebJson)!;
+        Assert.Equal(style, outgoing["styleProfile"]?.GetValue<int>());
+        Assert.Equal("L", garment.Size);
+        Assert.Equal(29.95m, garment.Price);
+        Assert.Equal("front.jpeg", Assert.Single(garment.Photos).SourceFileName);
+    }
+
     [Fact]
     public void SyncOperationRoundTripsWithoutChangingItsIdempotencyKey()
     {

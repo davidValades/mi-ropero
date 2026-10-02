@@ -28,6 +28,7 @@ public sealed class ClothingItem
     public string? Notes { get; set; }
     public Availability Availability { get; set; } = Availability.Available;
     public SleeveLength SleeveLength { get; set; } = SleeveLength.Unknown;
+    public GarmentStyleProfile StyleProfile { get; private set; } = GarmentStyleProfile.Unknown;
     public List<ClothingPhoto> Photos { get; } = [];
 
     public static ClothingItem Create(string id, string category)
@@ -54,6 +55,12 @@ public sealed class ClothingItem
             throw new ArgumentOutOfRangeException(nameof(condition));
 
         Condition = condition;
+    }
+
+    public void SetStyleProfile(GarmentStyleProfile value)
+    {
+        if (!Enum.IsDefined(value)) throw new ArgumentOutOfRangeException(nameof(value));
+        StyleProfile = value;
     }
 
     public void SetPurchaseYear(int? year)

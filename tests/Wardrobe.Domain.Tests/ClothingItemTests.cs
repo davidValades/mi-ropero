@@ -6,6 +6,24 @@ namespace Wardrobe.Domain.Tests;
 public sealed class ClothingItemTests
 {
     [Fact]
+    public void StyleProfileDefaultsToUnknownAndRejectsUndefinedValues()
+    {
+        var item = ClothingItem.Create("W1", "Camisa");
+        // Reflect the new boundary so RED is an executed assertion, not a compilation error.
+        var property = typeof(ClothingItem).GetProperty("StyleProfile");
+        Assert.NotNull(property);
+        Assert.Equal(0, Convert.ToInt32(property.GetValue(item)));
+        var setter = typeof(ClothingItem).GetMethod("SetStyleProfile");
+        Assert.NotNull(setter);
+        setter.Invoke(item, [Enum.ToObject(property.PropertyType, 3)]);
+        Assert.Equal(3, Convert.ToInt32(property.GetValue(item)));
+        var rejected = Assert.Throws<System.Reflection.TargetInvocationException>(() =>
+            setter.Invoke(item, [Enum.ToObject(property.PropertyType, 99)]));
+        Assert.IsType<ArgumentOutOfRangeException>(rejected.InnerException);
+        Assert.Equal(3, Convert.ToInt32(property.GetValue(item)));
+    }
+
+    [Fact]
     public void NewItemStartsWithUnknownConditionAndNoPurchaseYear()
     {
         var item = ClothingItem.Create("W001", "Camiseta");

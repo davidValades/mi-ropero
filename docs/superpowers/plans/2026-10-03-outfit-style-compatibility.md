@@ -49,7 +49,7 @@ Los archivos modificados se detallan en cada tarea. Los tests de persistencia vi
 
 Dependencias: 1 → 2 → 3; 1 → 4 → 5 → 6 → 7 → 8; 2/5/6 → 9; 2/3/9 → 10; todas → 11. Ejecutar en orden numérico para facilitar revisión y mantener commits de backend separables para la publicación por fases.
 
-## Tarea 1: Perfil de estilo y contrato compatible
+## Task 1: Perfil de estilo y contrato compatible
 
 **Files:** Create `src/Wardrobe.Domain/GarmentStyle.cs`, `tests/Wardrobe.Domain.Tests/StyleFixtures.cs`; modify `src/Wardrobe.Domain/ClothingItem.cs`, `src/Wardrobe.Contracts/CatalogContracts.cs`; test `tests/Wardrobe.Domain.Tests/ClothingItemTests.cs`, `tests/Wardrobe.Contracts.Tests/SyncContractTests.cs`.
 
@@ -61,7 +61,7 @@ Dependencias: 1 → 2 → 3; 1 → 4 → 5 → 6 → 7 → 8; 2/5/6 → 9; 2/3/9
 - [ ] Repetir comandos y ejecutar todos los tests de Contracts; todos deben pasar sin cambiar constructores existentes.
 - [ ] Commit explícito de esos archivos: `feat: add backward-compatible garment style profiles`.
 
-## Tarea 2: SQLite, mapeadores y copias de seguridad
+## Task 2: SQLite, mapeadores y copias de seguridad
 
 **Files:** Modify `src/Wardrobe.Persistence/WardrobeStore.cs`, `WardrobeStore.Features.cs`, `Sync/CatalogSnapshotMapper.cs`, `src/Wardrobe.Web/State/WebCatalogMapper.cs`, `src/Wardrobe.DesktopSync/LocalPhotoProvider.cs`; test `tests/Wardrobe.Domain.Tests/WardrobeStoreTests.cs`, `LocalSyncJournalTests.cs`, `LocalPhotoProviderTests.cs`, `tests/Wardrobe.Web.Tests/LocalWardrobeStateTests.cs`.
 
@@ -73,7 +73,7 @@ Dependencias: 1 → 2 → 3; 1 → 4 → 5 → 6 → 7 → 8; 2/5/6 → 9; 2/3/9
 - [ ] Repetir tests y ejecutar `dotnet test tests/Wardrobe.Domain.Tests --filter "WardrobeStore|LocalSyncJournal|LocalPhotoProvider"`; comprobar preservación de outbox, fotos y versiones.
 - [ ] Commit: `feat: persist and sync garment style profiles`.
 
-## Tarea 3: API que conserva perfiles al recibir clientes antiguos
+## Task 3: API que conserva perfiles al recibir clientes antiguos
 
 **Files:** Create `src/Wardrobe.Api/Application/GarmentStylePayload.cs`; modify `src/Wardrobe.Api/Application/SyncApplicationService.cs`; test `tests/Wardrobe.Api.Tests/SyncApplicationServiceTests.cs`, `SyncFixtures.cs`.
 
@@ -85,7 +85,7 @@ Dependencias: 1 → 2 → 3; 1 → 4 → 5 → 6 → 7 → 8; 2/5/6 → 9; 2/3/9
 - [ ] Repetir y ejecutar `dotnet test tests/Wardrobe.Api.Tests`; todos pasan. Verificar lote ordenado de una clasificación nueva seguido de edición antigua pendiente.
 - [ ] Commit separado de backend: `fix: preserve style metadata across legacy sync clients`.
 
-## Tarea 4: Evaluación pura de ocasión y compatibilidad
+## Task 4: Evaluación pura de ocasión y compatibilidad
 
 **Files:** Create `src/Wardrobe.Domain/OutfitStyleRules.cs`, `tests/Wardrobe.Domain.Tests/OutfitStyleRulesTests.cs`; modify `GarmentStyle.cs`.
 
@@ -97,7 +97,7 @@ Dependencias: 1 → 2 → 3; 1 → 4 → 5 → 6 → 7 → 8; 2/5/6 → 9; 2/3/9
 - [ ] Repetir tests; añadir `ThreePiecesRejectAnIncompatibleNonAnchorPair` y comprobar que no basta con evaluar solo la base.
 - [ ] Commit: `feat: evaluate outfit occasion and style compatibility`.
 
-## Tarea 5: Elegibilidad manual independiente de las sugerencias
+## Task 5: Elegibilidad manual independiente de las sugerencias
 
 **Files:** Create `src/Wardrobe.Domain/OutfitEligibility.cs`; modify `OutfitComposer.cs`, `ColorRules.cs`, `ContextualPalette.cs` solo si exige pasar la ocasión; test `tests/Wardrobe.Domain.Tests/OutfitComposerTests.cs`, `WardrobeRulesTests.cs`, `ContextualPaletteTests.cs`.
 
@@ -109,7 +109,7 @@ Dependencias: 1 → 2 → 3; 1 → 4 → 5 → 6 → 7 → 8; 2/5/6 → 9; 2/3/9
 - [ ] Repetir tests. Adaptar fixtures cromáticos existentes con perfiles explícitos, sin convertir Unknown automáticamente. Añadir regresión del motor de una pieza para que el panel de escritorio no conserve sugerencias incoherentes.
 - [ ] Commit: `feat: separate manual outfit choices from recommendations`.
 
-## Tarea 6: Búsqueda de conjuntos completos y cambios conjuntos
+## Task 6: Búsqueda de conjuntos completos y cambios conjuntos
 
 **Files:** Create `src/Wardrobe.Domain/OutfitProposalSearch.cs`, `tests/Wardrobe.Domain.Tests/OutfitProposalSearchTests.cs`; modify `StyledOutfitEngine.cs`, `OutfitComposer.cs`, `WardrobeFeatures.cs` (CompleteOutfitEngine); test `StyledOutfitTests.cs`, `OutfitComposerTests.cs`, `WardrobeFeaturesTests.cs`.
 
@@ -123,7 +123,7 @@ Dependencias: 1 → 2 → 3; 1 → 4 → 5 → 6 → 7 → 8; 2/5/6 → 9; 2/3/9
 - [ ] Ejecutar suite Domain; medir diez búsquedas sobre 1.000 prendas sintéticas tras calentamiento, en la misma máquina y en navegador al cerrar tarea 11. Registrar tiempo y representantes explorados; objetivo p95 inferior a 500 ms por conjunto en Chromium de prueba. Si no se cumple, optimizar sin descartar soluciones y repetir, sin afirmar rendimiento de iPhone no probado.
 - [ ] Commit: `feat: generate whole outfits with coherent style constraints`.
 
-## Tarea 7: Sesión web estable, avisos y caché de propuestas
+## Task 7: Sesión web estable, avisos y caché de propuestas
 
 **Files:** Modify `src/Wardrobe.Web/State/OutfitEditorSession.cs`; test `tests/Wardrobe.Web.Tests/OutfitEditorSessionTests.cs`, `OutfitEditingTests.cs`, `FinalReviewRegressionTests.cs`; modify `WebFixtures.cs` para perfiles explícitos.
 
@@ -135,7 +135,7 @@ Dependencias: 1 → 2 → 3; 1 → 4 → 5 → 6 → 7 → 8; 2/5/6 → 9; 2/3/9
 - [ ] Repetir tests y ejecutar `dotnet test tests/Wardrobe.Web.Tests --filter "OutfitEditorSession|OutfitEditing|FinalReviewRegression"`; CAS/ediciones durante guardado permanecen verdes.
 - [ ] Commit: `feat: add stable occasion-aware web outfit sessions`.
 
-## Tarea 8: Selector visual web y elección manual clara
+## Task 8: Selector visual web y elección manual clara
 
 **Files:** Modify `src/Wardrobe.Web/Components/OutfitEditor.razor`, `OutfitPiecePicker.razor`, `GarmentDetailsModal.razor`, `src/Wardrobe.Web/wwwroot/css/app.css`; test `tests/Wardrobe.Web.Tests/PublishedPwaOfflineTests.cs`, `OutfitFlowTests.cs`, `PublishedPwaHost.cs` para fixtures.
 
@@ -148,7 +148,7 @@ Dependencias: 1 → 2 → 3; 1 → 4 → 5 → 6 → 7 → 8; 2/5/6 → 9; 2/3/9
 - [ ] Repetir tests; verificar a 390×844, 844×390 y 1280×900, teclado y texto ampliado. Guardar capturas locales sin escribir datos de usuario.
 - [ ] Commit: `feat: show occasion-aware outfit recommendations visually`.
 
-## Tarea 9: Clasificación editable y selección manual en escritorio
+## Task 9: Clasificación editable y selección manual en escritorio
 
 **Files:** Modify `src/Wardrobe.App/MainWindow.xaml`, `MainWindow.Editing.cs`, `MainWindow.Features.cs`, `WardrobeDashboard.xaml`, `WardrobeDashboard.Builder.cs`, `WardrobeDashboard.xaml.cs`, `GarmentPicker.xaml`, `GarmentPicker.xaml.cs`; create `tests/Wardrobe.App.Smoke/StyleChecks.cs`; modify smoke `Program.cs`, `PickerChecks.cs`, `OutfitCreationChecks.cs`.
 
@@ -160,7 +160,7 @@ Dependencias: 1 → 2 → 3; 1 → 4 → 5 → 6 → 7 → 8; 2/5/6 → 9; 2/3/9
 - [ ] Repetir smoke y `dotnet build src/Wardrobe.App/Wardrobe.App.csproj`; ejecutar smoke existentes de picker/outfits sobre la misma copia. No compilar sobre ejecutable instalado abierto.
 - [ ] Commit: `feat: manage and use style profiles in desktop wardrobe`.
 
-## Tarea 10: Revisión inicial segura y repetible
+## Task 10: Revisión inicial segura y repetible
 
 **Files:** Create `src/Wardrobe.Persistence/WardrobeStore.StyleReview.cs`, `tools/Wardrobe.StyleReview/Wardrobe.StyleReview.csproj`, `Program.cs`, `StyleReviewManifest.cs`, `tests/Wardrobe.Domain.Tests/StyleReviewTests.cs`; documentation `docs/style-review.md`. Cambiar `.gitignore` solo si falta excluir artefactos privados.
 
@@ -172,7 +172,7 @@ Dependencias: 1 → 2 → 3; 1 → 4 → 5 → 6 → 7 → 8; 2/5/6 → 9; 2/3/9
 - [ ] Repetir tests y probar CLI sobre copia. Preparar revisión visual manual de fotos existentes y una instantánea SQLite consistente del catálogo real; migrar únicamente esa copia para exportar, sin usar Initialize sobre la DB instalada en esta etapa. Llenar evidencia por ID, dejando Unknown en dudas. No asignar por marca. Manifiesto privado y lista de casos dudosos fuera de commits; aplicar solo en tarea 11 tras publicación y cierre coordinado.
 - [ ] Commit de herramienta/tests/docs únicamente: `feat: safely review initial wardrobe style classifications`. Aplicación real y sincronización quedan pendientes del gate de tarea 11.
 
-## Tarea 11: Verificación integral, revisión y publicación por fases
+## Task 11: Verificación integral, revisión y publicación por fases
 
 **Files:** Modify `tests/Wardrobe.Web.Tests/PublishedPwaOfflineTests.cs`, `PublishedPwaHost.cs`, `tests/Wardrobe.Domain.Tests/DesktopSyncCoordinatorTests.cs`; documentation `docs/style-review.md`. Evidencias privadas locales en artifacts, no snapshots reales en Git. No modificar workflow/proveedores si no resulta necesario y autorizado.
 
@@ -192,4 +192,4 @@ Este plan cubre clasificación, reglas, búsqueda, interfaz, compatibilidad anti
 
 Recomendación: **ejecución nativa**, implementando las tareas en esta sesión y realizando revisión independiente de la rama al terminar. Las interfaces están muy acopladas (perfil → sincronización → motor → sesión) y conviene mantener una única integración. Alternativa: ejecución con subagentes por tarea y revisión por tarea, con mayor separación y coste de coordinación.
 
-Gate: el usuario revisa este plan y confirma el método antes de escribir código de producto. La publicación se aprueba después de las verificaciones.
+Gate: el usuario ha aprobado este plan y la ejecución nativa el 2026-10-03. La publicación se aprueba después de las verificaciones.
