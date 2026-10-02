@@ -4,6 +4,8 @@ using Wardrobe.Contracts;
 
 namespace Wardrobe.Web.Offline;
 
+public sealed class LocalStoreContentionException() : InvalidOperationException("Hay otro cambio en curso. Vuelve a intentarlo; tus datos siguen guardados.");
+
 public sealed class IndexedDbWardrobeStore : ILocalWardrobeStore, IAsyncDisposable
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -41,6 +43,17 @@ public sealed class IndexedDbWardrobeStore : ILocalWardrobeStore, IAsyncDisposab
         await (await ModuleAsync()).InvokeVoidAsync("enqueue", cancellationToken, JsonSerializer.Serialize(operation, Json));
     }
 
+    public async Task<bool> TrySaveSnapshotAsync(LocalWardrobeState expected, LocalWardrobeState next, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(expected);
+        ArgumentNullException.ThrowIfNull(next);
+        var before = expected.Normalize();
+        var after = next.Normalize();
+        return await (await ModuleAsync()).InvokeAsync<bool>("trySaveSnapshot", cancellationToken,
+            JsonSerializer.Serialize(new PersistedEnvelope(PersistedState.From(before), before.Outbox), Json),
+            JsonSerializer.Serialize(new PersistedEnvelope(PersistedState.From(after), after.Outbox), Json));
+    }
+
     public async Task<IReadOnlyList<SyncOperation>> GetOutboxAsync(CancellationToken cancellationToken) =>
         (await ReadAsync(cancellationToken)).Outbox;
 
@@ -55,8 +68,14 @@ public sealed class IndexedDbWardrobeStore : ILocalWardrobeStore, IAsyncDisposab
 
     public async Task ApplyRemoteAsync(IReadOnlyList<SyncOperationReceipt> receipts, SyncPullResponse pull, CancellationToken cancellationToken)
     {
-        var merged = LocalWardrobeState.ApplyRemote(await ReadAsync(cancellationToken), receipts, pull);
-        await SaveSnapshotAsync(merged, cancellationToken);
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var current = await ReadAsync(cancellationToken);
+            var merged = LocalWardrobeState.ApplyRemote(current, receipts, pull);
+            if (await TrySaveSnapshotAsync(current, merged, cancellationToken)) return;
+        }
+        throw new LocalStoreContentionException();
     }
 
     public async Task ClearForSignOutAsync(CancellationToken cancellationToken) =>

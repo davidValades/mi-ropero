@@ -1,4 +1,5 @@
 using Wardrobe.Web.Sync;
+using Wardrobe.Contracts;
 using Wardrobe.Web.Tests.Fakes;
 using Xunit;
 
@@ -6,6 +7,33 @@ namespace Wardrobe.Web.Tests;
 
 public sealed class WebSyncClientTests
 {
+    [Fact]
+    public async Task OnlineSyncWithConcurrentSaveReturnsPendingChanges()
+    {
+        var store = new FakeLocalWardrobeStore();
+        var first = WebFixtures.SavedOutfitOperation();
+        var next = first with { OperationId = Guid.NewGuid(), ClientChangedAtUtc = first.ClientChangedAtUtc.AddMilliseconds(1) };
+        await store.EnqueueAsync(first, CancellationToken.None);
+        var status = await new WebSyncClient(new ConcurrentSaveApi(store, next), store).SynchronizeAsync(CancellationToken.None);
+
+        Assert.Equal([next.OperationId], (await store.ReadAsync(CancellationToken.None)).Outbox.Select(operation => operation.OperationId));
+        Assert.Equal(SyncStatus.PendingChanges, status);
+        Assert.NotEqual(SyncStatus.OfflineWithPendingChanges, status);
+        Assert.NotEqual(SyncStatus.Failed, status);
+    }
+
+    private sealed class ConcurrentSaveApi(FakeLocalWardrobeStore store, SyncOperation next) : IWardrobeApiClient
+    {
+        public Task<IReadOnlyList<SyncOperationReceipt>> PushAsync(SyncPushRequest request, CancellationToken cancellationToken)
+            => Task.FromResult<IReadOnlyList<SyncOperationReceipt>>(request.Operations.Select(operation => new SyncOperationReceipt(operation.OperationId, SyncApplyStatus.Applied, 1, null)).ToArray());
+
+        public async Task<SyncPullResponse> PullAsync(long afterRevision, CancellationToken cancellationToken)
+        {
+            await store.EnqueueAsync(next, cancellationToken);
+            return new SyncPullResponse(1, []);
+        }
+    }
+
     [Fact]
     public async Task OfflineSaveRemainsQueuedUntilTheNextSuccessfulSynchronize()
     {

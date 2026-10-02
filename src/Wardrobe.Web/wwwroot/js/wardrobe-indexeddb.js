@@ -42,11 +42,58 @@ function emptyState() {
 
 export async function read() {
     const database = await openDatabase();
-    const transaction = database.transaction(['state', 'outbox'], 'readonly');
-    const state = await requestResult(transaction.objectStore('state').get(stateKey));
-    const outbox = await requestResult(transaction.objectStore('outbox').getAll());
-    await transactionDone(transaction);
-    return JSON.stringify({ state: state?.value ?? null, outbox });
+    try {
+        const transaction = database.transaction(['state', 'outbox'], 'readonly');
+        const done = transactionDone(transaction);
+        const stateRequest = requestResult(transaction.objectStore('state').get(stateKey));
+        const outboxRequest = requestResult(transaction.objectStore('outbox').getAll());
+        const [state, outbox] = await Promise.all([stateRequest, outboxRequest]);
+        await done;
+        return JSON.stringify({ state: state?.value ?? null, outbox });
+    } finally { database.close(); }
+}
+
+function canonical(value) {
+    if (Array.isArray(value)) return value.map(canonical);
+    if (value !== null && typeof value === 'object')
+        return Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])]));
+    return value;
+}
+
+function comparableEnvelope(envelope) {
+    const defaults = emptyState();
+    const state = Object.fromEntries(Object.keys(defaults).map(key => [key, envelope.state?.[key] ?? defaults[key]]));
+    state.favoriteItemIds = [...new Set(state.favoriteItemIds)].sort();
+    const outbox = (envelope.outbox ?? []).map(operation => {
+        const fraction = operation.clientChangedAtUtc.match(/\.(\d+)/)?.[1] ?? '';
+        return { ...operation, operationId: operation.operationId.toLowerCase(), deviceId: operation.deviceId.toLowerCase(),
+            clientChangedAtUtc: `${Date.parse(operation.clientChangedAtUtc)}:${fraction.padEnd(7, '0').slice(3)}` };
+    }).sort((a, b) => a.operationId < b.operationId ? -1 : a.operationId > b.operationId ? 1 : 0);
+    return JSON.stringify(canonical({ state, outbox }));
+}
+
+export async function trySaveSnapshot(expectedEnvelopeJson, nextEnvelopeJson) {
+    const expected = JSON.parse(expectedEnvelopeJson);
+    const next = JSON.parse(nextEnvelopeJson);
+    const database = await openDatabase();
+    try {
+        const transaction = database.transaction(['state', 'outbox'], 'readwrite');
+        const done = transactionDone(transaction);
+        const stateStore = transaction.objectStore('state');
+        const outboxStore = transaction.objectStore('outbox');
+        const [stored, outbox] = await Promise.all([
+            requestResult(stateStore.get(stateKey)), requestResult(outboxStore.getAll())
+        ]);
+        if (comparableEnvelope({ state: stored?.value ?? null, outbox }) !== comparableEnvelope(expected)) {
+            await done;
+            return false;
+        }
+        stateStore.put({ id: stateKey, value: next.state });
+        outboxStore.clear();
+        for (const operation of next.outbox ?? []) outboxStore.put(operation);
+        await done;
+        return true;
+    } finally { database.close(); }
 }
 
 export async function saveSnapshot(snapshotJson, outboxJson) {

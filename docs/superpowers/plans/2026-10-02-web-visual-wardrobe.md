@@ -38,7 +38,7 @@ Nuevas unidades: `State/OutfitEditorSession.cs` (borrador), `State/OutfitChanged
 
 Se modifican las páginas actuales y `PwaWardrobeState`, sin rehacer autenticación. La concurrencia se resuelve en el almacén y su puente JS; la política de color sigue en dominio. Los tests nuevos viven en `tests/Wardrobe.Web.Tests/`; las pruebas publicadas siguen usando `PublishedPwaHost` y datos ficticios, nunca el armario real.
 
-## Tarea 1: Almacén atómico, orden de operaciones y proyección pendiente
+## Task 1: Almacén atómico, orden de operaciones y proyección pendiente
 
 **Files:** Modify `src/Wardrobe.Web/Offline/{ILocalWardrobeStore,IndexedDbWardrobeStore,LocalWardrobeState}.cs`, `src/Wardrobe.Web/wwwroot/js/wardrobe-indexeddb.js`, `src/Wardrobe.Web/Sync/WebSyncClient.cs`, `tests/Wardrobe.Web.Tests/{LocalWardrobeStateTests,WebSyncClientTests,PublishedPwaOfflineTests}.cs`, `tests/Wardrobe.Web.Tests/Fakes/FakeLocalWardrobeStore.cs`.
 
@@ -60,7 +60,7 @@ Assert.Equal(SyncStatus.PendingChanges, statusAfterConcurrentSave);
 - [ ] **4. Verificar verde.** Repetir el comando y comprobar también una carrera real en dos páginas del mismo contexto Playwright: un CAS obsoleto devuelve false y no borra la operación de la otra. La prueba publicada de orden captura el push enviado por la web después de recargar, no interpreta el orden bruto de `getAll()` como cola cronológica. Los tests de autenticación, favoritos, prendas y cursor existentes deben seguir pasando.
 - [ ] **5. Commit.** Solo archivos de esta tarea; `git diff --cached --check`; mensaje `fix: preserve concurrent web outfit changes and queue order`.
 
-## Tarea 2: Sesión aislada y guardar Crear/Editar/Duplicar
+## Task 2: Sesión aislada y guardar Crear/Editar/Duplicar
 
 **Files:** Create `src/Wardrobe.Web/State/{OutfitEditorSession,OutfitChangedException}.cs`, `tests/Wardrobe.Web.Tests/{OutfitEditorSessionTests,OutfitEditingTests}.cs`; Modify `src/Wardrobe.Web/State/PwaWardrobeState.cs`, `tests/Wardrobe.Web.Tests/{OutfitFlowTests,WebFixtures}.cs`, `tests/Wardrobe.Api.Tests/SyncApplicationServiceTests.cs`.
 
@@ -84,7 +84,7 @@ Assert.Single(local.Outfits.Values.Where(o => o.Id == saved.Id));
 - [ ] **4. Implementar y verificar guardado.** Validar con estado releído y CAS, máximo cinco intentos; conservar validaciones actuales de base/disponibilidad y nombre. Edit comprueba original vs estado vigente (nombre, conjunto de IDs, IsDeleted y versión); si cambió, lanzar `OutfitChangedException` sin escribir. Timestamp = máximo de reloj actual y última operación pendiente del mismo outfit +1 ms. No compactar operaciones previas. CAS exitoso llama `MarkSaved`, pasa la sesión a Edit, conserva la base y limpia IsDirty. Mantener overloads actuales delegando en el mismo escritor para no romper callers/tests. Repetir tests web y añadir `SequentialOutfitEditsWithKnownVersionReachLatestSelection` en API con dos fechas crecientes/baseVersion igual: ambos Applied, un ID y último contenido al pull; `dotnet test tests/Wardrobe.Api.Tests/Wardrobe.Api.Tests.csproj --filter FullyQualifiedName~SequentialOutfitEdits --verbosity minimal`.
 - [ ] **5. Commit.** Solo archivos de esta tarea; `git diff --cached --check`; mensaje `feat: support isolated create edit and duplicate outfit sessions`.
 
-## Tarea 3: Familias, búsqueda reutilizable y fotos seguras
+## Task 3: Familias, búsqueda reutilizable y fotos seguras
 
 **Files:** Create `src/Wardrobe.Web/State/CatalogBrowseState.cs`, `src/Wardrobe.Web/Components/{CatalogBrowser,StudioPhoto}.razor`, `tests/Wardrobe.Web.Tests/CatalogBrowseStateTests.cs`; Modify `src/Wardrobe.Web/{Pages/Armario,Components/GarmentCard}.razor`, `src/Wardrobe.Web/wwwroot/css/app.css`, `tests/Wardrobe.Web.Tests/{PublishedPwaOfflineTests,PublishedPwaHost}.cs`, `tests/Wardrobe.Web.Tests/fixtures/wardrobe.json`.
 
@@ -104,7 +104,7 @@ Assert.Empty(await page.Locator("#selected-without-photo img").AllAsync());
 - [ ] **4. Verificar verde.** Repetir comando; extender E2E Armario: entra en Pantalones, vuelve, busca Camisa globalmente, limpia búsqueda y vuelve a familias, comprueba Otros y cero resultados. A 390 px, fotos 4:5 contain y ninguna barra global de todas las categorías. Conservar tests del proveedor de caché.
 - [ ] **5. Commit.** Solo archivos de esta tarea; `git diff --cached --check`; mensaje `feat: browse wardrobe through visual families`.
 
-## Tarea 4: Editor visual único, modal y salida sin pérdidas
+## Task 4: Editor visual único, modal y salida sin pérdidas
 
 **Files:** Create `src/Wardrobe.Web/Components/{OutfitEditor,OutfitPiecePicker,DiscardChangesGuard}.razor`; Modify `src/Wardrobe.Web/Components/{GarmentOutfitPanel,GarmentDetailsModal}.razor`, `src/Wardrobe.Web/Pages/CrearOutfit.razor`, `src/Wardrobe.Web/wwwroot/{css/app.css,js/ui.js}`, `tests/Wardrobe.Web.Tests/PublishedPwaOfflineTests.cs`.
 
@@ -124,7 +124,7 @@ Assert.Equal("W005", await dialog.Locator("[data-slot='Tops']").GetAttributeAsyn
 - [ ] **4. Integrar y verificar.** `GarmentOutfitPanel` se reduce a anfitrión del editor, sin motor/guardado propios; `CrearOutfit` usa CatalogBrowser para bases y el mismo editor. Cambiar pieza abre selector inline, no otro modal. Cada anfitrión tiene sesión independiente y alternar datos/editor del modal no la reinicia. GarmentDetailsModal ofrece Crear outfit y datos desplegables; no se apilan dos editores/modales abiertos. Guard conecta cerrar/backdrop/Escape/cambiar base y navegación interna (`NavigationLock`), con Seguir editando/Descartar cambios en la misma superficie, no otro modal. Salida externa usa confirmación del navegador. JS atrapa Tab/Shift+Tab entre controles visibles, restaura inert/scroll previos al cerrar y devuelve foco al disparador o al main si desapareció; desmontar limpia listeners. Repetir tests, sin imágenes de propuestas duplicadas ni selectores textuales heredados.
 - [ ] **5. Commit.** Solo archivos de esta tarea; `git diff --cached --check`; mensaje `feat: unify visual outfit editor and protect unsaved changes`.
 
-## Tarea 5: Galería y vista de conjuntos guardados
+## Task 5: Galería y vista de conjuntos guardados
 
 **Files:** Create `src/Wardrobe.Web/Pages/Outfits.razor`, `src/Wardrobe.Web/Components/{OutfitCard,OutfitDetailsModal}.razor`; Modify `src/Wardrobe.Web/State/PwaWardrobeState.cs`, `src/Wardrobe.Web/wwwroot/css/app.css`, `tests/Wardrobe.Web.Tests/{PublishedPwaOfflineTests,PublishedPwaHost}.cs`.
 
@@ -145,7 +145,7 @@ Assert.Equal(0, await page.Locator("button button").CountAsync());
 - [ ] **4. Verificar verde.** Repetir comando; confirmar que un outfit pendiente rechazado sigue visible con selección local y se puede abrir/guardar como copia sin retirar la operación original. Probar conjunto vacío, una referencia inexistente, una prenda en lavandería y dos partes de arriba: mostrar problemas, no autorrellenar ni habilitar Guardar inválido. Tras guardar, refrescar galería/cola y conservar foco/cierre.
 - [ ] **5. Commit.** Solo archivos de esta tarea; `git diff --cached --check`; mensaje `feat: add saved outfit gallery editing and duplication`.
 
-## Tarea 6: Navegación única y Ajustes
+## Task 6: Navegación única y Ajustes
 
 **Files:** Create `src/Wardrobe.Web/Components/AppNavigation.razor`, `src/Wardrobe.Web/Pages/Ajustes.razor`; Modify `src/Wardrobe.Web/Layout/MainLayout.razor`, `src/Wardrobe.Web/Pages/{Armario,CrearOutfit,Seguridad}.razor`, `src/Wardrobe.Web/Components/{LibraryDownloadPanel,SyncStatusPill}.razor`, `src/Wardrobe.Web/wwwroot/css/app.css`, `tests/Wardrobe.Web.Tests/PublishedPwaOfflineTests.cs`.
 
@@ -164,7 +164,7 @@ await Assertions.Expect(page.GetByText("Revisa la sincronización", new() { Exac
 - [ ] **4. Verificar verde.** Repetir comando. SyncStatusPill prioriza AuthenticationRequired/Failed y añade el recuento pendiente, evitando ocultar errores detrás de «cambios pendientes»; OfflineWithPendingChanges no se presenta como Al día y PendingChanges se etiqueta «Cambios pendientes» sin afirmar falta de red. Comprobar Revocar y Liberar espacio siguen pidiendo confirmación y no afectan estudio. Recorrer las rutas antiguas y nueva galería, entrada sin sesión y copia autorizada offline.
 - [ ] **5. Commit.** Solo archivos de esta tarea; `git diff --cached --check`; mensaje `feat: simplify web navigation and consolidate settings`.
 
-## Tarea 7: Verificación completa, revisión y entrega
+## Task 7: Verificación completa, revisión y entrega
 
 **Files:** Modify `tests/Wardrobe.Web.Tests/PublishedPwaOfflineTests.cs`, `tests/Wardrobe.Domain.Tests/{OutfitComposerTests,StyledOutfitTests}.cs`; screenshots de pruebas bajo `artifacts/` (ignorados). No nuevos secretos ni archivos privados.
 

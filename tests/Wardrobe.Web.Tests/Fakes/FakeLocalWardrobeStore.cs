@@ -30,6 +30,15 @@ internal sealed class FakeLocalWardrobeStore : ILocalWardrobeStore
         return Task.CompletedTask;
     }
 
+    public Task<bool> TrySaveSnapshotAsync(LocalWardrobeState expected, LocalWardrobeState next, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!JsonElement.DeepEquals(JsonSerializer.SerializeToElement(_state.Normalize()), JsonSerializer.SerializeToElement(expected.Normalize())))
+            return Task.FromResult(false);
+        _state = next.Normalize();
+        return Task.FromResult(true);
+    }
+
     public Task<IReadOnlyList<SyncOperation>> GetOutboxAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();

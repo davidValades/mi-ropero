@@ -13,6 +13,82 @@ namespace Wardrobe.Web.Tests;
 public sealed class PublishedPwaOfflineTests
 {
     [Fact]
+    public async Task CompareAndSwapRejectsStaleSnapshotWithoutWriting()
+    {
+        await using var host = await PublishedPwaHost.StartAsync();
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
+        await using var context = await browser.NewContextAsync();
+        var first = await context.NewPageAsync();
+        var second = await context.NewPageAsync();
+        await first.GotoAsync(host.Url);
+        await SeedTrustedDeviceAsync(first, host.DeviceId);
+        await second.GotoAsync(host.Url);
+        var expected = await first.EvaluateAsync<string>("async () => (await import('/js/wardrobe-indexeddb.js')).read()");
+        var changed = await second.EvaluateAsync<bool>("""
+            async ([expected]) => {
+                const next = JSON.parse(expected);
+                next.state.outfits.O001 = { id: 'O001', name: 'Otro guardado', itemIds: ['W001'], isDeleted: false, version: 0 };
+                return (await import('/js/wardrobe-indexeddb.js')).trySaveSnapshot(expected, JSON.stringify(next));
+            }
+            """, new[] { expected });
+        Assert.True(changed);
+
+        var staleAccepted = await first.EvaluateAsync<bool>("""
+            async ([expected]) => {
+                const next = JSON.parse(expected);
+                next.state.cursor = 99;
+                return (await import('/js/wardrobe-indexeddb.js')).trySaveSnapshot(expected, JSON.stringify(next));
+            }
+            """, new[] { expected });
+
+        Assert.False(staleAccepted);
+        var actual = await first.EvaluateAsync<string>("async () => (await import('/js/wardrobe-indexeddb.js')).read()");
+        using var envelope = System.Text.Json.JsonDocument.Parse(actual);
+        Assert.Equal("Otro guardado", envelope.RootElement.GetProperty("state").GetProperty("outfits").GetProperty("O001").GetProperty("name").GetString());
+        Assert.Equal(0, envelope.RootElement.GetProperty("state").GetProperty("cursor").GetInt64());
+    }
+
+    [Fact]
+    public async Task IndexedDbOrdersEditsByTimestampInsteadOfUuid()
+    {
+        await using var host = await PublishedPwaHost.StartAsync();
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
+        await using var context = await browser.NewContextAsync();
+        await context.AddCookiesAsync([new Cookie { Name = "mi_ropero_session", Value = host.SessionToken, Url = host.Url }]);
+        var page = await context.NewPageAsync();
+        await page.GotoAsync(host.Url);
+        await SeedTrustedDeviceAsync(page, host.DeviceId);
+        await page.GotoAsync(host.Url + "/armario");
+        await page.Locator("#garment-W001").WaitForAsync();
+        await page.EvaluateAsync("""
+            async ([deviceId]) => {
+                const module = await import('/js/wardrobe-indexeddb.js');
+                const envelope = JSON.parse(await module.read());
+                const itemIds = ['W001', 'W002', 'W003'];
+                const operation = (operationId, date, name) => ({operationId, deviceId, entityKind: 2, entityId: 'O-ORDER', kind: 0,
+                    baseVersion: 0, clientChangedAtUtc: date, payloadJson: JSON.stringify({id:'O-ORDER',name,itemIds,isDeleted:false,version:0})});
+                const before = operation('ffffffff-ffff-ffff-ffff-ffffffffffff', '2026-10-02T12:00:00.000Z', 'Primera');
+                const after = operation('00000000-0000-0000-0000-000000000001', '2026-10-02T12:00:00.001Z', 'Última');
+                envelope.state.outfits['O-ORDER'] = JSON.parse(after.payloadJson);
+                await module.saveSnapshot(JSON.stringify(envelope.state), JSON.stringify([before, after]));
+            }
+            """, new[] { host.DeviceId.ToString("D") });
+        var pushed = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await page.RouteAsync("**/api/sync/push", async route =>
+        {
+            pushed.TrySetResult(route.Request.PostData!);
+            await route.ContinueAsync();
+        });
+        await page.ReloadAsync();
+        var payload = await pushed.Task.WaitAsync(TimeSpan.FromSeconds(20));
+        using var body = System.Text.Json.JsonDocument.Parse(payload);
+        Assert.Equal(new[] { "ffffffff-ffff-ffff-ffff-ffffffffffff", "00000000-0000-0000-0000-000000000001" },
+            body.RootElement.GetProperty("operations").EnumerateArray().Select(operation => operation.GetProperty("operationId").GetString()));
+    }
+
+    [Fact]
     public async Task GarmentModalCreatesContextualOutfitsOfflineWithoutReplacingThePageDraft()
     {
         await using var host = await PublishedPwaHost.StartAsync();

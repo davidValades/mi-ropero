@@ -9,7 +9,8 @@ public enum SyncStatus
     Offline,
     OfflineWithPendingChanges,
     AuthenticationRequired,
-    Failed
+    Failed,
+    PendingChanges
 }
 
 public sealed class WebSyncClient(IWardrobeApiClient api, ILocalWardrobeStore local)
@@ -27,9 +28,9 @@ public sealed class WebSyncClient(IWardrobeApiClient api, ILocalWardrobeStore lo
             var pull = await api.PullAsync(current.Cursor, cancellationToken);
             await local.ApplyRemoteAsync(receipts, pull, cancellationToken);
 
-            return receipts.Any(receipt => receipt.Status == SyncApplyStatus.Rejected)
-                ? SyncStatus.Failed
-                : SyncStatus.Synchronized;
+            if (receipts.Any(receipt => receipt.Status == SyncApplyStatus.Rejected)) return SyncStatus.Failed;
+            return (await local.ReadAsync(cancellationToken)).Outbox.Count > 0
+                ? SyncStatus.PendingChanges : SyncStatus.Synchronized;
         }
         catch (HttpRequestException)
         {
@@ -44,6 +45,10 @@ public sealed class WebSyncClient(IWardrobeApiClient api, ILocalWardrobeStore lo
             throw;
         }
         catch (SyncApiException)
+        {
+            return SyncStatus.Failed;
+        }
+        catch (LocalStoreContentionException)
         {
             return SyncStatus.Failed;
         }

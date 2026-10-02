@@ -69,7 +69,8 @@ public sealed record LocalWardrobeState(
             Outfits = outfits,
             FavoriteItemIds = favorites,
             WearHistory = WearHistory.ToArray(),
-            Outbox = outbox
+            Outbox = outbox.OrderBy(operation => operation.ClientChangedAtUtc)
+                .ThenBy(operation => operation.OperationId.ToString("N"), StringComparer.Ordinal).ToArray()
         };
     }
 
@@ -91,13 +92,24 @@ public sealed record LocalWardrobeState(
         var favorites = new HashSet<string>(normalized.FavoriteItemIds, StringComparer.Ordinal);
         var wear = normalized.WearHistory.ToList();
 
-        foreach (var change in pull.Changes.OrderBy(change => change.ServerRevision))
+        foreach (var change in pull.Changes.Where(change => change.ServerRevision > normalized.Cursor).OrderBy(change => change.ServerRevision))
             ApplyChange(change, garments, outfits, favorites, wear);
 
         var acknowledged = receipts
             .Where(receipt => receipt.Status is SyncApplyStatus.Applied or SyncApplyStatus.AlreadyApplied)
             .Select(receipt => receipt.OperationId)
             .ToHashSet();
+
+        var pending = normalized.Outbox.Where(operation => !acknowledged.Contains(operation.OperationId)).ToArray();
+        foreach (var operation in pending.Where(operation => operation.EntityKind == SyncEntityKind.Outfit && operation.Kind == SyncOperationKind.Upsert))
+        {
+            var outfit = JsonSerializer.Deserialize<OutfitSnapshot>(operation.PayloadJson, Json)
+                ?? throw new InvalidDataException("El outfit pendiente no es válido.");
+            if (!string.Equals(outfit.Id, operation.EntityId, StringComparison.Ordinal))
+                throw new InvalidDataException("El outfit pendiente no coincide con su identificador.");
+            var serverVersion = outfits.GetValueOrDefault(outfit.Id)?.Version ?? outfit.Version;
+            outfits[outfit.Id] = outfit with { Version = serverVersion };
+        }
 
         return new LocalWardrobeState(
             Math.Max(normalized.Cursor, pull.Cursor),
@@ -107,7 +119,7 @@ public sealed record LocalWardrobeState(
             outfits,
             favorites,
             wear,
-            normalized.Outbox.Where(operation => !acknowledged.Contains(operation.OperationId)).ToArray()).Normalize();
+            pending).Normalize();
     }
 
     private static void ApplyChange(
