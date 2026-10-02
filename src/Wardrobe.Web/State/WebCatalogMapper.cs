@@ -33,6 +33,7 @@ public static class WebCatalogMapper
         item.Price = snapshot.Price;
         item.Availability = snapshot.Availability;
         item.SleeveLength = snapshot.SleeveLength;
+        item.SetStyleProfile(snapshot.StyleProfile);
         item.Notes = snapshot.Notes;
         item.SetCondition(snapshot.Condition);
         item.SetPurchaseYear(snapshot.PurchaseYear);

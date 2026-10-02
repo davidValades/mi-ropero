@@ -1,4 +1,6 @@
 using System.Security.Cryptography;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using Wardrobe.Contracts;
 using Wardrobe.Persistence.Sync;
 
@@ -52,9 +54,19 @@ public sealed class LocalPhotoProvider
                 });
             }
 
+            var payload = CatalogSnapshotMapper.Serialize(snapshot with { Photos = photos });
+            using var original = JsonDocument.Parse(pending.Operation.PayloadJson);
+            if (!original.RootElement.EnumerateObject().Any(property =>
+                property.Name.Equals("styleProfile", StringComparison.OrdinalIgnoreCase)))
+            {
+                // Old queued changes did not carry a style. Do not turn omission into an explicit reset.
+                var json = JsonNode.Parse(payload)!.AsObject();
+                json.Remove("styleProfile");
+                payload = json.ToJsonString();
+            }
             var enriched = pending.Operation with
             {
-                PayloadJson = CatalogSnapshotMapper.Serialize(snapshot with { Photos = photos })
+                PayloadJson = payload
             };
             var uploads = retainedStreams.Values
                 .OrderBy(file => file.Sha256, StringComparer.Ordinal)

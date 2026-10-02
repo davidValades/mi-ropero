@@ -22,7 +22,8 @@ public sealed partial class WardrobeStore
         foreach (var (name, definition) in new[] {
             ("availability", "INTEGER NOT NULL DEFAULT 0"),
             ("sleeve_length", "INTEGER NOT NULL DEFAULT 0"), ("deleted_at", "TEXT NULL"),
-            ("primary_color", "INTEGER NULL"), ("secondary_colors", "TEXT NULL"), ("fit", "TEXT NULL") })
+            ("primary_color", "INTEGER NULL"), ("secondary_colors", "TEXT NULL"), ("fit", "TEXT NULL"),
+            ("style_profile", "INTEGER NOT NULL DEFAULT 0") })
         {
             if (columns.Contains(name)) continue;
             using var alter = connection.CreateCommand();

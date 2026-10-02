@@ -54,7 +54,8 @@ public static class CatalogSnapshotMapper
             isDeleted,
             deletedAtUtc,
             version,
-            photos);
+            photos,
+            item.StyleProfile);
     }
 
     public static OutfitSnapshot ToOutfit(SavedOutfit outfit, bool isDeleted, long version)
@@ -90,6 +91,7 @@ public static class CatalogSnapshotMapper
         item.SetCondition(snapshot.Condition);
         item.Availability = snapshot.Availability;
         item.SleeveLength = snapshot.SleeveLength;
+        item.SetStyleProfile(snapshot.StyleProfile);
         item.Notes = snapshot.Notes;
 
         foreach (var photo in snapshot.Photos.OrderBy(photo => photo.RelativePath, StringComparer.Ordinal))
