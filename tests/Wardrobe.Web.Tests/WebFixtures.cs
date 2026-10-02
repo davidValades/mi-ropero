@@ -58,6 +58,19 @@ internal static class WebFixtures
         };
     }
 
+    public static LocalWardrobeState EditingWardrobe(params string[] itemIds)
+    {
+        var local = OutfitReadyWardrobe();
+        var garments = new Dictionary<string, GarmentSnapshot>(local.Garments);
+        garments["W004"] = garments["W001"] with { Id = "W004", Category = "Camiseta", PrimaryColor = ColorFamily.White };
+        garments["W005"] = garments["W002"] with { Id = "W005", Category = "Bañador", PrimaryColor = ColorFamily.Navy };
+        garments["W006"] = garments["W005"] with { Id = "W006" };
+        garments["W007"] = garments["W001"] with { Id = "W007", Category = "Chaqueta" };
+        garments["W008"] = garments["W001"] with { Id = "W008", Category = "Accesorio" };
+        var outfit = new OutfitSnapshot("O001", "Mi conjunto", itemIds.Length == 0 ? ["W001", "W002", "W003"] : itemIds, false, 7);
+        return local with { Garments = garments, Outfits = new Dictionary<string, OutfitSnapshot> { [outfit.Id] = outfit } };
+    }
+
     private static GarmentSnapshot Garment(string id, string category, ColorFamily color, PhotoSnapshot photo) => new(
         id, category, null, "Prueba", null, "L", null, null, color.ToString(), color, null,
         "Todo el año", "Prueba", null, null, Condition.New, Availability.Available,

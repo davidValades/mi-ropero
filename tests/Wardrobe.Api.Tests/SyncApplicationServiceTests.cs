@@ -8,6 +8,28 @@ namespace Wardrobe.Api.Tests;
 public sealed class SyncApplicationServiceTests
 {
     [Fact]
+    public async Task SequentialOutfitEditsWithKnownVersionReachLatestSelection()
+    {
+        await using var harness = await SyncHarness.CreateAsync();
+        var initial = new OutfitSnapshot("O001", "Original", ["W001", "W002", "W003"], false, 0);
+        var first = new SyncOperation(Guid.Parse("ffffffff-ffff-ffff-ffff-ffffffffffff"), harness.DeviceId,
+            SyncEntityKind.Outfit, initial.Id, SyncOperationKind.Upsert, 0, harness.Clock.UtcNow, System.Text.Json.JsonSerializer.Serialize(initial));
+        var second = first with
+        {
+            OperationId = Guid.Parse("00000000-0000-0000-0000-000000000001"),
+            ClientChangedAtUtc = first.ClientChangedAtUtc.AddMilliseconds(1),
+            PayloadJson = System.Text.Json.JsonSerializer.Serialize(initial with { Name = "Última", ItemIds = ["W004", "W002", "W003"] })
+        };
+        var receipts = await harness.Service.PushAsync(harness.OwnerId, harness.DeviceId, new SyncPushRequest([first, second]), CancellationToken.None);
+        Assert.All(receipts, receipt => Assert.Equal(SyncApplyStatus.Applied, receipt.Status));
+        Assert.Single(harness.Db.EntityStates.Where(state => state.EntityKind == SyncEntityKind.Outfit));
+        var pull = await harness.Service.PullAsync(harness.OwnerId, 0, CancellationToken.None);
+        var snapshot = System.Text.Json.JsonSerializer.Deserialize<OutfitSnapshot>(pull.Changes.Last().PayloadJson)!;
+        Assert.Equal("Última", snapshot.Name);
+        Assert.Equal(["W004", "W002", "W003"], snapshot.ItemIds);
+    }
+
+    [Fact]
     public async Task RepeatedOperationReturnsOriginalRevisionWithoutSecondHistoryEntry()
     {
         await using var harness = await SyncHarness.CreateAsync();

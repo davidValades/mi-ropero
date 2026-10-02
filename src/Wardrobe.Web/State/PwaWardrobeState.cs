@@ -60,11 +60,36 @@ public sealed class PwaWardrobeState(ILocalWardrobeStore local, WebSyncClient sy
         => SaveOutfitAsync(name, Composer ?? throw new InvalidOperationException("Elige primero una prenda base."), cancellationToken);
 
     public async Task SaveOutfitAsync(string name, OutfitComposer draft, CancellationToken cancellationToken)
+        => await SaveCoreAsync(name, draft, null, null, cancellationToken);
+
+    public async Task<OutfitSnapshot> SaveOutfitAsync(OutfitEditorSession session, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        if (!session.CanEdit || session.Composer is null) throw new InvalidOperationException("Repara las piezas del conjunto antes de guardar.");
+        var saved = await SaveCoreAsync(session.Name, session.Composer,
+            session.Mode == OutfitEditMode.Edit ? session.Source : null, session.IntendedIds, cancellationToken);
+        session.MarkSaved(saved);
+        return saved;
+    }
+
+    private async Task<OutfitSnapshot> SaveCoreAsync(string name, OutfitComposer draft, OutfitSnapshot? expected,
+        IReadOnlyList<string>? intendedIds, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(name))
             throw new ArgumentException("El nombre del outfit es obligatorio.", nameof(name));
         ArgumentNullException.ThrowIfNull(draft);
+        var outfitId = expected?.Id ?? "O-" + Guid.NewGuid().ToString("N");
+        var operationId = Guid.NewGuid();
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
         var current = await local.ReadAsync(cancellationToken);
+        if (expected is not null && (!current.Outfits.TryGetValue(expected.Id, out var existing) ||
+            existing.Version != expected.Version || existing.Name != expected.Name || existing.IsDeleted != expected.IsDeleted ||
+            !existing.ItemIds.Order(StringComparer.Ordinal).SequenceEqual(expected.ItemIds.Order(StringComparer.Ordinal))))
+            throw new OutfitChangedException();
+        if ((intendedIds ?? draft.Build().Items.Select(i => i.Id).ToArray()).Any(id =>
+            !current.Garments.TryGetValue(id, out var item) || item.IsDeleted || item.Availability != Availability.Available))
+            throw new InvalidOperationException("Una pieza ya no está disponible. Reemplázala o quítala antes de guardar.");
         if (draft.AnchorId is { } anchorId &&
             (!current.Garments.TryGetValue(anchorId, out var anchor) || anchor.IsDeleted ||
              anchor.Availability != Availability.Available || anchor.Category != draft.AnchorCategory ||
@@ -78,16 +103,20 @@ public sealed class PwaWardrobeState(ILocalWardrobeStore local, WebSyncClient sy
         if (current.DeviceId is not Guid deviceId || deviceId == Guid.Empty)
             throw new InvalidOperationException("Necesitas iniciar sesión antes de guardar un outfit.");
 
-        var outfitId = "O-" + Guid.NewGuid().ToString("N");
-        var outfit = new OutfitSnapshot(outfitId, name.Trim(), built.Items.Select(item => item.Id).ToArray(), false, 0);
+        var version = expected?.Version ?? 0;
+        var outfit = new OutfitSnapshot(outfitId, name.Trim(), built.Items.Select(item => item.Id).ToArray(), false, version);
+        var changedAt = _timeProvider.GetUtcNow();
+        var previousTime = current.Outbox.Where(o => o.EntityKind == SyncEntityKind.Outfit && o.EntityId == outfitId)
+            .Select(o => o.ClientChangedAtUtc).DefaultIfEmpty(DateTimeOffset.MinValue).Max();
+        if (changedAt <= previousTime) changedAt = previousTime.AddMilliseconds(1);
         var operation = new SyncOperation(
-            Guid.NewGuid(),
+            operationId,
             deviceId,
             SyncEntityKind.Outfit,
             outfitId,
             SyncOperationKind.Upsert,
-            0,
-            _timeProvider.GetUtcNow(),
+            version,
+            changedAt,
             JsonSerializer.Serialize(outfit, Json));
         var outfits = new Dictionary<string, OutfitSnapshot>(current.Outfits, StringComparer.Ordinal)
         {
@@ -99,8 +128,11 @@ public sealed class PwaWardrobeState(ILocalWardrobeStore local, WebSyncClient sy
             Outbox = [.. current.Outbox, operation]
         };
 
-        await local.SaveSnapshotAsync(next, cancellationToken);
+        if (!await local.TrySaveSnapshotAsync(current, next, cancellationToken)) continue;
         Replace(next);
+        return outfit;
+        }
+        throw new LocalStoreContentionException();
     }
 
     public GarmentSnapshot? FindGarmentSnapshot(string garmentId) =>
