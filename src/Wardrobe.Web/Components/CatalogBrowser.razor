@@ -1,0 +1,45 @@
+<section class="catalog-browser">
+    <label class="search-field"><span>Buscar prendas</span><input type="search" placeholder="Marca, color o tipo…" @bind="_browse.Query" @bind:event="oninput" /></label>
+    @if (_browse.ShowsFamilies)
+    {
+        <div class="family-grid" aria-label="Familias de prendas">
+            @foreach (var tile in _browse.Families(Garments))
+            {
+                <button type="button" class="family-tile" @onclick="() => _browse.SelectFamily(tile.Family)">
+                    <StudioPhoto Photo="@(tile.Representative?.Photos.FirstOrDefault(p => p.Role == PhotoRole.Front))" Decorative="true" />
+                    <span><strong>@tile.Label</strong><small>@tile.Count prendas</small></span>
+                </button>
+            }
+        </div>
+        <button type="button" class="text-button" @onclick="_browse.ShowAll">Ver todo</button>
+    }
+    else
+    {
+        <div class="browse-toolbar"><button type="button" class="text-button" @onclick="_browse.BackToFamilies">← Volver a familias</button>
+        @if (_browse.Family is { } family) { <h2>@CatalogBrowseState.Label(family)</h2> }</div>
+        @if (_browse.Family is not null)
+        {
+            <div class="filter-chips" aria-label="Tipos de esta familia">
+                <button type="button" class="filter-chip @(_browse.Category is null ? "is-active" : "")" @onclick="() => _browse.Category = null">Todo</button>
+                @foreach (var category in _browse.Categories(Garments))
+                { <button type="button" class="filter-chip @(_browse.Category == category ? "is-active" : "")" @onclick="() => _browse.Category = category">@category</button> }
+            </div>
+        }
+        var filtered = _browse.Filter(Garments);
+        @if (filtered.Count == 0) { <p class="catalog-empty">No hay prendas con este filtro.</p> }
+        else
+        {
+            <div class="garment-grid" aria-label="Prendas">
+                @foreach (var garment in filtered) { <GarmentCard @key="garment.Id" Garment="garment" CardId="@($"{IdPrefix}-{garment.Id}")" OnActivate="OnSelect" /> }
+            </div>
+        }
+    }
+</section>
+@code {
+    [Parameter] public IReadOnlyList<GarmentSnapshot> Garments { get; set; } = [];
+    [Parameter] public bool AvailableOnly { get; set; }
+    [Parameter] public string IdPrefix { get; set; } = "garment";
+    [Parameter] public EventCallback<GarmentSnapshot> OnSelect { get; set; }
+    private readonly CatalogBrowseState _browse = new();
+    protected override void OnParametersSet() => _browse.AvailableOnly = AvailableOnly;
+}

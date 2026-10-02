@@ -13,6 +13,33 @@ namespace Wardrobe.Web.Tests;
 public sealed class PublishedPwaOfflineTests
 {
     [Fact]
+    public async Task StudioPhotoCannotReuseOldImageAfterMissingOrDelayedLoad()
+    {
+        await using var host = await PublishedPwaHost.StartAsync();
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
+        await using var context = await browser.NewContextAsync(new() { ViewportSize = new() { Width = 390, Height = 844 } });
+        await context.AddCookiesAsync([new Cookie { Name = "mi_ropero_session", Value = host.SessionToken, Url = host.Url }]);
+        var page = await context.NewPageAsync();
+        await page.GotoAsync(host.Url); await SeedTrustedDeviceAsync(page, host.DeviceId);
+        await page.GotoAsync(host.Url + "/armario");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Pantalones", Exact = false }).ClickAsync();
+        await page.Locator("#garment-W002 img").WaitForAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Volver a familias" }).ClickAsync();
+        var search = page.GetByLabel("Buscar prendas");
+        await search.FillAsync("Camisa");
+        await page.Locator("#garment-W001 img").WaitForAsync();
+        Assert.Equal(2, await page.Locator(".garment-card").CountAsync());
+        await search.FillAsync("Sin foto ni color");
+        await page.Locator("#garment-W009").WaitForAsync();
+        Assert.Equal(0, await page.Locator("#garment-W009 img").CountAsync());
+        await search.FillAsync("no-existe");
+        await page.GetByText("No hay prendas con este filtro.").WaitForAsync();
+        await search.FillAsync("");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Otros", Exact = false }).WaitForAsync();
+        Assert.Equal(0, await page.Locator(".garment-card").CountAsync());
+    }
+    [Fact]
     public async Task CompareAndSwapRejectsStaleSnapshotWithoutWriting()
     {
         await using var host = await PublishedPwaHost.StartAsync();

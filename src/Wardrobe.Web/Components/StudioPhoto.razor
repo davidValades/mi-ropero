@@ -1,0 +1,27 @@
+@inject IMediaCache MediaCache
+@implements IDisposable
+<span class="garment-image-frame">
+    @if (_url is not null) { <img src="@_url" alt="@(Decorative ? "" : Alt)" /> }
+    else { <span class="garment-image-placeholder" aria-label="@(Decorative ? null : "Foto de estudio no disponible")" aria-hidden="@Decorative">◇</span> }
+</span>
+@code {
+    [Parameter] public PhotoSnapshot? Photo { get; set; }
+    [Parameter] public string Alt { get; set; } = "Foto de estudio";
+    [Parameter] public bool Decorative { get; set; }
+    private string? _key;
+    private string? _url;
+    private int _generation;
+    protected override async Task OnParametersSetAsync()
+    {
+        var photo = Photo;
+        var key = photo?.Sha256;
+        if (string.Equals(key, _key, StringComparison.Ordinal)) return;
+        _key = key; _url = null;
+        var generation = ++_generation;
+        if (string.IsNullOrWhiteSpace(key) || photo is null) return;
+        var availability = await MediaCache.EnsureAsync(photo, MediaDemand.StudioOnly, CancellationToken.None);
+        var url = availability.IsAvailableOffline ? await MediaCache.GetCachedObjectUrlAsync(photo, MediaDemand.StudioOnly, CancellationToken.None) : null;
+        if (generation == _generation && key == _key) _url = url;
+    }
+    public void Dispose() => _generation++;
+}

@@ -34,40 +34,7 @@ else
         <a href="/seguridad">Seguridad</a>
     </nav>
 
-    <section class="catalog-controls" aria-label="Filtros del armario">
-        <label class="search-field">
-            <span>Buscar</span>
-            <input type="search" placeholder="Marca, color, tipo…" @bind="_query" @bind:event="oninput" />
-        </label>
-        <div class="filter-chips" aria-label="Filtrar por categoría">
-            <button class="filter-chip @(_category is null ? "is-active" : "")" type="button" @onclick="() => _category = null">Todo</button>
-            @foreach (var category in Categories)
-            {
-                <button class="filter-chip @(string.Equals(_category, category, StringComparison.Ordinal) ? "is-active" : "")" type="button" @onclick="() => _category = category">@category</button>
-            }
-        </div>
-    </section>
-
-    @if (FilteredGarments.Count == 0)
-    {
-        <section class="catalog-empty">
-            <h2>No hay prendas con este filtro.</h2>
-            <p>Prueba otra categoría o borra la búsqueda.</p>
-        </section>
-    }
-    else
-    {
-        <section class="garment-grid" aria-label="Prendas disponibles">
-            @foreach (var garment in FilteredGarments)
-            {
-                var snapshot = Wardrobe.FindGarmentSnapshot(garment.Id);
-                if (snapshot is not null)
-                {
-                    <GarmentCard @key="snapshot.Id" Garment="snapshot" CardId="@($"garment-{snapshot.Id}")" OnActivate="OpenGarment" />
-                }
-            }
-        </section>
-    }
+    <CatalogBrowser Garments="@(Wardrobe.Local.Garments.Values.ToArray())" IdPrefix="garment" OnSelect="OpenGarment" />
 
     <LibraryDownloadPanel />
 
@@ -77,18 +44,9 @@ else
 @code {
     private AuthenticationAvailability _availability;
     private bool _loading = true;
-    private string? _query;
-    private string? _category;
     private GarmentSnapshot? _selectedGarment;
     private string? _returnFocusId;
 
-    private IReadOnlyList<string> Categories => Wardrobe.VisibleGarments
-        .Select(garment => garment.Category)
-        .Distinct(StringComparer.OrdinalIgnoreCase)
-        .OrderBy(category => category, StringComparer.CurrentCulture)
-        .ToArray();
-
-    private IReadOnlyList<Wardrobe.Domain.ClothingItem> FilteredGarments => Wardrobe.Filter(new Wardrobe.Domain.CatalogFilter(_query, _category));
 
     protected override async Task OnInitializedAsync()
     {

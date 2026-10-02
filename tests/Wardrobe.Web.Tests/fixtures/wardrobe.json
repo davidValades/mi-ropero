@@ -9,6 +9,7 @@
     { "id": "W006", "category": "Chaqueta", "brand": "Prueba", "model": "Chaqueta crema", "primaryColor": 3 },
     { "id": "W007", "category": "Zapatos", "brand": "Prueba", "model": "Zapatos blancos", "primaryColor": 2 },
     { "id": "W008", "category": "Camisa", "brand": "Prueba", "model": "Camisa azul marino", "primaryColor": 6 },
-    { "id": "W009", "category": "Camiseta", "brand": "Prueba", "model": "Sin foto ni color", "primaryColor": 0, "withoutPhoto": true }
+    { "id": "W009", "category": "Camiseta", "brand": "Prueba", "model": "Sin foto ni color", "primaryColor": 0, "withoutPhoto": true },
+    { "id": "W010", "category": "Accesorio", "brand": "Prueba", "model": "Cinturón", "primaryColor": 0, "withoutPhoto": true }
   ]
 }

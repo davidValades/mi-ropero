@@ -1,24 +1,11 @@
 @using Wardrobe.Contracts
-@inject IMediaCache MediaCache
 
 <button id="@CardId" class="garment-card @(Compact ? "garment-card-compact" : "")" type="button" @onclick="ActivateAsync">
-    <span class="garment-image-frame">
-        @if (_imageUrl is not null)
-        {
-            <img src="@_imageUrl" alt="@ImageAlt" />
-        }
-        else
-        {
-            <span class="garment-image-placeholder" aria-hidden="true">@Garment.Category[..1]</span>
-        }
-    </span>
+    <StudioPhoto Photo="@(Garment.Photos.FirstOrDefault(p => p.Role == PhotoRole.Front))" Alt="ImageAlt" />
     <span class="garment-card-copy">
         <strong>@Title</strong>
         <span>@Garment.Category · @ColorLabel</span>
-        @if (!string.IsNullOrWhiteSpace(_mediaError))
-        {
-            <small>@_mediaError</small>
-        }
+        @if (Garment.Availability != Availability.Available) { <small>No disponible</small> }
     </span>
 </button>
 
@@ -28,9 +15,6 @@
     [Parameter] public bool Compact { get; set; }
     [Parameter] public EventCallback<GarmentSnapshot> OnActivate { get; set; }
 
-    private string? _loadedPhotoKey;
-    private string? _imageUrl;
-    private string? _mediaError;
 
     private string Title => string.Join(" ", new[] { Garment.Brand, Garment.Model }.Where(value => !string.IsNullOrWhiteSpace(value))) switch
     {
@@ -41,19 +25,6 @@
     private string ColorLabel => Garment.Colors ?? Garment.PrimaryColor?.ToString() ?? "Color sin registrar";
     private string ImageAlt => $"Foto de estudio de {Title}";
 
-    protected override async Task OnParametersSetAsync()
-    {
-        var photo = Garment.Photos?.FirstOrDefault(candidate => candidate.Role == Wardrobe.Domain.PhotoRole.Front);
-        if (photo?.Sha256 is null || string.Equals(_loadedPhotoKey, photo.Sha256, StringComparison.Ordinal))
-            return;
-
-        _loadedPhotoKey = photo.Sha256;
-        var availability = await MediaCache.EnsureAsync(photo, MediaDemand.StudioOnly, CancellationToken.None);
-        _mediaError = availability.Error;
-        _imageUrl = availability.IsAvailableOffline
-            ? await MediaCache.GetCachedObjectUrlAsync(photo, MediaDemand.StudioOnly, CancellationToken.None)
-            : null;
-    }
 
     private Task ActivateAsync() => OnActivate.InvokeAsync(Garment);
 }
