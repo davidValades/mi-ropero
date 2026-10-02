@@ -2,6 +2,7 @@
     const dialogs = new Map();
     window.wardrobeUi = {
         focusById(id) { document.getElementById(id)?.focus(); },
+        focusWithinDialogById(id) { const target = document.getElementById(id); if (target?.closest('[role="dialog"]')) target.focus(); },
         activateDialog(id, returnFocusId) {
             if (dialogs.has(id)) return;
             const dialog = document.getElementById(id);
@@ -27,7 +28,13 @@
                 }
             };
             dialog.addEventListener('keydown', keydown);
+            // Removed candidate/guard controls otherwise leave focus on BODY, losing Escape.
+            const observer = new MutationObserver(() => {
+                if (dialog.isConnected && !dialog.contains(document.activeElement)) (controls()[0] ?? dialog).focus();
+            });
+            observer.observe(dialog, { childList: true, subtree: true });
             dialogs.set(id, () => {
+                observer.disconnect();
                 dialog.removeEventListener('keydown', keydown);
                 for (const [node, wasInert] of inert) node.inert = wasInert;
                 document.body.style.overflow = previousOverflow;

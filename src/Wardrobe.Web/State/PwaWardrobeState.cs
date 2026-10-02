@@ -66,9 +66,21 @@ public sealed class PwaWardrobeState(ILocalWardrobeStore local, WebSyncClient sy
     {
         ArgumentNullException.ThrowIfNull(session);
         if (!session.CanEdit || session.Composer is null) throw new InvalidOperationException("Repara las piezas del conjunto antes de guardar.");
-        var saved = await SaveCoreAsync(session.Name, session.Composer,
-            session.Mode == OutfitEditMode.Edit ? session.Source : null, session.IntendedIds, cancellationToken);
-        session.MarkSaved(saved);
+        var submitted = session.CaptureForSave();
+        OutfitSnapshot saved;
+        try
+        {
+            saved = await SaveCoreAsync(submitted.Name, submitted.Composer!,
+                submitted.Mode == OutfitEditMode.Edit ? submitted.Source : null, submitted.IntendedIds, cancellationToken);
+        }
+        catch (InvalidOperationException)
+        {
+            // Keep the user's name/references, but expose repairs using the latest catalog.
+            await LoadAsync(cancellationToken);
+            session.Refresh(Local);
+            throw;
+        }
+        session.MarkSaved(saved, submitted);
         return saved;
     }
 
@@ -78,6 +90,7 @@ public sealed class PwaWardrobeState(ILocalWardrobeStore local, WebSyncClient sy
         if (string.IsNullOrWhiteSpace(name))
             throw new ArgumentException("El nombre del outfit es obligatorio.", nameof(name));
         ArgumentNullException.ThrowIfNull(draft);
+        var submittedIds = (intendedIds ?? draft.Build().Items.Select(item => item.Id).ToArray()).ToArray();
         var outfitId = expected?.Id ?? "O-" + Guid.NewGuid().ToString("N");
         var operationId = Guid.NewGuid();
         for (var attempt = 0; attempt < 5; attempt++)
@@ -87,7 +100,7 @@ public sealed class PwaWardrobeState(ILocalWardrobeStore local, WebSyncClient sy
             existing.Version != expected.Version || existing.Name != expected.Name || existing.IsDeleted != expected.IsDeleted ||
             !existing.ItemIds.Order(StringComparer.Ordinal).SequenceEqual(expected.ItemIds.Order(StringComparer.Ordinal))))
             throw new OutfitChangedException();
-        if ((intendedIds ?? draft.Build().Items.Select(i => i.Id).ToArray()).Any(id =>
+        if (submittedIds.Any(id =>
             !current.Garments.TryGetValue(id, out var item) || item.IsDeleted || item.Availability != Availability.Available))
             throw new InvalidOperationException("Una pieza ya no está disponible. Reemplázala o quítala antes de guardar.");
         if (draft.AnchorId is { } anchorId &&
@@ -97,6 +110,8 @@ public sealed class PwaWardrobeState(ILocalWardrobeStore local, WebSyncClient sy
             throw new InvalidOperationException("La prenda base ya no está disponible. Vuelve a abrirla antes de crear el outfit.");
         draft.RefreshWardrobe(WebCatalogMapper.ToDomain(current.Garments.Values));
         var built = draft.Build();
+        if (!submittedIds.Order(StringComparer.Ordinal).SequenceEqual(built.Items.Select(item => item.Id).Order(StringComparer.Ordinal)))
+            throw new InvalidOperationException("Una pieza ha cambiado y ya no encaja en este conjunto. Reemplázala o quítala explícitamente antes de guardar.");
         if (!built.IsComplete)
             throw new InvalidOperationException("Completa las piezas necesarias con prendas disponibles antes de guardar el outfit.");
 

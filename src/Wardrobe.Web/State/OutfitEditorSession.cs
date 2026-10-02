@@ -74,7 +74,7 @@ public sealed class OutfitEditorSession
     {
         if (!CanEdit || Composer is null) return false;
         var proposal = Proposals.FirstOrDefault(p => p.Intent == intent);
-        if (proposal is null) return false;
+        if (proposal is null || !proposal.StyleAvailable) return false;
         foreach (var slot in Composer.ActiveSlots.Where(slot => !Composer.IsLocked(slot)))
             Composer.Choose(slot, proposal.Outfit.Items.FirstOrDefault(i => GarmentTaxonomy.GroupFor(i.Category) == slot)?.Id);
         CaptureSelection();
@@ -119,16 +119,27 @@ public sealed class OutfitEditorSession
         _baseId = loaded._baseId; _intendedIds = loaded._intendedIds; RequiredRepairGroup = loaded.RequiredRepairGroup;
         ActiveStyle = null; Rebuild(); _baseline = Fingerprint();
     }
-    public void MarkSaved(OutfitSnapshot saved)
+    public OutfitEditorSession CaptureForSave()
     {
-        Source = Clone(saved); Mode = OutfitEditMode.Edit; Name = saved.Name;
-        _intendedIds = saved.ItemIds.ToArray(); _baseline = Fingerprint();
+        var capture = new OutfitEditorSession(_catalog) { Mode = Mode, Name = Name, Source = Source is null ? null : Clone(Source),
+            _baseId = _baseId, _intendedIds = _intendedIds.ToArray(), RequiredRepairGroup = RequiredRepairGroup, ActiveStyle = ActiveStyle };
+        capture.Rebuild();
+        return capture;
+    }
+    public void MarkSaved(OutfitSnapshot saved, OutfitEditorSession submitted)
+    {
+        var unchanged = Fingerprint() == submitted.Fingerprint();
+        Source = Clone(saved); Mode = OutfitEditMode.Edit;
+        if (unchanged) { Name = saved.Name; _intendedIds = saved.ItemIds.ToArray(); }
+        // Acknowledge the persisted revision only, never edits made while CAS was pending.
+        _baseline = Fingerprint(saved.Name, submitted._baseId, saved.ItemIds);
     }
     public OutfitEditorSession CopyDraft()
     {
         var copy = new OutfitEditorSession(_catalog) { Mode = OutfitEditMode.Duplicate, Name = Name + " — copia", Source = Source is null ? null : Clone(Source),
             _baseId = _baseId, _intendedIds = _intendedIds.ToArray(), RequiredRepairGroup = RequiredRepairGroup, ActiveStyle = ActiveStyle };
-        copy.Rebuild(); copy._baseline = copy.Fingerprint(); return copy;
+        // A recovery copy is still unsaved, even if its first persistence attempt fails.
+        copy.Rebuild(); copy._baseline = ""; return copy;
     }
 
     private void Rebuild()
@@ -166,6 +177,7 @@ public sealed class OutfitEditorSession
         Issues = issues;
     }
     private void CaptureSelection() => _intendedIds = Composer!.Build().Items.Select(i => i.Id).ToArray();
-    private string Fingerprint() => System.Text.Json.JsonSerializer.Serialize(new { Name, Base = _baseId, Ids = _intendedIds.Order(StringComparer.Ordinal).ToArray() });
+    private string Fingerprint() => Fingerprint(Name, _baseId, _intendedIds);
+    private static string Fingerprint(string name, string? baseId, IReadOnlyList<string> ids) => System.Text.Json.JsonSerializer.Serialize(new { Name = name, Base = baseId, Ids = ids.Order(StringComparer.Ordinal).ToArray() });
     private static OutfitSnapshot Clone(OutfitSnapshot source) => source with { ItemIds = source.ItemIds.ToArray() };
 }

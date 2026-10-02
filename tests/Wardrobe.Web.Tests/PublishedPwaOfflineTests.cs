@@ -584,6 +584,59 @@ public sealed class PublishedPwaOfflineTests
         await page.Locator($"#{prefix}-candidate-{slot}-{id}").ClickAsync();
     }
 
+    [Fact]
+    public async Task EditorTransitionsKeepFocusInsideDialog()
+    {
+        await WithEditorPage(async (page, context, host) => {
+            await page.GotoAsync(host.Url + "/armario");
+            await page.GetByRole(AriaRole.Button, new() { Name = "Ver todo", Exact = true }).WaitForAsync();
+            await SeedOutfits(page);
+            await page.GotoAsync(host.Url + "/outfits");
+            await page.Locator("#outfit-OMISSING").ClickAsync();
+            var dialog = page.GetByRole(AriaRole.Dialog);
+            await dialog.GetByRole(AriaRole.Button, new() { Name = "Editar", Exact = true }).ClickAsync();
+            await dialog.GetByRole(AriaRole.Heading, new() { Name = "Editar outfit", Exact = true }).WaitForAsync();
+            Assert.True(await page.EvaluateAsync<bool>("document.querySelector('#outfit-dialog').contains(document.activeElement)"), "Editar debe trasladar el foco, no dejarlo en BODY.");
+            await CompleteSlot(page, "gallery", "Bottoms", "W002", "Cambiar pantalón");
+            Assert.True(await page.EvaluateAsync<bool>("document.querySelector('#outfit-dialog').contains(document.activeElement)"), "Elegir una alternativa debe mantener el foco dentro.");
+            await page.Keyboard.PressAsync("Escape");
+            await dialog.GetByRole(AriaRole.Button, new() { Name = "Seguir editando", Exact = true }).ClickAsync();
+            Assert.True(await page.EvaluateAsync<bool>("document.querySelector('#outfit-dialog').contains(document.activeElement)"), "Cerrar el aviso no debe perder el foco.");
+        });
+    }
+
+    [Fact]
+    public async Task PickerFiltersExposeSelectedState()
+    {
+        await WithEditorPage(async (page, context, host) => {
+            await page.GotoAsync(host.Url + "/crear-outfit");
+            await page.GetByRole(AriaRole.Button, new() { Name = "Ver todo", Exact = true }).ClickAsync();
+            await page.Locator("#base-W002").ClickAsync();
+            await page.GetByRole(AriaRole.Button, new() { Name = "Cambiar parte de arriba", Exact = true }).ClickAsync();
+            var picker = page.Locator(".piece-picker");
+            var all = picker.GetByRole(AriaRole.Button, new() { Name = "Todas", Exact = true });
+            await all.ClickAsync();
+            await Assertions.Expect(all).ToHaveAttributeAsync("aria-pressed", "true");
+            Assert.Equal(1, await picker.Locator("[data-selected-marker]").CountAsync());
+            await picker.GetByRole(AriaRole.Button, new() { Name = "Tonal", Exact = true }).ClickAsync();
+            await Assertions.Expect(all).ToHaveAttributeAsync("aria-pressed", "false");
+            Assert.Equal(1, await picker.Locator("[aria-pressed='true']").CountAsync());
+        });
+    }
+
+    [Fact]
+    public async Task PreviewPhotosOpenThePieceSelector()
+    {
+        await WithEditorPage(async (page, context, host) => {
+            await page.GotoAsync(host.Url + "/crear-outfit");
+            await page.GetByRole(AriaRole.Button, new() { Name = "Ver todo", Exact = true }).ClickAsync();
+            await page.Locator("#base-W002").ClickAsync();
+            await page.GetByRole(AriaRole.Button, new() { Name = "Elegir parte de arriba", Exact = true }).ClickAsync(new() { Timeout = 2500 });
+            await Assertions.Expect(page.Locator(".piece-picker")).ToBeVisibleAsync();
+            Assert.Equal(0, await page.Locator(".editor-piece button button").CountAsync());
+        });
+    }
+
     private static async Task WithEditorPage(Func<IPage, IBrowserContext, PublishedPwaHost, Task> test)
     {
         await using var host = await PublishedPwaHost.StartAsync();

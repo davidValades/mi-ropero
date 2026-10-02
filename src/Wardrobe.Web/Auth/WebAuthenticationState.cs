@@ -72,14 +72,18 @@ public sealed class WebAuthenticationState(
 
     private async Task RememberTrustedDeviceAsync(BrowserSession session, CancellationToken cancellationToken)
     {
-        var current = await local.ReadAsync(cancellationToken);
-        await local.SaveSnapshotAsync(current with
+        for (var attempt = 0; attempt < 5; attempt++)
         {
-            DeviceId = session.DeviceId,
-            IsOfflineEligible = true,
-            // Keep operation IDs: a previously accepted operation whose acknowledgement
-            // was lost must remain idempotent after authorizing a replacement device.
-            Outbox = current.Outbox.Select(operation => operation with { DeviceId = session.DeviceId }).ToArray()
-        }, cancellationToken);
+            var current = await local.ReadAsync(cancellationToken);
+            var next = current with
+            {
+                DeviceId = session.DeviceId,
+                IsOfflineEligible = true,
+                // Preserve concurrent outfits and idempotency keys when renewing a device.
+                Outbox = current.Outbox.Select(operation => operation with { DeviceId = session.DeviceId }).ToArray()
+            };
+            if (await local.TrySaveSnapshotAsync(current, next, cancellationToken)) return;
+        }
+        throw new LocalStoreContentionException();
     }
 }
