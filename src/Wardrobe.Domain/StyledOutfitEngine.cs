@@ -4,18 +4,20 @@ public sealed record StyledOutfit(PaletteIntent Intent, string Name, string Expl
 
 public static class StyledOutfitEngine
 {
-    private static readonly CategoryGroup[] Required = [CategoryGroup.Tops, CategoryGroup.Bottoms, CategoryGroup.Footwear];
-
-    public static IReadOnlyList<StyledOutfit> GetFor(ClothingItem anchor, IReadOnlyCollection<ClothingItem> wardrobe)
+    public static IReadOnlyList<StyledOutfit> GetFor(ClothingItem anchor, IReadOnlyCollection<ClothingItem> wardrobe, bool includeSwimwear = false)
     {
         var current = wardrobe.FirstOrDefault(i => i.Id == anchor.Id);
-        if (current is null || current.Availability != Availability.Available ||
-            !OutfitComposer.Slots.Contains(GarmentTaxonomy.GroupFor(current.Category)) || GarmentColor.For(current) == ColorFamily.Unknown) return [];
+        if (current is null || current.Availability != Availability.Available || GarmentColor.For(current) == ColorFamily.Unknown) return [];
+        // Older desktop consumers personalize proposals with a standard, unanchored composer.
+        // Contextual swimwear must be enabled explicitly by consumers using ActiveSlots.
+        if (!includeSwimwear && GarmentTaxonomy.GroupFor(current.Category) == CategoryGroup.Swimwear) return [];
+        var composer = new OutfitComposer(wardrobe, current.Id);
+        if (!composer.ActiveSlots.Contains(GarmentTaxonomy.GroupFor(current.Category))) return [];
+        var required = composer.ActiveSlots.Where(slot => slot != CategoryGroup.Outerwear).ToArray();
         anchor = current;
         var palette = ContextualPalette.For(GarmentColor.For(anchor));
         var group = GarmentTaxonomy.GroupFor(anchor.Category);
-        var candidates = wardrobe.Where(i => i.Id != anchor.Id && i.Availability == Availability.Available &&
-            Required.Contains(GarmentTaxonomy.GroupFor(i.Category)) && GarmentTaxonomy.GroupFor(i.Category) != group).ToArray();
+        var candidates = required.Where(slot => slot != group).SelectMany(composer.Candidates).ToArray();
         PaletteIntent? Intent(ClothingItem i) => palette.FirstOrDefault(p => p.Color == GarmentColor.For(i))?.Intent;
         var results = new List<StyledOutfit>();
         foreach (var intent in new[] { PaletteIntent.Balanced, PaletteIntent.Related, PaletteIntent.Accent })
@@ -29,13 +31,13 @@ public static class StyledOutfitEngine
             var selected = new List<ClothingItem> { anchor };
             // One related/accent piece establishes the style; the rest can provide neutral balance.
             var lead = candidates.Where(i => Intent(i) == intent)
-                .OrderByDescending(lead => Required.Count(slot => slot == group || slot == GarmentTaxonomy.GroupFor(lead.Category) ||
+                .OrderByDescending(lead => required.Count(slot => slot == group || slot == GarmentTaxonomy.GroupFor(lead.Category) ||
                     candidates.Any(i => GarmentTaxonomy.GroupFor(i.Category) == slot &&
                         (Intent(i) == PaletteIntent.Balanced || intent == PaletteIntent.Related && Intent(i) == PaletteIntent.Related))))
                 .ThenBy(i => GarmentTaxonomy.GroupFor(i.Category))
                 .ThenBy(i => i.Id, StringComparer.Ordinal).FirstOrDefault();
             if (lead is not null) selected.Add(lead);
-            foreach (var slot in Required.Where(s => !selected.Any(i => GarmentTaxonomy.GroupFor(i.Category) == s)))
+            foreach (var slot in required.Where(s => !selected.Any(i => GarmentTaxonomy.GroupFor(i.Category) == s)))
             {
                 var next = candidates.Where(i => GarmentTaxonomy.GroupFor(i.Category) == slot &&
                     (Intent(i) == PaletteIntent.Balanced || intent == PaletteIntent.Related && Intent(i) == PaletteIntent.Related))
@@ -48,7 +50,7 @@ public static class StyledOutfitEngine
                 palette.First(p => p.Color == GarmentColor.For(lead)).Reason;
             if (intent == PaletteIntent.Related && lead is not null) explanation += " El resto se completa con tonos cercanos o neutros cuando están disponibles.";
             var outfit = new CompleteOutfit(selected.OrderBy(i => GarmentTaxonomy.GroupFor(i.Category)).ToArray(),
-                Required.Where(s => !selected.Any(i => GarmentTaxonomy.GroupFor(i.Category) == s)).ToArray());
+                required.Where(s => !selected.Any(i => GarmentTaxonomy.GroupFor(i.Category) == s)).ToArray());
             results.Add(new(intent, name, explanation, lead is not null, outfit));
         }
         return results;

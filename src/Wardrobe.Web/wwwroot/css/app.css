@@ -103,6 +103,39 @@ body { color: var(--ink); }
 .modal-photo-frame { align-items: center; aspect-ratio: 4 / 5; background: #f1eee8; border-radius: 1rem; display: flex; justify-content: center; overflow: hidden; }
 .modal-photo-frame img { height: 100%; object-fit: contain; width: 100%; }
 .modal-photo-frame p { color: var(--muted); font-size: .9rem; max-width: 15rem; text-align: center; }
+.garment-modal { max-width: 44rem; max-height: calc(100dvh - 2rem); overscroll-behavior: contain; }
+.modal-toolbar { background: var(--paper); position: sticky; top: -1.1rem; z-index: 1; }
+.modal-view-switch { display: flex; gap: .5rem; padding: .8rem 0; }
+.modal-combine-action { margin-top: .5rem; width: 100%; }
+.modal-outfit-panel { display: grid; gap: 1rem; min-width: 0; }
+.modal-outfit-intro { color: var(--muted); font-size: .85rem; line-height: 1.5; margin: 0; }
+.modal-harmony-guide { background: var(--forest-soft); border-radius: .8rem; color: var(--forest); font-size: .82rem; padding: .8rem; }
+.modal-harmony-guide summary { cursor: pointer; font-weight: 750; }
+.modal-harmony-guide p { line-height: 1.55; margin-bottom: 0; }
+.modal-proposals { margin-top: 0; }
+.proposal-use { margin: 0 .75rem .75rem; }
+.modal-draft-heading { margin-bottom: .75rem; }
+.modal-draft-heading h3, .modal-alternatives h3 { font-size: 1rem; margin: 0; }
+.modal-outfit-grid { display: grid; gap: .75rem; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.modal-outfit-slot { display: flex; flex-direction: column; gap: .4rem; min-width: 0; }
+.modal-outfit-slot h4 { font-size: .78rem; margin: 0; }
+.modal-outfit-slot .garment-card { width: 100%; }
+.modal-outfit-slot .button { font-size: .72rem; min-height: 2.5rem; padding: .45rem; }
+.modal-outfit-slot[data-slot="Outerwear"] { border-top: 1px solid var(--line); display: grid; grid-column: 1 / -1; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: center; padding-top: .75rem; }
+.modal-outfit-slot[data-slot="Outerwear"] h4 { grid-column: 1 / -1; }
+.fixed-base { color: var(--forest); font-size: .72rem; font-weight: 750; text-align: center; }
+.modal-alternatives { background: #f8f7f2; border: 1px solid var(--line); border-radius: 1rem; min-width: 0; padding: .75rem; }
+.modal-candidates { margin-top: .5rem; }
+.modal-candidate-grid { display: grid; gap: .6rem; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: .65rem; }
+.modal-outfit-panel .outfit-save-form { margin: 0; }
+[hidden] { display: none !important; }
+@media (max-width: 26rem) {
+  .modal-backdrop { padding: .5rem; }
+  .garment-modal { max-height: calc(100dvh - 1rem); padding: .85rem; }
+  .modal-outfit-grid { gap: .4rem; }
+  .modal-outfit-grid .garment-card-copy, .modal-proposals .garment-card-copy { padding: .45rem; }
+  .modal-outfit-grid .garment-card-copy strong, .modal-proposals .garment-card-copy strong { font-size: .75rem; }
+}
 .garment-details { display: grid; gap: .7rem; grid-template-columns: repeat(2, minmax(0,1fr)); margin: 1rem 0 0; }
 .garment-details div { background: #f8f7f2; border-radius: .75rem; padding: .65rem; }
 .garment-details dt { color: var(--muted); font-size: .7rem; font-weight: 800; text-transform: uppercase; }

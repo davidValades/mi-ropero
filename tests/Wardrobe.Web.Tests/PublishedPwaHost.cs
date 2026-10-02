@@ -170,7 +170,9 @@ internal sealed class PublishedPwaHost : IAsyncDisposable
                 id, category, null, brand, model, "L", "Algodón", null, color.ToString(), color, null,
                 "Todo el año", "Prueba", null, 2026, Condition.New, Availability.Available,
                 SleeveLength.Unknown, null, false, null, 1,
-                [new PhotoSnapshot($"{id}/front.png", PhotoRole.Front, "front.png", $"original/{id}/front.png", sha256, imageBytes, "image/png")]);
+                element.TryGetProperty("withoutPhoto", out var withoutPhoto) && withoutPhoto.GetBoolean()
+                    ? []
+                    : [new PhotoSnapshot($"{id}/front.png", PhotoRole.Front, "front.png", $"original/{id}/front.png", sha256, imageBytes, "image/png")]);
         }).ToArray();
     }
 

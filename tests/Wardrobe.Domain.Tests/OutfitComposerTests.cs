@@ -6,6 +6,69 @@ namespace Wardrobe.Domain.Tests;
 
 public sealed class OutfitComposerTests
 {
+    [Fact]
+    public void SwimwearIsTheFixedBaseAndOnlyNeedsATopAndCasualFootwear()
+    {
+        var swimsuit = ColoredItem("B1", "Bañador", ColorFamily.Navy);
+        var draft = new OutfitComposer([swimsuit, Item("T1", "Camiseta"), Item("S1", "Zapatillas"),
+            Item("P1", "Chino"), Item("J1", "Chaqueta")], "B1");
+
+        Assert.True(draft.IsLocked(CategoryGroup.Swimwear));
+        Assert.True(draft.Build().IsComplete);
+        Assert.Equal(new[] { "B1", "S1", "T1" }, draft.Build().Items.Select(item => item.Id).Order());
+        Assert.Throws<InvalidOperationException>(() => draft.Choose(CategoryGroup.Swimwear, null));
+        draft.ChangeUnlocked();
+        Assert.DoesNotContain(draft.Build().Items, item => item.Id is "P1" or "J1");
+    }
+
+    [Fact]
+    public void SwimwearDoesNotSuggestFormalShoesOrWinterTops()
+    {
+        var winterShirt = Item("T2", "Camisa"); winterShirt.Season = "Invierno";
+        var formalShirt = Item("T3", "Camisa"); formalShirt.Uses = "Formal, traje";
+        var draft = new OutfitComposer([Item("B1", "Bañador"), Item("T1", "Polo"), winterShirt,
+            formalShirt, Item("T4", "Jersey"), Item("S1", "Sandalias"), Item("S2", "Zapatos"),
+            Item("S3", "Botas")], "B1");
+
+        Assert.Equal(new[] { "T1" }, draft.Candidates(CategoryGroup.Tops).Select(item => item.Id));
+        Assert.Equal(new[] { "S1" }, draft.Candidates(CategoryGroup.Footwear).Select(item => item.Id));
+    }
+
+    [Fact]
+    public void SwimwearCanUseAnInformalShirt()
+    {
+        var shirt = Item("T1", "Camisa"); shirt.Uses = "Informal";
+        var draft = new OutfitComposer([Item("B1", "Bañador"), shirt], "B1");
+        Assert.Equal("T1", Assert.Single(draft.Candidates(CategoryGroup.Tops)).Id);
+    }
+
+    [Fact]
+    public void SwimwearCanUseATopMarkedForSummerAndWinter()
+    {
+        var shirt = Item("T1", "Camisa"); shirt.Season = "Verano / invierno";
+        var draft = new OutfitComposer([Item("B1", "Bañador"), shirt], "B1");
+        Assert.Equal("T1", Assert.Single(draft.Candidates(CategoryGroup.Tops)).Id);
+    }
+
+    [Fact]
+    public void SwimwearWithNoCasualFootwearReportsOnlyTheMissingFootwear()
+    {
+        var draft = new OutfitComposer([Item("B1", "Bañador"), Item("T1", "Camiseta"),
+            Item("S1", "Zapatos")], "B1");
+        Assert.Equal(new[] { CategoryGroup.Footwear }, draft.Build().MissingGroups);
+        Assert.False(draft.Build().IsComplete);
+    }
+
+    [Fact]
+    public void RefreshPreservesASwimwearBaseAndItsCasualContext()
+    {
+        var clothes = new[] { Item("B1", "Bañador"), Item("T1", "Camiseta"), Item("S1", "Zapatillas") };
+        var draft = new OutfitComposer(clothes, "B1");
+        Assert.Equal(0, draft.RefreshWardrobe(clothes));
+        Assert.True(draft.IsLocked(CategoryGroup.Swimwear));
+        Assert.True(draft.Build().IsComplete);
+    }
+
     private static ClothingItem Item(string id, string category)
     { var item = ClothingItem.Create(id, category); item.Colors = "Blanco"; return item; }
 

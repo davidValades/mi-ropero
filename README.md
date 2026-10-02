@@ -43,6 +43,14 @@ Las combinaciones son orientativas: usan el color principal y el tipo de prenda,
 
 ## Base privada de sincronización web
 
+### Crear un outfit desde una prenda en la web
+
+En **Armario**, abre una prenda y pulsa **Combinar** (o **Crear outfit con esta prenda**). El mismo modal muestra propuestas desplegables **Fácil y equilibrada**, **Tonal y análoga** y **Contraste medido**, con fotografías de estudio de tu ropa disponible. **Usar esta propuesta** carga exactamente esas piezas; **Cambiar** abre alternativas con fotos, ordenadas por color y agrupadas por armonía. **Otra combinación** cambia las piezas no fijadas sin añadir un abrigo que no hayas elegido.
+
+La prenda abierta permanece fijada. Un bañador se completa con parte de arriba y zapatillas o sandalias, sin otro pantalón ni abrigo; se excluyen prendas declaradas exclusivamente de invierno y usos formales. En los demás conjuntos se usan parte de arriba, pantalón y calzado, con capa exterior opcional. No se inventan prendas, colores ni estilos ausentes. Estas orientaciones cromáticas no sustituyen tu criterio sobre tejidos, estampados u ocasión.
+
+**Guardar outfit** guarda el nombre y las piezas elegidas en la copia local y añade el cambio a la cola de sincronización, incluso sin conexión. Al volver a abrir el armario o el creador con internet, se sincroniza con la API. Las fotos solo se ven sin conexión si se han descargado previamente. El borrador de este modal es independiente del creador de outfits; alternar **Fotos y datos / Combinar** lo conserva, y cerrar el modal lo descarta si no lo has guardado.
+
 Además de la aplicación WPF local, el repositorio prepara `Wardrobe.Api`: una API privada para la futura PWA y para sincronizar dispositivos sin compartir directamente `wardrobe.db` ni las carpetas de fotos. Esta base todavía no está desplegada, no crea una cuenta cloud y no cambia el funcionamiento local de la aplicación de escritorio.
 
 La API usa passkeys para que Face ID, Touch ID o Windows Hello se ejecuten en el dispositivo; solo conserva identificador de credencial, clave pública y contador. El emparejamiento usa un QR temporal de diez minutos y la recuperación rota un código de un solo uso. Las fotografías se guardan como objetos privados por propietario y checksum, sin URL pública.

@@ -86,7 +86,7 @@ else
             <p class="eyebrow">Paso 2</p>
             <h2 id="composer-title">Ajusta tu outfit</h2>
             <p>Elige cómo quieres combinar cada categoría. Las opciones mantienen el orden recomendado por color.</p>
-            @foreach (var group in OutfitComposer.Slots)
+            @foreach (var group in Wardrobe.Composer.ActiveSlots)
             {
                 var selected = Wardrobe.Composer.Selected(group);
                 var candidates = Wardrobe.Composer.RecommendedCandidates(group);
@@ -157,7 +157,7 @@ else
         </section>
     }
 
-    <GarmentDetailsModal Garment="_selectedGarment" IsOpen="@(_selectedGarment is not null)" ReturnFocusId="_returnFocusId" OnClose="CloseModalAsync" />
+    <GarmentDetailsModal Garment="_selectedGarment" IsOpen="@(_selectedGarment is not null)" ReturnFocusId="_returnFocusId" OnClose="CloseModalAsync" OnOutfitSaved="OutfitSavedAsync" />
 }
 
 @code {
@@ -285,10 +285,13 @@ else
         return Task.CompletedTask;
     }
 
+    private Task OutfitSavedAsync() => Task.CompletedTask;
+
     private static string GroupLabel(CategoryGroup group) => group switch
     {
         CategoryGroup.Tops => "Parte de arriba",
         CategoryGroup.Bottoms => "Pantalón",
+        CategoryGroup.Swimwear => "Bañador",
         CategoryGroup.Footwear => "Calzado",
         CategoryGroup.Outerwear => "Capa exterior opcional",
         _ => group.ToString()

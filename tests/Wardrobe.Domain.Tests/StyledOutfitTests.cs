@@ -3,6 +3,29 @@ using Xunit;
 namespace Wardrobe.Domain.Tests;
 public class StyledOutfitTests
 {
+    [Fact]
+    public void LegacyConsumersDoNotReceiveSwimwearProposalsTheyCannotPersonalize()
+    {
+        var anchor = Item("B", "Bañador", ColorFamily.Navy);
+        Assert.Empty(StyledOutfitEngine.GetFor(anchor, [anchor, Item("T", "Camiseta", ColorFamily.White),
+            Item("S", "Zapatillas", ColorFamily.White)]));
+    }
+
+    [Fact]
+    public void SwimwearProposalsKeepTheBaseAndDoNotAddTrousersCoatsOrFormalShoes()
+    {
+        var anchor = Item("B", "Bañador", ColorFamily.Navy);
+        var proposals = StyledOutfitEngine.GetFor(anchor, [anchor, Item("T", "Camiseta", ColorFamily.White),
+            Item("S", "Zapatillas", ColorFamily.Cream), Item("P", "Chino", ColorFamily.White),
+            Item("J", "Chaqueta", ColorFamily.White), Item("F", "Zapatos", ColorFamily.White)], includeSwimwear: true);
+        Assert.Equal(3, proposals.Count);
+        Assert.All(proposals, proposal =>
+        {
+            Assert.True(proposal.Outfit.IsComplete);
+            Assert.Equal(new[] { "B", "S", "T" }, proposal.Outfit.Items.Select(item => item.Id).Order());
+        });
+    }
+
     private static ClothingItem Item(string id,string category,ColorFamily color)
     { var i=ClothingItem.Create(id,category); i.PrimaryColor=color; return i; }
     [Fact]

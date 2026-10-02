@@ -7,6 +7,7 @@
 {
     <div class="modal-backdrop" role="presentation" @onclick="CloseAsync">
         <section class="garment-modal" role="dialog" aria-modal="true" aria-labelledby="garment-modal-title" @onclick:stopPropagation="true" @onkeydown="HandleKeyDownAsync" tabindex="-1">
+            <div class="modal-toolbar">
             <header class="modal-header">
                 <div>
                     <p class="eyebrow">Detalle de prenda</p>
@@ -14,6 +15,14 @@
                 </div>
                 <button class="icon-button" type="button" aria-label="Cerrar detalle" @onclick="CloseAsync">×</button>
             </header>
+
+            <div class="modal-view-switch" role="group" aria-label="Vista de la prenda">
+                <button class="filter-chip @(!_combining ? "is-active" : "")" type="button" aria-pressed="@(!_combining)" @onclick="() => _combining = false">Fotos y datos</button>
+                <button class="filter-chip @(_combining ? "is-active" : "")" type="button" aria-pressed="@_combining" @onclick="() => _combining = true">Combinar</button>
+            </div>
+            </div>
+
+            <div hidden="@_combining">
 
             <div class="photo-tabs" role="tablist" aria-label="Fotos de la prenda">
                 @foreach (var tab in Tabs)
@@ -40,6 +49,14 @@
                 @if (!string.IsNullOrWhiteSpace(Garment.Size)) { <div><dt>Talla</dt><dd>@Garment.Size</dd></div> }
                 @if (!string.IsNullOrWhiteSpace(Garment.Uses)) { <div><dt>Uso</dt><dd>@Garment.Uses</dd></div> }
             </dl>
+            <button class="button button-primary modal-combine-action" type="button" @onclick="() => _combining = true">Crear outfit con esta prenda</button>
+            </div>
+            @if (_combining || _combinerOpened)
+            {
+                <div hidden="@(!_combining)">
+                    <GarmentOutfitPanel @key="Garment.Id" Garment="Garment" OnSaved="OnOutfitSaved" />
+                </div>
+            }
         </section>
     </div>
 }
@@ -49,11 +66,19 @@
     [Parameter] public bool IsOpen { get; set; }
     [Parameter] public string? ReturnFocusId { get; set; }
     [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback OnOutfitSaved { get; set; }
 
     private string? _loadedGarmentId;
     private string _selectedTab = "studio";
     private string? _imageUrl;
     private string? _mediaError;
+    private bool _combining;
+    private bool _combinerOpened;
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (_combining) _combinerOpened = true;
+    }
 
     private string Title => Garment is null
         ? string.Empty
@@ -85,12 +110,19 @@
     protected override async Task OnParametersSetAsync()
     {
         if (!IsOpen || Garment is null)
+        {
+            _loadedGarmentId = null;
+            _combining = false;
+            _combinerOpened = false;
             return;
+        }
 
         if (!string.Equals(_loadedGarmentId, Garment.Id, StringComparison.Ordinal))
         {
             _loadedGarmentId = Garment.Id;
             _selectedTab = "studio";
+            _combining = false;
+            _combinerOpened = false;
             await LoadSelectedTabAsync();
         }
     }

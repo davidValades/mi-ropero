@@ -23,7 +23,7 @@ else
         <div>
             <p class="eyebrow">Tu armario</p>
             <h1>Elige con calma.</h1>
-            <p>Consulta tus prendas, abre sus detalles y deja que el creador de outfits ordene las combinaciones por armonía.</p>
+            <p>Abre una prenda para ver sus detalles, descubrir qué combina y guardar un outfit sin salir del armario.</p>
         </div>
         <SyncStatusPill Status="Wardrobe.LastSyncStatus" PendingCount="Wardrobe.Local.Outbox.Count" />
     </section>
@@ -71,7 +71,7 @@ else
 
     <LibraryDownloadPanel />
 
-    <GarmentDetailsModal Garment="_selectedGarment" IsOpen="@(_selectedGarment is not null)" ReturnFocusId="_returnFocusId" OnClose="CloseModalAsync" />
+    <GarmentDetailsModal Garment="_selectedGarment" IsOpen="@(_selectedGarment is not null)" ReturnFocusId="_returnFocusId" OnClose="CloseModalAsync" OnOutfitSaved="OutfitSavedAsync" />
 }
 
 @code {
@@ -113,4 +113,6 @@ else
         _selectedGarment = null;
         return Task.CompletedTask;
     }
+
+    private Task OutfitSavedAsync() => Task.CompletedTask;
 }

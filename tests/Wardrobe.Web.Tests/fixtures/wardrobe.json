@@ -3,6 +3,12 @@
   "garments": [
     { "id": "W001", "category": "Camisa", "brand": "Prueba", "model": "Camisa verde", "primaryColor": 8 },
     { "id": "W002", "category": "Chino", "brand": "Prueba", "model": "Pantalón blanco", "primaryColor": 2 },
-    { "id": "W003", "category": "Zapatillas", "brand": "Prueba", "model": "Zapatillas azul marino", "primaryColor": 6 }
+    { "id": "W003", "category": "Zapatillas", "brand": "Prueba", "model": "Zapatillas azul marino", "primaryColor": 6 },
+    { "id": "W004", "category": "Bañador", "brand": "Prueba", "model": "Bañador azul marino", "primaryColor": 6 },
+    { "id": "W005", "category": "Camiseta", "brand": "Prueba", "model": "Camiseta blanca", "primaryColor": 2 },
+    { "id": "W006", "category": "Chaqueta", "brand": "Prueba", "model": "Chaqueta crema", "primaryColor": 3 },
+    { "id": "W007", "category": "Zapatos", "brand": "Prueba", "model": "Zapatos blancos", "primaryColor": 2 },
+    { "id": "W008", "category": "Camisa", "brand": "Prueba", "model": "Camisa azul marino", "primaryColor": 6 },
+    { "id": "W009", "category": "Camiseta", "brand": "Prueba", "model": "Sin foto ni color", "primaryColor": 0, "withoutPhoto": true }
   ]
 }

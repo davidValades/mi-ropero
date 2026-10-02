@@ -43,7 +43,7 @@ public sealed class PwaWardrobeState(ILocalWardrobeStore local, WebSyncClient sy
             ?? throw new ArgumentException("La prenda base no está disponible en este dispositivo.", nameof(garmentId));
 
         SelectedBaseId = baseGarment.Id;
-        Groups = StyledOutfitEngine.GetFor(baseGarment, VisibleGarments);
+        Groups = StyledOutfitEngine.GetFor(baseGarment, VisibleGarments, includeSwimwear: true);
         Composer = new OutfitComposer(VisibleGarments, baseGarment.Id);
         return Task.CompletedTask;
     }
@@ -56,18 +56,25 @@ public sealed class PwaWardrobeState(ILocalWardrobeStore local, WebSyncClient sy
         Composer.Choose(group, garmentId);
     }
 
-    public async Task SaveOutfitAsync(string name, CancellationToken cancellationToken)
+    public Task SaveOutfitAsync(string name, CancellationToken cancellationToken)
+        => SaveOutfitAsync(name, Composer ?? throw new InvalidOperationException("Elige primero una prenda base."), cancellationToken);
+
+    public async Task SaveOutfitAsync(string name, OutfitComposer draft, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(name))
             throw new ArgumentException("El nombre del outfit es obligatorio.", nameof(name));
-        if (Composer is null)
-            throw new InvalidOperationException("Elige primero una prenda base.");
-
-        var built = Composer.Build();
-        if (!built.IsComplete)
-            throw new InvalidOperationException("Completa camiseta o camisa, pantalón y calzado antes de guardar el outfit.");
-
+        ArgumentNullException.ThrowIfNull(draft);
         var current = await local.ReadAsync(cancellationToken);
+        if (draft.AnchorId is { } anchorId &&
+            (!current.Garments.TryGetValue(anchorId, out var anchor) || anchor.IsDeleted ||
+             anchor.Availability != Availability.Available || anchor.Category != draft.AnchorCategory ||
+             !draft.Build().Items.Any(item => item.Id == anchorId)))
+            throw new InvalidOperationException("La prenda base ya no está disponible. Vuelve a abrirla antes de crear el outfit.");
+        draft.RefreshWardrobe(WebCatalogMapper.ToDomain(current.Garments.Values));
+        var built = draft.Build();
+        if (!built.IsComplete)
+            throw new InvalidOperationException("Completa las piezas necesarias con prendas disponibles antes de guardar el outfit.");
+
         if (current.DeviceId is not Guid deviceId || deviceId == Guid.Empty)
             throw new InvalidOperationException("Necesitas iniciar sesión antes de guardar un outfit.");
 
@@ -116,7 +123,7 @@ public sealed class PwaWardrobeState(ILocalWardrobeStore local, WebSyncClient sy
             return;
         }
 
-        Groups = StyledOutfitEngine.GetFor(selected, VisibleGarments);
+        Groups = StyledOutfitEngine.GetFor(selected, VisibleGarments, includeSwimwear: true);
         Composer ??= new OutfitComposer(VisibleGarments, selected.Id);
         Composer.RefreshWardrobe(VisibleGarments);
     }
