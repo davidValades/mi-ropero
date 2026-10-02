@@ -28,12 +28,6 @@ else
         <SyncStatusPill Status="Wardrobe.LastSyncStatus" PendingCount="Wardrobe.Local.Outbox.Count" />
     </section>
 
-    <nav class="section-navigation" aria-label="Secciones del ropero">
-        <a href="/armario">Armario</a>
-        <a href="/crear-outfit">Crear outfit</a>
-        <a class="is-active" href="/seguridad">Seguridad</a>
-    </nav>
-
     @if (_message is not null)
     {
         <p class="notice @(_error ? "notice-error" : "notice-success")" role="status">@_message</p>

@@ -44,6 +44,19 @@ a { color: inherit; }
 #blazor-error-ui .dismiss { cursor: pointer; position: absolute; right: .75rem; top: .5rem; }
 
 /* Mobile-first wardrobe experience */
+.app-navigation { position: fixed; bottom: 0; left: 0; right: 0; z-index: 20; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); background: #fffdf9; border-top: 1px solid #e8e1d5; padding: .4rem .5rem calc(.4rem + env(safe-area-inset-bottom)); }
+.app-navigation a { display: flex; flex-direction: column; align-items: center; gap: .3rem; padding: .45rem; color: #617269; text-decoration: none; border-radius: .75rem; font-size: .8rem; min-height: 44px; }
+.app-navigation a[aria-current=page] { background: #e9f0eb; color: #21483d; font-weight: 750; }
+.app-navigation svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.app-navigation circle { fill: #fffdf9; }
+.app-main { padding-bottom: calc(7rem + env(safe-area-inset-bottom)); }
+.editor-save { bottom: calc(4.8rem + env(safe-area-inset-bottom)); }
+.garment-modal .editor-save { bottom: 0; }
+@media (min-width: 48rem) {
+    .app-navigation { position: static; display: flex; gap: .5rem; border: 0; background: transparent; padding: 0; }
+    .app-navigation a { flex-direction: row; padding: .65rem .9rem; }
+    .editor-save { bottom: 0; }
+}
 .outfit-gallery { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1rem; margin-top: 1.5rem; }
 .outfit-card { border: 1px solid #e8e1d5; border-radius: 1rem; padding: .65rem; background: #fffdf9; text-align: left; color: inherit; cursor: pointer; min-width: 0; }
 .outfit-card-photos { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .3rem; }

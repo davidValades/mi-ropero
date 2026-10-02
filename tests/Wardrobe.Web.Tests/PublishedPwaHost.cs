@@ -120,6 +120,7 @@ internal sealed class PublishedPwaHost : IAsyncDisposable
             var now = DateTimeOffset.UtcNow;
             db.Owners.Add(new OwnerEntity { Id = ownerId, SingletonKey = 1, CreatedAtUtc = now });
             db.Devices.Add(new DeviceEntity { Id = deviceId, OwnerId = ownerId, Name = "iPhone de prueba", CreatedAtUtc = now });
+            db.Devices.Add(new DeviceEntity { Id = Guid.Parse("cccccccc-cccc-cccc-cccc-cccccccccccc"), OwnerId = ownerId, Name = "Windows de prueba", CreatedAtUtc = now });
             db.Sessions.Add(new SessionEntity
             {
                 Id = Guid.NewGuid(),

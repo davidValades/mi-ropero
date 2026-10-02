@@ -23,20 +23,11 @@ else
         <div>
             <p class="eyebrow">Tu armario</p>
             <h1>Elige con calma.</h1>
-            <p>Abre una prenda para ver sus detalles, descubrir qué combina y guardar un outfit sin salir del armario.</p>
         </div>
         <SyncStatusPill Status="Wardrobe.LastSyncStatus" PendingCount="Wardrobe.Local.Outbox.Count" />
     </section>
 
-    <nav class="section-navigation" aria-label="Secciones del ropero">
-        <a class="is-active" href="/armario">Armario</a>
-        <a href="/crear-outfit">Crear outfit</a>
-        <a href="/seguridad">Seguridad</a>
-    </nav>
-
     <CatalogBrowser Garments="@(Wardrobe.Local.Garments.Values.ToArray())" IdPrefix="garment" OnSelect="OpenGarment" />
-
-    <LibraryDownloadPanel />
 
     <GarmentDetailsModal Garment="_selectedGarment" IsOpen="@(_selectedGarment is not null)" ReturnFocusId="@_returnFocusId" OnClose="CloseModalAsync" OnOutfitSaved="OutfitSavedAsync" />
 }

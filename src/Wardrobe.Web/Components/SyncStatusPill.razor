@@ -4,7 +4,7 @@
     [Parameter] public SyncStatus Status { get; set; }
     [Parameter] public int PendingCount { get; set; }
 
-    private string Tone => PendingCount > 0
+    private string Tone => Status is SyncStatus.AuthenticationRequired or SyncStatus.Failed ? "sync-attention" : PendingCount > 0
         ? "sync-pending"
         : Status switch
         {
@@ -15,13 +15,16 @@
             _ => "sync-attention"
         };
 
-    private string Label => PendingCount > 0
+    private string Label => Status is SyncStatus.AuthenticationRequired or SyncStatus.Failed
+        ? (Status == SyncStatus.AuthenticationRequired ? "Vuelve a iniciar sesión" : "Revisa la sincronización") + (PendingCount > 0 ? $" · {PendingCount} {(PendingCount == 1 ? "cambio pendiente" : "cambios pendientes")}" : "")
+        : PendingCount > 0
         ? $"{PendingCount} {(PendingCount == 1 ? "cambio pendiente" : "cambios pendientes")}"
         : Status switch
         {
             SyncStatus.Synchronized => "Al día",
             SyncStatus.Offline => "Sin conexión · copia local",
             SyncStatus.OfflineWithPendingChanges => "Sin conexión · cambios en cola",
+            SyncStatus.PendingChanges => "Cambios pendientes",
             SyncStatus.AuthenticationRequired => "Vuelve a iniciar sesión",
             _ => "Revisa la sincronización"
         };

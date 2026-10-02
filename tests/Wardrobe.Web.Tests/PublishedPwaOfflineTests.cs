@@ -410,6 +410,67 @@ public sealed class PublishedPwaOfflineTests
         }
         """);
 
+    [Fact]
+    public async Task OneNavigationExposesGalleryAndSettings()
+    {
+        await WithEditorPage(async (page, context, host) => {
+            foreach (var width in new[] { 390, 1280 }) {
+                await page.SetViewportSizeAsync(width, 844);
+                await page.GotoAsync(host.Url + "/armario");
+                var nav = page.GetByRole(AriaRole.Navigation, new() { Name = "Navegación principal" });
+                await Assertions.Expect(nav).ToBeVisibleAsync();
+                Assert.Equal(1, await nav.CountAsync());
+                Assert.Equal(new[] { "Armario", "Mis outfits", "Ajustes" }, (await nav.GetByRole(AriaRole.Link).AllTextContentsAsync()).Select(s => s.Trim()));
+                Assert.Equal(0, await page.Locator(".section-navigation").CountAsync());
+                await page.GotoAsync(host.Url + "/crear-outfit");
+                await Assertions.Expect(nav.GetByRole(AriaRole.Link, new() { Name = "Mis outfits", Exact = true })).ToHaveAttributeAsync("aria-current", "page");
+                await page.GotoAsync(host.Url + "/seguridad");
+                await Assertions.Expect(nav.GetByRole(AriaRole.Link, new() { Name = "Ajustes", Exact = true })).ToHaveAttributeAsync("aria-current", "page");
+            }
+        });
+    }
+
+    [Fact]
+    public async Task SettingsKeepsSecurityAndOfflineDownloadsAccessible()
+    {
+        await WithEditorPage(async (page, context, host) => {
+            await page.GotoAsync(host.Url + "/ajustes");
+            await page.GetByRole(AriaRole.Heading, new() { Name = "Fotos en este dispositivo", Exact = true }).WaitForAsync();
+            await page.GetByRole(AriaRole.Button, new() { Name = "Liberar espacio", Exact = true }).ClickAsync();
+            await Assertions.Expect(page.GetByText("Las fotos de estudio seguirán aquí.", new() { Exact = false })).ToBeVisibleAsync();
+            await page.GetByRole(AriaRole.Button, new() { Name = "Cancelar", Exact = true }).ClickAsync();
+            await page.GetByRole(AriaRole.Link, new() { Name = "Seguridad y dispositivos", Exact = true }).ClickAsync();
+            await page.GetByRole(AriaRole.Button, new() { Name = "Crear código / QR", Exact = true }).WaitForAsync();
+            await Assertions.Expect(page.GetByText("Caduca a los diez minutos", new() { Exact = false })).ToBeVisibleAsync();
+            await page.GetByRole(AriaRole.Button, new() { Name = "Revocar", Exact = true }).ClickAsync();
+            var confirmation = page.GetByRole(AriaRole.Alertdialog);
+            await Assertions.Expect(confirmation).ToBeVisibleAsync();
+            await confirmation.GetByRole(AriaRole.Button, new() { Name = "Cancelar", Exact = true }).ClickAsync();
+            await context.SetOfflineAsync(true); await page.GotoAsync(host.Url + "/ajustes");
+            await page.GetByRole(AriaRole.Heading, new() { Name = "Fotos en este dispositivo", Exact = true }).WaitForAsync();
+        });
+    }
+
+    [Fact]
+    public async Task FailedSyncWithPendingChangesDoesNotLookSuccessful()
+    {
+        await WithEditorPage(async (page, context, host) => {
+            await page.GotoAsync(host.Url + "/armario");
+            await page.GetByRole(AriaRole.Button, new() { Name = "Ver todo", Exact = true }).WaitForAsync();
+            await page.EvaluateAsync("""
+                async () => { const m = await import('/js/wardrobe-indexeddb.js'); const e = JSON.parse(await m.read());
+                    const o = {id:'OFAIL',name:'Pendiente',itemIds:['W001','W002','W003'],version:0,isDeleted:false}; e.state.outfits.OFAIL=o;
+                    e.outbox.push({operationId:crypto.randomUUID(),deviceId:e.state.deviceId,entityKind:2,entityId:o.id,kind:0,baseVersion:0,clientChangedAtUtc:new Date().toISOString(),payloadJson:JSON.stringify(o)});
+                    await m.saveSnapshot(JSON.stringify(e.state),JSON.stringify(e.outbox)); }
+                """);
+            await page.RouteAsync("**/api/sync/push", route => route.FulfillAsync(new() { Status = 500, ContentType = "application/json", Body = "{\"code\":\"test_failure\",\"message\":\"Test\"}" }));
+            await page.ReloadAsync();
+            await Assertions.Expect(page.GetByText("Revisa la sincronización", new() { Exact = false })).ToBeVisibleAsync();
+            await Assertions.Expect(page.GetByText("1 cambio pendiente", new() { Exact = false })).ToBeVisibleAsync();
+            Assert.Equal(0, await page.GetByText("Al día", new() { Exact = true }).CountAsync());
+        });
+    }
+
     private static async Task CompleteSlot(IPage page, string prefix, string slot, string id, string action)
     {
         await page.GetByRole(AriaRole.Button, new() { Name = action, Exact = true }).ClickAsync();

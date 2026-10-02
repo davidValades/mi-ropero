@@ -4,7 +4,7 @@
     <div>
         <p class="eyebrow">Sin conexión</p>
         <h2 id="library-title">Fotos en este dispositivo</h2>
-        <p>Las fotos de estudio se guardan para consultar el armario. Puedes descargar también etiquetas, traseras y originales cuando lo necesites.</p>
+        <p>Las fotos de estudio que abras se conservan aquí. Descarga el armario para tener disponibles sin conexión todas sus fotos de estudio y las etiquetas o traseras que existan.</p>
     </div>
 
     @if (_progress is not null)
@@ -27,7 +27,7 @@
     else if (_confirmClear)
     {
         <div class="inline-confirmation">
-            <span>Se liberarán solo las etiquetas, traseras y originales descargados. Las fotos de estudio seguirán aquí.</span>
+            <span>Se liberarán solo las fotos adicionales descargadas bajo demanda. Las fotos de estudio seguirán aquí.</span>
             <button class="button button-danger" type="button" disabled="@_busy" @onclick="ClearAsync">Liberar espacio</button>
             <button class="button button-quiet" type="button" disabled="@_busy" @onclick="() => _confirmClear = false">Cancelar</button>
         </div>
