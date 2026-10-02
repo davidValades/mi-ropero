@@ -44,6 +44,22 @@ a { color: inherit; }
 #blazor-error-ui .dismiss { cursor: pointer; position: absolute; right: .75rem; top: .5rem; }
 
 /* Mobile-first wardrobe experience */
+.outfit-editor { min-width: 0; }
+.editor-heading, .editor-actions { display: flex; justify-content: space-between; align-items: center; gap: .8rem; flex-wrap: wrap; margin: 1rem 0; }
+.editor-preview { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .8rem; margin: 1.2rem 0; }
+.editor-piece { min-width: 0; background: #fffdf9; border: 1px solid #e8e1d5; border-radius: 1rem; padding: .6rem; }
+.editor-piece h4 { font-size: .85rem; margin: .3rem 0 .6rem; }
+.editor-piece p { font-size: .85rem; overflow-wrap: anywhere; }
+.editor-piece .text-button { font-size: .8rem; padding: .6rem 0; }
+.editor-save { position: sticky; bottom: 0; z-index: 2; background: #fffdf9; padding: 1rem; border-top: 1px solid #e8e1d5; border-radius: 1rem; margin-top: 1rem; }
+.piece-picker { margin-top: 1rem; }
+.discard-guard { position: sticky; top: 0; z-index: 5; border: 2px solid #21483d; }
+.detail-studio { max-width: 22rem; margin: 1rem auto; }
+.detail-secondary-photo { width: 100%; height: auto; object-fit: contain; }
+.garment-data { margin: 1.5rem 0; }
+.style-status { border-radius: 999px; padding: .4rem .7rem; background: #e9f0eb; font-size: .85rem; }
+button:focus-visible, summary:focus-visible, a:focus-visible { outline: 3px solid #597f6d; outline-offset: 3px; }
+@media (min-width: 48rem) { .editor-preview { grid-template-columns: repeat(4,minmax(0,1fr)); } }
 :root { --ink: #17221e; --muted: #617269; --forest: #21483d; --forest-soft: #e9f0eb; --paper: #fffdf9; --line: #e8e1d5; --danger: #9b3e30; --sand: #f7f4ee; }
 body { color: var(--ink); }
 .app-header { gap: 1rem; }

@@ -1,7 +1,7 @@
 @using Wardrobe.Contracts
 
 <button id="@CardId" class="garment-card @(Compact ? "garment-card-compact" : "")" type="button" @onclick="ActivateAsync">
-    <StudioPhoto Photo="@(Garment.Photos.FirstOrDefault(p => p.Role == PhotoRole.Front))" Alt="ImageAlt" />
+    <StudioPhoto Photo="@(Garment.Photos.FirstOrDefault(p => p.Role == PhotoRole.Front))" Alt="@ImageAlt" />
     <span class="garment-card-copy">
         <strong>@Title</strong>
         <span>@Garment.Category · @ColorLabel</span>

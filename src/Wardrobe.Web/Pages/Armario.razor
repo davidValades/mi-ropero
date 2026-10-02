@@ -38,7 +38,7 @@ else
 
     <LibraryDownloadPanel />
 
-    <GarmentDetailsModal Garment="_selectedGarment" IsOpen="@(_selectedGarment is not null)" ReturnFocusId="_returnFocusId" OnClose="CloseModalAsync" OnOutfitSaved="OutfitSavedAsync" />
+    <GarmentDetailsModal Garment="_selectedGarment" IsOpen="@(_selectedGarment is not null)" ReturnFocusId="@_returnFocusId" OnClose="CloseModalAsync" OnOutfitSaved="OutfitSavedAsync" />
 }
 
 @code {

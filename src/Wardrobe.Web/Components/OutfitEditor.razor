@@ -1,0 +1,93 @@
+@inject PwaWardrobeState Wardrobe
+<NavigationLock ConfirmExternalNavigation="@_session.IsDirty" OnBeforeInternalNavigation="BeforeNavigationAsync" />
+<div class="outfit-editor">
+    <DiscardChangesGuard @ref="_guard" HasChanges="@_session.IsDirty" />
+    @if (!_session.CanEdit) { <p class="notice notice-error">@string.Join(" ", _session.Issues)</p><a class="button button-primary" href="/crear-outfit">Crear otro conjunto</a> }
+    else if (_session.RequiresBaseRepair)
+    {
+        <p class="notice">Reemplaza la base no disponible.</p>
+        <CatalogBrowser Garments="RepairCandidates" AvailableOnly="true" IdPrefix="repair" OnSelect="Repair" />
+    }
+    else if (_session.Composer is { } composer)
+    {
+        <div class="editor-heading"><h3>@(_session.Mode == OutfitEditMode.Edit ? "Editar outfit" : "Tu outfit")</h3><span class="style-status">@(_session.ActiveStyle is null ? "Personalizado" : OutfitPiecePicker.StyleLabel(_session.ActiveStyle))</span></div>
+        <div class="strategy-filters" role="group" aria-label="Estilo del outfit">
+            @foreach (var intent in new[] { PaletteIntent.Balanced, PaletteIntent.Related, PaletteIntent.Accent })
+            {
+                var proposal = _session.Proposals.FirstOrDefault(p => p.Intent == intent);
+                <button type="button" class="filter-chip @(_session.ActiveStyle == intent ? "is-active" : "")" aria-pressed="@(_session.ActiveStyle == intent)" disabled="@(proposal is null)" @onclick="() => Apply(intent)">@OutfitPiecePicker.StyleLabel(intent)</button>
+            }
+        </div>
+        <details class="modal-harmony-guide"><summary>Cómo combinar</summary><p>Fácil: neutros que dejan destacar la base. Tonal: colores cercanos. Contraste: un acento con el resto equilibrado. También cuentan el tejido y la ocasión.</p>
+        @if (_session.ActiveStyle is { } style) { <p>@_session.Proposals.FirstOrDefault(p => p.Intent == style)?.Explanation</p> }</details>
+        <div class="editor-preview" data-outfit-preview>
+            @foreach (var slot in composer.ActiveSlots)
+            {
+                var item = composer.Selected(slot);
+                var snapshot = item is null ? null : Wardrobe.FindGarmentSnapshot(item.Id);
+                <div class="editor-piece" data-slot="@slot" data-garment-id="@item?.Id">
+                    <h4>@OutfitPiecePicker.Label(slot)</h4>
+                    <StudioPhoto Photo="@(snapshot?.Photos.FirstOrDefault(p => p.Role == PhotoRole.Front))" Alt="@(snapshot?.Model ?? OutfitPiecePicker.Label(slot))" />
+                    <p>@(snapshot?.Model ?? (slot == CategoryGroup.Outerwear ? "Sin abrigo" : "Elige una pieza"))</p>
+                    @if (composer.IsLocked(slot)) { <span class="fixed-base">Base fijada</span> }
+                    else
+                    {
+                        <button type="button" class="text-button" @onclick="() => Edit(slot)">@(slot == CategoryGroup.Outerwear && item is null ? "Añadir abrigo opcional" : "Cambiar " + OutfitPiecePicker.Label(slot).ToLowerInvariant())</button>
+                        @if (slot == CategoryGroup.Outerwear && _session.IntendedIds.Any(id => Wardrobe.Local.Garments.TryGetValue(id, out var g) && GarmentTaxonomy.GroupFor(g.Category) == slot))
+                        { <button type="button" class="text-button" @onclick="() => Choose(slot, null)">Quitar abrigo</button> }
+                    }
+                </div>
+            }
+        </div>
+        <button type="button" class="button button-quiet" @onclick="Shuffle">Otra combinación</button>
+        @foreach (var issue in _session.Issues) { <p class="notice notice-error">@issue</p> }
+        @if (!composer.Build().IsComplete) { <p class="notice">Falta: @string.Join(", ", composer.Build().MissingGroups.Select(OutfitPiecePicker.Label)).</p> }
+        @if (_editing is { } editing) { <OutfitPiecePicker @key="editing" Session="_session" Slot="editing" IdPrefix="@IdPrefix" OnSelect="id => Choose(editing, id)" OnCancel="() => _editing = null" /> }
+        <form class="outfit-save-form editor-save" @onsubmit="SaveAsync" @onsubmit:preventDefault="true">
+            <label for="@(IdPrefix + "-outfit-name")">Nombre del outfit</label>
+            <input id="@(IdPrefix + "-outfit-name")" @bind="_session.Name" @bind:event="oninput" placeholder="Ponle un nombre" required disabled="@_saving" />
+            @if (_message is not null) { <p class="notice @(_error ? "notice-error" : "notice-success")" role="status">@_message</p> }
+            <button type="submit" class="button button-primary" disabled="@(_saving || !composer.Build().IsComplete || _session.Issues.Count > 0)">@(_saving ? "Guardando…" : "Guardar outfit")</button>
+            @if (_changed)
+            { <button type="button" class="button button-quiet" @onclick="ReloadAsync">Recargar conjunto</button><button type="button" class="button button-quiet" @onclick="SaveCopyAsync">Guardar como copia</button> }
+        </form>
+    }
+</div>
+@code {
+    [Parameter, EditorRequired] public OutfitEditorSession Session { get; set; } = default!;
+    [Parameter] public string IdPrefix { get; set; } = "editor";
+    [Parameter] public EventCallback<OutfitSnapshot> OnSaved { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+    [Parameter] public EventCallback OnLeavePrompted { get; set; }
+    private OutfitEditorSession _session = default!;
+    private OutfitEditorSession? _input;
+    private DiscardChangesGuard? _guard;
+    private CategoryGroup? _editing;
+    private string? _message;
+    private bool _error, _saving, _changed;
+    private IReadOnlyList<GarmentSnapshot> RepairCandidates => Wardrobe.Local.Garments.Values.Where(g => _session.RequiredRepairGroup is null || GarmentTaxonomy.GroupFor(g.Category) == _session.RequiredRepairGroup).ToArray();
+    protected override void OnParametersSet() { if (!ReferenceEquals(_input, Session)) { _input = Session; _session = Session; _editing = null; _message = null; _changed = false; } }
+    public async Task<bool> RequestLeaveAsync()
+    {
+        if (_saving) return false;
+        if (_session.IsDirty) await OnLeavePrompted.InvokeAsync();
+        return await (_guard?.ConfirmLeaveAsync() ?? Task.FromResult(!_session.IsDirty));
+    }
+    private async Task BeforeNavigationAsync(LocationChangingContext context) { if (!await RequestLeaveAsync()) context.PreventNavigation(); }
+    private void Apply(PaletteIntent intent) { _session.ApplyStyle(intent); _editing = null; _message = null; }
+    private void Edit(CategoryGroup slot) { _editing = slot; _message = null; }
+    private void Choose(CategoryGroup slot, string? id) { _session.Choose(slot, id); _editing = null; _message = null; }
+    private void Shuffle() { _editing = null; _message = _session.ChangeUnlocked() == 0 ? "No hay otra combinación disponible." : null; }
+    private void Repair(GarmentSnapshot item) => _session.RepairBase(item.Id);
+    private async Task SaveAsync()
+    {
+        if (_saving) return;
+        _saving = true; _message = null; _error = false; _changed = false;
+        try { var saved = await Wardrobe.SaveOutfitAsync(_session, CancellationToken.None); _message = "Outfit guardado en este dispositivo. Pendiente de sincronización."; await OnSaved.InvokeAsync(saved); }
+        catch (OutfitChangedException error) { _changed = true; _error = true; _message = error.Message; }
+        catch (Exception error) { _error = true; _message = error.Message; }
+        finally { _saving = false; }
+    }
+    private async Task ReloadAsync() { if (await RequestLeaveAsync()) { await Wardrobe.LoadAsync(CancellationToken.None); _session.Reload(Wardrobe.Local); _changed = false; _message = null; } }
+    private async Task SaveCopyAsync() { _session = _session.CopyDraft(); await SaveAsync(); }
+}

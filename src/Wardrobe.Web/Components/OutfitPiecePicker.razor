@@ -1,0 +1,39 @@
+@inject PwaWardrobeState Wardrobe
+<section class="piece-picker" aria-label="Alternativas de @Label(Slot)">
+    <div class="section-heading-inline"><h3>Elegir @Label(Slot).ToLowerInvariant()</h3><button class="icon-button" type="button" aria-label="Cerrar alternativas" @onclick="OnCancel">×</button></div>
+    <div class="strategy-filters" role="group" aria-label="Armonías">
+        <button type="button" class="filter-chip @(_all ? "is-active" : "")" @onclick="() => _all = true">Todas</button>
+        @foreach (var intent in Intents) { <button type="button" class="filter-chip @(!_all && _intent == intent ? "is-active" : "")" @onclick="() => Filter(intent)">@StyleLabel(intent)</button> }
+    </div>
+    @foreach (var intent in Intents.Where(i => _all || i == _intent))
+    {
+        var candidates = Session.Composer!.RecommendedCandidates(Slot).Where(i => StrategyFor(i.Harmony) == intent).ToArray();
+        <details class="proposal-group" open>
+            <summary>@StyleLabel(intent) · @candidates.Length</summary>
+            @if (candidates.Length == 0) { <p class="muted">No hay prendas disponibles en este grupo.</p> }
+            @if (intent is null) { <p class="muted">Sin color conocido: elige manualmente.</p> }
+            <div class="garment-grid">
+                @foreach (var candidate in candidates)
+                {
+                    if (Wardrobe.FindGarmentSnapshot(candidate.Item.Id) is { } snapshot)
+                    { <GarmentCard Garment="snapshot" CardId="@($"{IdPrefix}-candidate-{Slot}-{snapshot.Id}")" OnActivate="_ => OnSelect.InvokeAsync(snapshot.Id)" /> }
+                }
+            </div>
+        </details>
+    }
+</section>
+@code {
+    [Parameter, EditorRequired] public OutfitEditorSession Session { get; set; } = default!;
+    [Parameter] public CategoryGroup Slot { get; set; }
+    [Parameter] public string IdPrefix { get; set; } = "editor";
+    [Parameter] public EventCallback<string> OnSelect { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+    private bool _all;
+    private PaletteIntent? _intent = PaletteIntent.Balanced;
+    private static readonly PaletteIntent?[] Intents = [PaletteIntent.Balanced, PaletteIntent.Related, PaletteIntent.Accent, null];
+    private void Filter(PaletteIntent? intent) { _all = false; _intent = intent; }
+    public static PaletteIntent? StrategyFor(OutfitHarmony harmony) => harmony switch
+    { OutfitHarmony.Unrated => null, OutfitHarmony.Monochromatic or OutfitHarmony.Analogous => PaletteIntent.Related, OutfitHarmony.Accent or OutfitHarmony.Flexible => PaletteIntent.Accent, _ => PaletteIntent.Balanced };
+    public static string StyleLabel(PaletteIntent? intent) => intent switch { PaletteIntent.Balanced => "Fácil", PaletteIntent.Related => "Tonal", PaletteIntent.Accent => "Contraste", _ => "Sin guía de color" };
+    public static string Label(CategoryGroup slot) => slot switch { CategoryGroup.Tops => "Parte de arriba", CategoryGroup.Bottoms => "Pantalón", CategoryGroup.Footwear => "Calzado", CategoryGroup.Swimwear => "Bañador", CategoryGroup.Outerwear => "Abrigo opcional", _ => "Prenda" };
+}

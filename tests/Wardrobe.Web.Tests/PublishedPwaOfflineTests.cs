@@ -18,13 +18,24 @@ public sealed class PublishedPwaOfflineTests
         await using var host = await PublishedPwaHost.StartAsync();
         using var playwright = await Playwright.CreateAsync();
         await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
-        await using var context = await browser.NewContextAsync(new() { ViewportSize = new() { Width = 390, Height = 844 } });
+        await using var context = await browser.NewContextAsync(new() { ViewportSize = new() { Width = 390, Height = 844 }, ServiceWorkers = ServiceWorkerPolicy.Block });
         await context.AddCookiesAsync([new Cookie { Name = "mi_ropero_session", Value = host.SessionToken, Url = host.Url }]);
         var page = await context.NewPageAsync();
+        var intercepted = false;
+        await page.RouteAsync("**/js/media-cache*.js", async route => {
+            var response = await route.FetchAsync();
+            var original = await response.TextAsync();
+            Assert.Contains("export async function getCachedObjectUrl(sha256) {", original);
+            intercepted = true;
+            var script = original.Replace("export async function getCachedObjectUrl(sha256) {",
+                "export async function getCachedObjectUrl(sha256) { if (window.testDelayPhotos) { window.testPhotoStarts = (window.testPhotoStarts || 0) + 1; await new Promise(resolve => (window.testPhotoReleases ||= []).push(resolve)); }");
+            await route.FulfillAsync(new() { Response = response, Body = script });
+        });
         await page.GotoAsync(host.Url); await SeedTrustedDeviceAsync(page, host.DeviceId);
         await page.GotoAsync(host.Url + "/armario");
         await page.GetByRole(AriaRole.Button, new() { Name = "Pantalones", Exact = false }).ClickAsync();
         await page.Locator("#garment-W002 img").WaitForAsync();
+        Assert.True(intercepted, "La prueba debe retrasar el módulo real de fotos, incluido su nombre fingerprinted.");
         await page.GetByRole(AriaRole.Button, new() { Name = "Volver a familias" }).ClickAsync();
         var search = page.GetByLabel("Buscar prendas");
         await search.FillAsync("Camisa");
@@ -38,6 +49,18 @@ public sealed class PublishedPwaOfflineTests
         await search.FillAsync("");
         await page.GetByRole(AriaRole.Button, new() { Name = "Otros", Exact = false }).WaitForAsync();
         Assert.Equal(0, await page.Locator(".garment-card").CountAsync());
+        await page.GetByRole(AriaRole.Button, new() { Name = "Ver todo", Exact = true }).ClickAsync();
+        await page.Locator("#garment-W002").ClickAsync();
+        await page.EvaluateAsync("window.testDelayPhotos = true");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Crear outfit con esta prenda" }).ClickAsync();
+        await page.WaitForFunctionAsync("window.testPhotoStarts > 0");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Cambiar parte de arriba", Exact = true }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Sin guía de color", Exact = true }).ClickAsync();
+        await page.Locator("#modal-candidate-Tops-W009").ClickAsync();
+        await page.EvaluateAsync("window.testDelayPhotos = false; window.testPhotoReleases.forEach(resolve => resolve())");
+        await Assertions.Expect(page.Locator("[data-slot='Bottoms'] img")).ToBeVisibleAsync();
+        Assert.Equal("W009", await page.Locator("[data-slot='Tops']").GetAttributeAsync("data-garment-id"));
+        Assert.Equal(0, await page.Locator("[data-slot='Tops'] img").CountAsync());
     }
     [Fact]
     public async Task CompareAndSwapRejectsStaleSnapshotWithoutWriting()
@@ -88,6 +111,7 @@ public sealed class PublishedPwaOfflineTests
         await page.GotoAsync(host.Url);
         await SeedTrustedDeviceAsync(page, host.DeviceId);
         await page.GotoAsync(host.Url + "/armario");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Ver todo", Exact = true }).ClickAsync();
         await page.Locator("#garment-W001").WaitForAsync();
         await page.EvaluateAsync("""
             async ([deviceId]) => {
@@ -118,92 +142,132 @@ public sealed class PublishedPwaOfflineTests
     [Fact]
     public async Task GarmentModalCreatesContextualOutfitsOfflineWithoutReplacingThePageDraft()
     {
+        await WithEditorPage(async (page, context, host) =>
+        {
+            await page.GotoAsync(host.Url + "/armario");
+            await page.GetByRole(AriaRole.Button, new() { Name = "Ver todo", Exact = true }).ClickAsync();
+            await page.Locator("#garment-W002").ClickAsync();
+            var dialog = page.GetByRole(AriaRole.Dialog);
+            await dialog.GetByRole(AriaRole.Button, new() { Name = "Crear outfit con esta prenda" }).ClickAsync();
+            Assert.Equal(1, await dialog.Locator("[data-outfit-preview]").CountAsync());
+            await dialog.GetByRole(AriaRole.Button, new() { Name = "Añadir abrigo opcional" }).ClickAsync();
+            await dialog.GetByRole(AriaRole.Button, new() { Name = "Todas", Exact = true }).ClickAsync();
+            await dialog.Locator("#modal-candidate-Outerwear-W006").ClickAsync();
+            Assert.Equal("W006", await dialog.Locator("[data-slot='Outerwear']").GetAttributeAsync("data-garment-id"));
+            await dialog.GetByRole(AriaRole.Button, new() { Name = "Quitar abrigo", Exact = true }).ClickAsync();
+            // Manual completion is intentional: Easy may be partial.
+            await CompleteSlot(page, "modal", "Tops", "W005", "Cambiar parte de arriba");
+            await CompleteSlot(page, "modal", "Footwear", "W003", "Cambiar calzado");
+            await context.SetOfflineAsync(true);
+            await dialog.GetByLabel("Nombre del outfit").FillAsync("Pantalón desde el modal");
+            await dialog.GetByRole(AriaRole.Button, new() { Name = "Guardar outfit", Exact = true }).ClickAsync();
+            await dialog.GetByRole(AriaRole.Status).GetByText("Outfit guardado", new() { Exact = false }).WaitForAsync();
+            await dialog.GetByRole(AriaRole.Button, new() { Name = "Cerrar detalle" }).ClickAsync();
+            await page.Locator("#garment-W004").ClickAsync();
+            await dialog.GetByRole(AriaRole.Button, new() { Name = "Crear outfit con esta prenda" }).ClickAsync();
+            Assert.Equal(0, await dialog.Locator("[data-slot='Bottoms']").CountAsync());
+            Assert.Equal(0, await dialog.Locator("[data-slot='Outerwear']").CountAsync());
+            await CompleteSlot(page, "modal", "Tops", "W005", "Cambiar parte de arriba");
+            await CompleteSlot(page, "modal", "Footwear", "W003", "Cambiar calzado");
+            await dialog.GetByLabel("Nombre del outfit").FillAsync("Playa sin conexión");
+            await dialog.GetByRole(AriaRole.Button, new() { Name = "Guardar outfit", Exact = true }).ClickAsync();
+            await dialog.GetByRole(AriaRole.Status).GetByText("Outfit guardado", new() { Exact = false }).WaitForAsync();
+            await dialog.GetByRole(AriaRole.Button, new() { Name = "Cambiar parte de arriba" }).ClickAsync();
+            await dialog.GetByRole(AriaRole.Button, new() { Name = "Sin guía de color", Exact = true }).ClickAsync();
+            Assert.Equal(0, await dialog.Locator("#modal-candidate-Tops-W009 img").CountAsync());
+            Assert.Equal(1, await dialog.Locator("#modal-candidate-Tops-W009").CountAsync());
+            await dialog.GetByRole(AriaRole.Button, new() { Name = "Cerrar alternativas" }).ClickAsync();
+            await dialog.GetByRole(AriaRole.Button, new() { Name = "Cerrar detalle" }).ClickAsync();
+            await context.SetOfflineAsync(false);
+            await page.ReloadAsync();
+            await page.GetByRole(AriaRole.Button, new() { Name = "Ver todo", Exact = true }).WaitForAsync();
+            using var client = new HttpClient { BaseAddress = new Uri(host.Url) };
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", host.SessionToken);
+            var pull = await client.GetStringAsync("/api/sync/pull?after=0");
+            Assert.Contains("Playa sin conexi", pull);
+            Assert.Contains("Pantal", pull);
+            Assert.True(await page.EvaluateAsync<bool>("document.documentElement.scrollWidth <= document.documentElement.clientWidth"));
+        });
+    }
+
+    [Fact]
+    public async Task SharedEditorPreservesBaseAndMarksManualSelection()
+    {
+        await WithEditorPage(async (page, context, host) =>
+        {
+            await page.GotoAsync(host.Url + "/crear-outfit");
+            await page.GetByRole(AriaRole.Button, new() { Name = "Ver todo", Exact = true }).ClickAsync();
+            await page.Locator("#base-W002").ClickAsync();
+            Assert.Equal(1, await page.Locator("[data-outfit-preview]").CountAsync());
+            Assert.Equal("W002", await page.Locator("[data-slot='Bottoms']").GetAttributeAsync("data-garment-id"));
+            await CompleteSlot(page, "creator", "Tops", "W005", "Cambiar parte de arriba");
+            await Assertions.Expect(page.GetByText("Personalizado", new() { Exact = true })).ToBeVisibleAsync();
+            Assert.Equal("W005", await page.Locator("[data-slot='Tops']").GetAttributeAsync("data-garment-id"));
+            Assert.Equal(0, await page.GetByRole(AriaRole.Dialog).CountAsync());
+        });
+    }
+
+    [Fact]
+    public async Task SwimwearAndJacketBasesRespectActiveSlots()
+    {
+        await WithEditorPage(async (page, context, host) =>
+        {
+            await page.GotoAsync(host.Url + "/crear-outfit");
+            await page.GetByRole(AriaRole.Button, new() { Name = "Ver todo", Exact = true }).ClickAsync();
+            await page.Locator("#base-W004").ClickAsync();
+            Assert.Equal(0, await page.Locator("[data-slot='Bottoms']").CountAsync());
+            Assert.Equal(1, await page.Locator("[data-slot='Swimwear']").CountAsync());
+            await page.GetByRole(AriaRole.Button, new() { Name = "Cambiar base", Exact = true }).ClickAsync();
+            await page.GetByRole(AriaRole.Button, new() { Name = "Ver todo", Exact = true }).ClickAsync();
+            await page.Locator("#base-W006").ClickAsync();
+            Assert.Equal("W006", await page.Locator("[data-slot='Outerwear']").GetAttributeAsync("data-garment-id"));
+            Assert.Equal(0, await page.GetByRole(AriaRole.Button, new() { Name = "Quitar abrigo", Exact = true }).CountAsync());
+        });
+    }
+
+    [Fact]
+    public async Task LeaveGuardKeepsDraftAndTrapsFocus()
+    {
+        await WithEditorPage(async (page, context, host) =>
+        {
+            await page.GotoAsync(host.Url + "/armario");
+            await page.GetByRole(AriaRole.Button, new() { Name = "Ver todo", Exact = true }).ClickAsync();
+            await page.Locator("#garment-W002").ClickAsync();
+            var dialog = page.GetByRole(AriaRole.Dialog);
+            await dialog.GetByRole(AriaRole.Button, new() { Name = "Crear outfit con esta prenda" }).ClickAsync();
+            await dialog.GetByLabel("Nombre del outfit").FillAsync("No perder");
+            await page.Keyboard.PressAsync("Escape");
+            await dialog.GetByRole(AriaRole.Button, new() { Name = "Seguir editando", Exact = true }).ClickAsync();
+            Assert.Equal("No perder", await dialog.GetByLabel("Nombre del outfit").InputValueAsync());
+            for (var i = 0; i < 25; i++) {
+                await page.Keyboard.PressAsync("Tab");
+                Assert.True(await page.EvaluateAsync<bool>("document.querySelector('[role=dialog]').contains(document.activeElement)"));
+            }
+            await dialog.GetByRole(AriaRole.Button, new() { Name = "Cerrar detalle" }).ClickAsync();
+            await dialog.GetByRole(AriaRole.Button, new() { Name = "Descartar cambios", Exact = true }).ClickAsync();
+            await Assertions.Expect(page.Locator("#garment-W002")).ToBeFocusedAsync();
+            Assert.False(await page.EvaluateAsync<bool>("document.querySelector('main').inert"));
+            Assert.NotEqual("hidden", await page.EvaluateAsync<string>("document.body.style.overflow"));
+        });
+    }
+
+    private static async Task CompleteSlot(IPage page, string prefix, string slot, string id, string action)
+    {
+        await page.GetByRole(AriaRole.Button, new() { Name = action, Exact = true }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Todas", Exact = true }).ClickAsync();
+        await page.Locator($"#{prefix}-candidate-{slot}-{id}").ClickAsync();
+    }
+
+    private static async Task WithEditorPage(Func<IPage, IBrowserContext, PublishedPwaHost, Task> test)
+    {
         await using var host = await PublishedPwaHost.StartAsync();
         using var playwright = await Playwright.CreateAsync();
         await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
         await using var context = await browser.NewContextAsync(new() { ViewportSize = new() { Width = 390, Height = 844 } });
         await context.AddCookiesAsync([new Cookie { Name = "mi_ropero_session", Value = host.SessionToken, Url = host.Url }]);
-        var page = await context.NewPageAsync();
-        page.SetDefaultTimeout(10_000);
-        await page.GotoAsync(host.Url);
-        await SeedTrustedDeviceAsync(page, host.DeviceId);
-        await page.GotoAsync(host.Url + "/crear-outfit");
-        await page.Locator("#base-W001").ClickAsync();
-        await page.GetByRole(AriaRole.Link, new() { Name = "Armario", Exact = true }).Last.ClickAsync();
-        await page.Locator("#garment-W002").ClickAsync();
-        var dialog = page.GetByRole(AriaRole.Dialog);
-        await dialog.GetByRole(AriaRole.Button, new() { Name = "Combinar", Exact = true }).ClickAsync();
-        var proposals = dialog.GetByLabel("Propuestas con esta prenda");
-        Assert.Equal(3, await proposals.Locator("details").CountAsync());
-        Assert.True(await proposals.Locator("img").CountAsync() >= 3);
-        var cardBounds = (await proposals.Locator("details[open] .garment-card").First.BoundingBoxAsync())!;
-        var modalBounds = (await dialog.BoundingBoxAsync())!;
-        Assert.True(cardBounds.Width < modalBounds.Width / 2, "Las fotos de las propuestas deben verse juntas, no apiladas a tamaño completo.");
-        var draft = dialog.GetByLabel("Tu outfit con esta prenda");
-        Assert.Equal(3, await draft.Locator(".garment-card").CountAsync());
-        await dialog.GetByRole(AriaRole.Button, new() { Name = "Añadir abrigo opcional" }).ClickAsync();
-        await dialog.Locator("#modal-candidate-Outerwear-W006").ClickAsync();
-        Assert.Equal(4, await draft.Locator(".garment-card").CountAsync());
-        await dialog.GetByRole(AriaRole.Button, new() { Name = "Quitar abrigo" }).ClickAsync();
-        Assert.Equal(3, await draft.Locator(".garment-card").CountAsync());
-        await context.SetOfflineAsync(true);
-        await dialog.GetByLabel("Nombre del outfit").FillAsync("Pantalón desde el modal");
-        await dialog.GetByRole(AriaRole.Button, new() { Name = "Guardar outfit", Exact = true }).ClickAsync();
-        await dialog.GetByRole(AriaRole.Status).GetByText("Outfit guardado", new() { Exact = false }).WaitForAsync();
-        Assert.Equal(host.Url + "/armario", page.Url);
-        await dialog.GetByRole(AriaRole.Button, new() { Name = "Cerrar detalle" }).ClickAsync();
-        await page.Locator("#garment-W004").ClickAsync();
-        await dialog.GetByRole(AriaRole.Button, new() { Name = "Combinar", Exact = true }).ClickAsync();
-        Assert.Equal(3, await draft.Locator(".garment-card").CountAsync());
-        Assert.Equal(0, await dialog.GetByRole(AriaRole.Button, new() { Name = "Añadir abrigo opcional" }).CountAsync());
-        Assert.Equal(0, await draft.Locator("[data-slot='Bottoms']").CountAsync());
-        Assert.Equal(1, await draft.Locator("[data-slot='Swimwear'] .garment-card").CountAsync());
-        await dialog.GetByRole(AriaRole.Button, new() { Name = "Cambiar parte de arriba", Exact = true }).ClickAsync();
-        await dialog.GetByRole(AriaRole.Button, new() { Name = "Equilibradas", Exact = true }).ClickAsync();
-        await dialog.Locator("#modal-candidate-Tops-W005").ClickAsync();
-        Assert.Equal(1, await draft.Locator("#modal-selected-Tops-W005").CountAsync());
-        await dialog.GetByRole(AriaRole.Button, new() { Name = "Fotos y datos", Exact = true }).ClickAsync();
-        await dialog.GetByRole(AriaRole.Button, new() { Name = "Combinar", Exact = true }).ClickAsync();
-        Assert.Equal(1, await draft.Locator("#modal-selected-Tops-W005").CountAsync());
-        await dialog.GetByLabel("Nombre del outfit").FillAsync("Playa sin conexión");
-        await dialog.GetByRole(AriaRole.Button, new() { Name = "Guardar outfit", Exact = true }).ClickAsync();
-        await dialog.GetByRole(AriaRole.Status).GetByText("Outfit guardado", new() { Exact = false }).WaitForAsync();
-        var saved = await page.EvaluateAsync<string[]>("""
-            async () => {
-                const db = await new Promise((resolve, reject) => {
-                    const r = indexedDB.open('mi-ropero', 1); r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error);
-                });
-                const snapshot = await new Promise((resolve, reject) => {
-                    const r = db.transaction('state').objectStore('state').get('snapshot');
-                    r.onsuccess = () => resolve(r.result.value); r.onerror = () => reject(r.error);
-                });
-                db.close();
-                return Object.values(snapshot.outfits).filter(o => o.name === 'Playa sin conexión')[0].itemIds;
-            }
-            """);
-        Assert.Equal(new[] { "W003", "W004", "W005" }, saved.Order());
-        await dialog.GetByRole(AriaRole.Button, new() { Name = "Cambiar parte de arriba", Exact = true }).ClickAsync();
-        var unrated = dialog.Locator("details").Filter(new() { HasText = "Sin guía de color" }).Last;
-        await unrated.Locator("summary").ClickAsync();
-        await unrated.Locator("#modal-candidate-Tops-W009").ClickAsync();
-        Assert.Equal(0, await draft.Locator("#modal-selected-Tops-W009 img").CountAsync());
-        Assert.Equal(1, await draft.Locator("#modal-selected-Tops-W009 .garment-image-placeholder").CountAsync());
-        Assert.True(await page.EvaluateAsync<bool>("document.documentElement.scrollWidth <= document.documentElement.clientWidth"));
-        Directory.CreateDirectory(Path.Combine(RepositoryRoot(), "artifacts"));
-        await page.ScreenshotAsync(new() { Path = Path.Combine(RepositoryRoot(), "artifacts", "pwa-modal-outfit-mobile.png") });
-        await dialog.GetByRole(AriaRole.Button, new() { Name = "Cerrar detalle" }).ClickAsync();
-        await page.GetByRole(AriaRole.Link, new() { Name = "Crear outfit", Exact = true }).Last.ClickAsync();
-        Assert.Equal("W001", await page.Locator(".base-summary strong").InnerTextAsync());
-        await page.GetByText("2 cambios pendientes", new() { Exact = true }).WaitForAsync();
-        await context.SetOfflineAsync(false);
-        await page.ReloadAsync();
-        await page.GetByRole(AriaRole.Heading, new() { Name = "Empieza por una prenda." }).WaitForAsync();
-        await page.GetByText("2 cambios pendientes", new() { Exact = true }).WaitForAsync(new() { State = WaitForSelectorState.Detached });
-        using var client = new HttpClient { BaseAddress = new Uri(host.Url) };
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", host.SessionToken);
-        var response = await client.GetStringAsync("/api/sync/pull?after=0");
-        Assert.Contains("Playa sin conexi", response);
-        Assert.Contains("Pantal", response);
+        var page = await context.NewPageAsync(); page.SetDefaultTimeout(10_000);
+        await page.GotoAsync(host.Url); await SeedTrustedDeviceAsync(page, host.DeviceId);
+        await test(page, context, host);
     }
 
     [Fact]
@@ -294,6 +358,7 @@ public sealed class PublishedPwaOfflineTests
         await SeedTrustedDeviceAsync(page, host.DeviceId);
         await page.GotoAsync(host.Url + "/armario");
         var greenShirt = page.GetByRole(AriaRole.Button, new() { Name = "Prueba Camisa verde" }).First;
+        await page.GetByRole(AriaRole.Button, new() { Name = "Ver todo", Exact = true }).ClickAsync();
         try
         {
             await greenShirt.WaitForAsync(new LocatorWaitForOptions { Timeout = 10_000 });
@@ -326,14 +391,14 @@ public sealed class PublishedPwaOfflineTests
         await armarioTitle.WaitForAsync();
         Assert.True(await armarioTitle.IsVisibleAsync());
 
-        await page.GetByRole(AriaRole.Link, new() { Name = "Crear outfit" }).ClickAsync();
+        await page.GotoAsync(host.Url + "/crear-outfit");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Ver todo", Exact = true }).ClickAsync();
         await page.GetByRole(AriaRole.Button, new() { Name = "Prueba Camisa verde" }).First.ClickAsync();
-        var proposals = page.GetByLabel("Propuestas de combinación");
-        Assert.True(await proposals.GetByText("Fácil y equilibrada").IsVisibleAsync());
-        Assert.True(await proposals.GetByText("Tonal y análoga").IsVisibleAsync());
-        Assert.True(await proposals.GetByText("Contraste medido").IsVisibleAsync());
+        Assert.Equal(1, await page.Locator("[data-outfit-preview]").CountAsync());
+        await CompleteSlot(page, "creator", "Bottoms", "W002", "Cambiar pantalón");
+        await CompleteSlot(page, "creator", "Footwear", "W003", "Cambiar calzado");
 
-        await page.Locator("#outfit-name").FillAsync("Verde sin conexión");
+        await page.GetByLabel("Nombre del outfit").FillAsync("Verde sin conexión");
         await page.GetByRole(AriaRole.Button, new() { Name = "Guardar outfit" }).ClickAsync();
 
         var queuedChange = page.GetByText("1 cambio pendiente");

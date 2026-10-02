@@ -1,0 +1,22 @@
+@implements IDisposable
+@if (_pending is not null)
+{
+    <section class="inline-confirmation discard-guard" role="alert" tabindex="-1">
+        <p>Tienes cambios sin guardar. ¿Quieres descartarlos?</p>
+        <button type="button" class="button button-primary" @onclick="() => Resolve(false)">Seguir editando</button>
+        <button type="button" class="button button-quiet" @onclick="() => Resolve(true)">Descartar cambios</button>
+    </section>
+}
+@code {
+    [Parameter] public bool HasChanges { get; set; }
+    private TaskCompletionSource<bool>? _pending;
+    public Task<bool> ConfirmLeaveAsync()
+    {
+        if (!HasChanges) return Task.FromResult(true);
+        if (_pending is not null) return _pending.Task;
+        _pending = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        StateHasChanged(); return _pending.Task;
+    }
+    private void Resolve(bool discard) { var pending = _pending; _pending = null; pending?.TrySetResult(discard); }
+    public void Dispose() => _pending?.TrySetResult(false);
+}
