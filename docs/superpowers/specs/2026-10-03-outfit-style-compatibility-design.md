@@ -2,7 +2,7 @@
 
 Fecha: 2026-10-03
 
-Estado: propuesta funcional aprobada en conversación; especificación pendiente de revisión. No autoriza todavía implementar ni publicar.
+Estado: especificación aprobada por el usuario el 2026-10-03. Autoriza preparar el plan; la implementación espera la revisión del plan y la selección de ejecución. La publicación se confirma por separado.
 
 ## 1. Resultado esperado
 
