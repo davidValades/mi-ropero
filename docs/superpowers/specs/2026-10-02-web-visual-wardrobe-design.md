@@ -2,7 +2,7 @@
 
 Fecha: 2026-10-02
 
-Estado: diseño conversacional aprobado; especificación pendiente de revisión del usuario. No autoriza todavía la implementación ni la publicación.
+Estado: especificación revisada y aprobada por el usuario. Autoriza preparar el plan; la implementación espera la revisión de ese plan y la selección de ejecución. La publicación se confirma por separado.
 
 ## 1. Objetivo y alcance
 
