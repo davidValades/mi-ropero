@@ -105,10 +105,11 @@ public sealed class WardrobeFeaturesTests
         Assert.DoesNotContain(OutfitRecommendationEngine.GetFor(pants, wardrobe), x => x.Item.Id == dirty.Id);
         var outfit = CompleteOutfitEngine.GetFor(pants, wardrobe).First();
         Assert.True(outfit.IsComplete);
-        Assert.Equal(4, outfit.Items.Count);
+        Assert.Equal(3, outfit.Items.Count);
         Assert.Contains(pants, outfit.Items);
         Assert.DoesNotContain(dirty, outfit.Items);
-        Assert.Equal(4, outfit.Items.Select(x => GarmentTaxonomy.GroupFor(x.Category)).Distinct().Count());
+        Assert.Equal(3, outfit.Items.Select(x => GarmentTaxonomy.GroupFor(x.Category)).Distinct().Count());
+        Assert.DoesNotContain(outfit.Items, i => i.Id == jacket.Id);
         pants.Availability = Availability.Retired;
         Assert.Empty(CompleteOutfitEngine.GetFor(pants, wardrobe));
     }

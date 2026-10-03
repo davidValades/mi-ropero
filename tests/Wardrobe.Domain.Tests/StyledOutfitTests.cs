@@ -57,7 +57,8 @@ public class StyledOutfitTests
         var anchor=Item("P","Chino",ColorFamily.Navy);
         var proposal=StyledOutfitEngine.GetFor(anchor,[anchor,Item("T","Camisa",ColorFamily.Mustard),Item("S","Zapatos",ColorFamily.Burgundy)])[2];
         Assert.Equal(2,proposal.Outfit.Items.Count);
-        Assert.Contains(CategoryGroup.Footwear,proposal.Outfit.MissingGroups);
+        Assert.Single(proposal.Outfit.MissingGroups);
+        Assert.False(proposal.Outfit.IsComplete);
         Assert.True(proposal.StyleAvailable);
     }
     [Fact]

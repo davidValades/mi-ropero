@@ -30,35 +30,20 @@ public sealed record CompleteOutfit(IReadOnlyList<ClothingItem> Items, IReadOnly
 
 public static class CompleteOutfitEngine
 {
-    private static readonly CategoryGroup[] Required = [CategoryGroup.Tops, CategoryGroup.Bottoms, CategoryGroup.Footwear];
-
     public static IReadOnlyList<CompleteOutfit> GetFor(ClothingItem anchor, IReadOnlyCollection<ClothingItem> wardrobe)
     {
         if (anchor.Availability != Availability.Available) return [];
-        var anchorGroup = GarmentTaxonomy.GroupFor(anchor.Category);
-        var slots = Required.Append(CategoryGroup.Outerwear).Where(g => g != anchorGroup).ToArray();
-        var candidates = wardrobe.Where(i => i.Id != anchor.Id && i.Availability == Availability.Available).ToArray();
         var results = new List<CompleteOutfit>();
         var signatures = new HashSet<string>();
+        var previous = new HashSet<string>(StringComparer.Ordinal);
         for (var variant = 0; variant < 3; variant++)
         {
-            var selected = new List<ClothingItem> { anchor };
-            var varied = false;
-            foreach (var slot in slots)
-            {
-                var ranked = candidates.Where(i => GarmentTaxonomy.GroupFor(i.Category) == slot)
-                    .OrderByDescending(i => selected.Sum(s => ColorHarmony.Score(
-                        GarmentColor.For(s), GarmentColor.For(i))))
-                    .ThenBy(i => i.Id, StringComparer.Ordinal).ToArray();
-                if (ranked.Length == 0) continue;
-                var index = !varied && ranked.Length > 1 ? variant % ranked.Length : 0;
-                if (ranked.Length > 1) varied = true;
-                selected.Add(ranked[index]);
-            }
-            selected = selected.OrderBy(i => GarmentTaxonomy.GroupFor(i.Category)).ToList();
-            var signature = string.Join("|", selected.Select(i => i.Id));
-            if (signatures.Add(signature)) results.Add(new CompleteOutfit(selected,
-                Required.Where(g => !selected.Any(i => GarmentTaxonomy.GroupFor(i.Category) == g)).ToArray()));
+            var outfit = OutfitProposalSearch.Find(anchor, wardrobe, OutfitStyleRules.DefaultOccasion(anchor.StyleProfile), null,
+                previousSelectionIds: previous).Outfit;
+            var signature = string.Join("|", outfit.Items.Select(i => i.Id).Order(StringComparer.Ordinal));
+            if (!signatures.Add(signature)) break;
+            results.Add(outfit);
+            previous.UnionWith(outfit.Items.Select(i => i.Id));
         }
         return results;
     }

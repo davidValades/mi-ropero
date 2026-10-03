@@ -34,7 +34,7 @@ public sealed class OutfitComposer
         _referenceId = anchor.Id;
         var group = GarmentTaxonomy.GroupFor(anchor.Category);
         _selected[group] = anchor; _locked.Add(group);
-        foreach (var slot in ActiveSlots.Where(g => g != CategoryGroup.Outerwear && g != group)) Change(slot);
+        ApplySearch(OutfitProposalSearch.Find(anchor, wardrobe, Occasion, null));
     }
 
     public ClothingItem? Selected(CategoryGroup group) => _selected.GetValueOrDefault(group);
@@ -123,16 +123,31 @@ public sealed class OutfitComposer
         return true;
     }
 
-    public int ChangeUnlocked()
+    public int ChangeUnlocked(PaletteIntent? intent = null)
     {
-        var count = 0;
-        foreach (var group in ActiveSlots)
+        if (Reference is not { } anchor) return 0;
+        var before = Build();
+        var result = OutfitProposalSearch.Find(anchor, _wardrobe, Occasion, intent,
+            _selected.Where(p => IsLocked(p.Key)).Select(p => p.Value).ToArray(),
+            before.Items.Select(i => i.Id).ToArray(), Selected(CategoryGroup.Outerwear) is not null);
+        var assessment = OutfitStyleRules.Assess(Occasion, anchor, result.Outfit.Items);
+        if (!assessment.IsCompatible || intent.HasValue && !result.PaletteAvailable ||
+            result.Outfit.MissingGroups.Count > before.MissingGroups.Count ||
+            StyleAssessment.IsCompatible && assessment.AffinityPenalty > StyleAssessment.AffinityPenalty) return 0;
+        return ApplySearch(result);
+    }
+
+    private int ApplySearch(OutfitSearchResult result)
+    {
+        var changed = 0;
+        foreach (var slot in ActiveSlots.Where(slot => !IsLocked(slot)))
         {
-            // Choosing no jacket is intentional; changing the other pieces must not add one.
-            if (group == CategoryGroup.Outerwear && Selected(group) is null) continue;
-            if (Change(group)) count++;
+            var next = result.Outfit.Items.FirstOrDefault(i => GarmentTaxonomy.GroupFor(i.Category) == slot);
+            if (next?.Id == Selected(slot)?.Id) continue;
+            if (next is null) _selected.Remove(slot); else _selected[slot] = next;
+            changed++;
         }
-        return count;
+        return changed;
     }
 
     public CompleteOutfit Build()
