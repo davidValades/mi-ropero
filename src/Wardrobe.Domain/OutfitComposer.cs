@@ -14,7 +14,7 @@ public sealed class OutfitComposer
     private string? _referenceId;
     private bool _occasionExplicit;
     public OutfitOccasion Occasion { get; private set; } = OutfitOccasion.Daily;
-    private ClothingItem? Reference => _selected.Values.FirstOrDefault(i => i.Id == _referenceId)
+    public ClothingItem? Reference => _selected.Values.FirstOrDefault(i => i.Id == _referenceId)
         ?? _selected.Values.OrderBy(i => i.Id, StringComparer.Ordinal).FirstOrDefault();
     public OutfitStyleAssessment StyleAssessment => Reference is { } anchor
         ? OutfitStyleRules.Assess(Occasion, anchor, _selected.Values.ToArray())

@@ -26,6 +26,7 @@ public partial class MainWindow
     {
         AvailabilityBox.ItemsSource = FeatureOptions.Availabilities;
         SleeveBox.ItemsSource = FeatureOptions.Sleeves;
+        StyleProfileBox.ItemsSource = FeatureOptions.StyleProfiles;
         SeasonBox.ItemsSource = FeatureOptions.Seasons;
         PrimaryColorBox.ItemsSource = new[] { new FeatureOption(null, "Automático · según descripción"), new FeatureOption(ColorFamily.Unknown, "Sin identificar") }
             .Concat(ColorGuideOptions.All.Select(c => new FeatureOption(c.Family, c.Label)));
@@ -116,7 +117,7 @@ public partial class MainWindow
         var id = _selectedItem?.Id;
         var fields = new[] { BrandBox, ModelBox, ColorsBox, SecondaryColorsBox, UsesBox, PriceBox, PurchaseYearBox, NotesBox, SizeBox, MaterialsBox, FitBox };
         var text = fields.Select(f => f.Text).ToArray();
-        var choices = new[] { CategoryBox, ConditionBox, AvailabilityBox, SleeveBox, PrimaryColorBox };
+        var choices = new[] { CategoryBox, ConditionBox, AvailabilityBox, SleeveBox, PrimaryColorBox, StyleProfileBox };
         var values = choices.Select(c => c.SelectedValue).ToArray();
         var season = SeasonBox.Text;
         LoadCatalog();
@@ -138,6 +139,8 @@ public sealed record FeatureOption(object? Value, string Label);
 
 public static class FeatureOptions
 {
+    public static FeatureOption[] StyleProfiles { get; } = Enum.GetValues<GarmentStyleProfile>().Select(value => new FeatureOption(value, GarmentStyle.Label(value))).ToArray();
+    public static FeatureOption[] Occasions { get; } = Enum.GetValues<OutfitOccasion>().Select(value => new FeatureOption(value, OutfitOccasionLabels.Label(value))).ToArray();
     public static FeatureOption[] Availabilities { get; } = [new(Availability.Available, "En el armario · disponible"),
         new(Availability.Laundry, "Para lavar"), new(Availability.Repair, "En reparación"), new(Availability.Retired, "Retirada")];
     public static FeatureOption[] Sleeves { get; } = [new(SleeveLength.Unknown, "Sin indicar / no aplica"),

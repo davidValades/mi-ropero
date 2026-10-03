@@ -7,6 +7,7 @@ namespace Wardrobe.App;
 public partial class WardrobeDashboard
 {
     private OutfitComposer? _composer;
+    private bool _renderingOccasion;
 
     private void InitializeBuilder(ClothingItem? anchor)
     {
@@ -29,6 +30,12 @@ public partial class WardrobeDashboard
     private void RenderBuilder()
     {
         if (_composer is null) return;
+        _renderingOccasion = true;
+        OccasionBox.SelectedValue = _composer.Occasion;
+        _renderingOccasion = false;
+        var assessment = _composer.StyleAssessment;
+        StyleWarningText.Text = assessment.IsCompatible ? "" : assessment.Reason + " Puedes conservar tu selección manual.";
+        StyleWarningText.Visibility = assessment.IsCompatible ? Visibility.Collapsed : Visibility.Visible;
         BuilderSlots.Children.Clear();
         foreach (var group in OutfitComposer.Slots)
         {
@@ -39,7 +46,7 @@ public partial class WardrobeDashboard
             var selected = _composer.Selected(group);
             var candidates = _composer.Candidates(group);
             var picker = new Button { Tag = group, Content = "Elegir prenda", DataContext = selected,
-                ToolTip = "Elegir " + GroupLabel(group), IsEnabled = !_composer.IsLocked(group) };
+                ToolTip = "Elegir " + GroupLabel(group), IsEnabled = !_composer.IsLocked(group) && _composer.EligibleCandidates(group).Count > 0 };
             System.Windows.Automation.AutomationProperties.SetName(picker,
                 (selected is null ? "Elegir " : "Cambiar ") + GroupLabel(group) + (_composer.IsLocked(group) ? " · fijada" : ""));
             picker.Click += (_, _) => OpenGarmentPicker(group, picker);
@@ -72,8 +79,20 @@ public partial class WardrobeDashboard
         BuilderSummary.Text = outfit.IsComplete ? "Outfit completo · listo para guardar." :
             "Conjunto parcial · falta: " + string.Join(", ", outfit.MissingGroups.Select(GroupLabel)) + ". Puedes guardar las piezas elegidas.";
         SaveBuiltOutfitButton.IsEnabled = outfit.Items.Count > 0;
-        ShufflePiecesButton.IsEnabled = OutfitComposer.Slots.Any(g => !_composer.IsLocked(g) &&
-            (g != CategoryGroup.Outerwear || _composer.Selected(g) is not null) && _composer.Candidates(g).Any(i => i.Id != _composer.Selected(g)?.Id));
+        var reference = _composer.Reference;
+        var alternative = reference is null ? null : OutfitProposalSearch.Find(reference, _store.GetAll(), _composer.Occasion, null,
+            OutfitComposer.Slots.Where(_composer.IsLocked).Select(_composer.Selected).OfType<ClothingItem>().ToArray(),
+            outfit.Items.Select(item => item.Id).ToHashSet(), _composer.Selected(CategoryGroup.Outerwear) is not null);
+        ShufflePiecesButton.IsEnabled = alternative is not null && alternative.Outfit.MissingGroups.Count <= outfit.MissingGroups.Count &&
+            OutfitStyleRules.Assess(_composer.Occasion, reference!, alternative.Outfit.Items).IsCompatible &&
+            !alternative.Outfit.Items.Select(item => item.Id).ToHashSet().SetEquals(outfit.Items.Select(item => item.Id));
+    }
+
+    private void Occasion_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (_renderingOccasion || _composer is null || OccasionBox.SelectedValue is not OutfitOccasion occasion) return;
+        _composer.SetOccasion(occasion);
+        RefreshOutfits();
     }
 
     private Button? _pickerOpener;
@@ -94,8 +113,10 @@ public partial class WardrobeDashboard
         var candidates = _composer.RecommendedCandidates(group).Where(candidate => current.TryGetValue(candidate.Item.Id, out var item) &&
             item.Availability == Availability.Available && GarmentTaxonomy.GroupFor(item.Category) == group)
             .Select(candidate => candidate with { Item = current[candidate.Item.Id] }).ToArray();
+        var manual = _composer.EligibleCandidates(group).Where(item => current.TryGetValue(item.Id, out var latest) &&
+            latest.Availability == Availability.Available && GarmentTaxonomy.GroupFor(latest.Category) == group).Select(item => current[item.Id]).ToArray();
         var picker = new GarmentPicker(candidates, _composer.Selected(group)?.Id, GroupLabel(group),
-            item => PhotoStrip([item]), _store.GetFavoriteItemIds(), PickerHarmonyContext(group));
+            item => PhotoStrip([item]), _store.GetFavoriteItemIds(), PickerHarmonyContext(group), manual);
         picker.CancelRequested += (_, _) => TryDismissGarmentPicker();
         picker.ChooseRequested += (_, id) => BuilderAction(() =>
         {

@@ -35,6 +35,7 @@ public partial class WardrobeDashboard : UserControl
         _anchor = anchor;
         _backupRoot = Path.Combine(Path.GetDirectoryName(photosRoot)!, "backups");
         InitializeComponent();
+        OccasionBox.ItemsSource = FeatureOptions.Occasions;
         _ready = true;
         MaintenanceTab.Visibility = management ? Visibility.Visible : Visibility.Collapsed;
         Sections.SelectedIndex = !management && selectedTab == 3 ? 1 : selectedTab;
@@ -74,7 +75,7 @@ public partial class WardrobeDashboard : UserControl
             return;
         }
         AnchorText.Text = "Propuestas a partir de " + new ItemRow(anchor, _photosRoot).Title;
-        var outfits = StyledOutfitEngine.GetFor(anchor, _store.GetAll());
+        var outfits = StyledOutfitEngine.GetFor(anchor, _store.GetAll(), occasion: _composer!.Occasion);
         if (outfits.Count == 0)
         {
             OutfitCards.Children.Add(Label("Para proponer estilos, la prenda base debe estar disponible, tener un color principal conocido y ser una pieza de conjunto. Puedes volver al editor y elegir las piezas manualmente."));
@@ -112,7 +113,7 @@ public partial class WardrobeDashboard : UserControl
                 var wardrobe = _store.GetAll();
                 if (outfit.Items.Any(i => !wardrobe.Any(c => c.Id == i.Id && c.Availability == Availability.Available && c.Category == i.Category)))
                     throw new InvalidOperationException("Alguna pieza ya no está disponible. Vuelve a abrir las propuestas.");
-                var draft = new OutfitComposer(wardrobe, null);
+                var draft = new OutfitComposer(wardrobe, null, _composer!.Occasion);
                 foreach (var item in outfit.Items) draft.Choose(GarmentTaxonomy.GroupFor(item.Category), item.Id);
                 draft.SetLocked(GarmentTaxonomy.GroupFor(anchor.Category), true);
                 _composer = draft;

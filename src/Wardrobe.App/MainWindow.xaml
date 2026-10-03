@@ -516,6 +516,9 @@
                                     <ComboBox x:Name="SleeveBox" Margin="0,6,0,14" DisplayMemberPath="Label" SelectedValuePath="Value" />
                                 </StackPanel>
                             </Grid>
+                            <TextBlock Text="Estilo de la prenda" Foreground="{StaticResource MutedBrush}" />
+                            <ComboBox x:Name="StyleProfileBox" Margin="0,6,0,6" DisplayMemberPath="Label" SelectedValuePath="Value" AutomationProperties.Name="Estilo de la prenda" />
+                            <TextBlock Text="Según el diseño y el uso real, no la marca. Si no estás seguro, déjala Sin revisar." FontSize="11" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,14" />
                             <TextBlock Text="Ocasiones / usos" Foreground="{StaticResource MutedBrush}" />
                             <TextBox x:Name="UsesBox" Margin="0,6,0,14" ToolTip="Ejemplo: diario, oficina, verano" />
                             <TextBlock Text="Notas" Foreground="{StaticResource MutedBrush}" />

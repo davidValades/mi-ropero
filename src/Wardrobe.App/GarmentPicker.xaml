@@ -100,7 +100,11 @@
             <TextBlock x:Name="HarmonyGuideText" TextWrapping="Wrap" Foreground="{StaticResource InkBrush}"/>
         </Border>
         <StackPanel x:Name="PickerStrategyPanel" Grid.Row="4" Margin="0,0,0,4" Visibility="Collapsed">
-            <TextBlock Text="Elige cómo quieres combinar" FontWeight="SemiBold" Margin="0,0,0,8"/>
+            <WrapPanel Margin="0,0,0,8">
+                <RadioButton x:Name="RecommendationsButton" Content="Recomendadas" GroupName="picker-mode" Style="{StaticResource PickerStrategyChip}" />
+                <RadioButton x:Name="ManualCatalogButton" Content="Ver todas las prendas" GroupName="picker-mode" Style="{StaticResource PickerStrategyChip}" />
+            </WrapPanel>
+            <TextBlock x:Name="StrategyHeading" Text="Elige cómo quieres combinar" FontWeight="SemiBold" Margin="0,0,0,8"/>
             <WrapPanel x:Name="PickerStrategyFilters"/>
         </StackPanel>
         <TextBlock x:Name="ResultsText" Grid.Row="5" Margin="0,0,0,8" AutomationProperties.LiveSetting="Polite"/>

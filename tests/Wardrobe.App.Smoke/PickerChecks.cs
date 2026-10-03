@@ -22,6 +22,7 @@ internal static partial class Program
     private static void PickerChoose(WardrobeDashboard dashboard, CategoryGroup group, string id)
     {
         var picker = OpenPicker(dashboard, group);
+        if (picker.FindName("ManualCatalogButton") is RadioButton manual) { manual.IsChecked = true; Pump(); }
         Descendants<Button>(picker).Single(b => Equals(b.Content, "Elegir") && Equals(b.Tag, id)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
     }
 
@@ -76,6 +77,7 @@ internal static partial class Program
             "Garment filters preserve the manually expanded color strategies");
         allStrategies.IsChecked = true; Pump();
         chips.Children.OfType<RadioButton>().Single(button => Equals(button.Content, "Todos")).IsChecked = true; Pump();
+        ((RadioButton)picker.FindName("ManualCatalogButton")).IsChecked = true; Pump();
         var cancel = (Button)picker.FindName("CancelButton");
         cancel.Focus(); cancel.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next)); Pump();
         Require(picker.IsKeyboardFocusWithin, "Tab after the last picker control stays in the modal");
@@ -130,6 +132,7 @@ internal static partial class Program
         var alternative = expected.First(i => i.Id != before[CategoryGroup.Tops]);
         picker = OpenPicker(dashboard, CategoryGroup.Tops);
         alternative.Availability = Availability.Laundry; store.Save(alternative);
+        ((RadioButton)picker.FindName("ManualCatalogButton")).IsChecked = true; Pump();
         Descendants<Button>(picker).Single(b => Equals(b.Content, "Elegir") && Equals(b.Tag, alternative.Id)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
         Require(OutfitComposer.Slots.All(g => PickerSelection(dashboard, g) == before[g]) && ((TextBlock)picker.FindName("ResultsText")).Text.Contains("ya no"),
             "Choosing rechecks local availability and leaves draft unchanged when the garment became unavailable");

@@ -50,6 +50,7 @@ public partial class MainWindow
             "Talla: " + (item.Size ?? "sin indicar"),
             "Tejido / composición: " + (item.Materials ?? "sin indicar"),
             "Corte / ajuste: " + (item.Fit ?? "sin indicar"),
+            "Estilo: " + GarmentStyle.Label(item.StyleProfile),
             $"{ConditionOptions.LabelFor(item.Condition)} · {FeatureOptions.AvailabilityLabel(item.Availability)}",
             $"Compra: {item.PurchaseYear?.ToString() ?? "sin indicar"} · Precio: {(item.Price is decimal price ? price.ToString("0.00") + " €" : "sin indicar")}",
             string.IsNullOrWhiteSpace(item.Season) ? null : "Temporada: " + item.Season,
@@ -116,6 +117,7 @@ public partial class MainWindow
         NotesBox.Text = item.Notes ?? "";
         AvailabilityBox.SelectedValue = item.Availability;
         SleeveBox.SelectedValue = item.SleeveLength;
+        StyleProfileBox.SelectedValue = item.StyleProfile;
         SeasonBox.Text = item.Season ?? "";
     }
 
@@ -123,7 +125,7 @@ public partial class MainWindow
         CategoryBox.SelectedValue, BrandBox.Text, ModelBox.Text, PurchaseYearBox.Text, ConditionBox.SelectedValue,
         ColorsBox.Text, PrimaryColorBox.SelectedValue, SecondaryColorsBox.Text, UsesBox.Text, PriceBox.Text,
         NotesBox.Text, AvailabilityBox.SelectedValue, SleeveBox.SelectedValue, SeasonBox.Text,
-        SizeBox.Text, MaterialsBox.Text, FitBox.Text
+        SizeBox.Text, MaterialsBox.Text, FitBox.Text, StyleProfileBox.SelectedValue
     });
 
     private ClothingItem ReadEditor()
@@ -158,6 +160,7 @@ public partial class MainWindow
         item.Season = NullIfEmpty(SeasonBox.Text);
         item.SleeveLength = SleeveBox.SelectedValue is SleeveLength sleeve ? sleeve : SleeveLength.Unknown;
         item.Availability = AvailabilityBox.SelectedValue is Availability availability ? availability : Availability.Available;
+        item.SetStyleProfile(StyleProfileBox.SelectedValue is GarmentStyleProfile profile ? profile : GarmentStyleProfile.Unknown);
         return item;
     }
 

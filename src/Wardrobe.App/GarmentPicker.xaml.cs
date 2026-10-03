@@ -9,6 +9,8 @@ public partial class GarmentPicker : UserControl
 {
     private static readonly PaletteIntent[] StrategyIntents = [PaletteIntent.Balanced, PaletteIntent.Related, PaletteIntent.Accent];
     private readonly IReadOnlyList<OutfitCandidate> _candidates;
+    private readonly IReadOnlyList<OutfitCandidate> _manualCandidates;
+    private bool _manual;
     private readonly string? _selectedId;
     private readonly Func<ClothingItem, FrameworkElement> _photo;
     private string? _subtype;
@@ -32,13 +34,15 @@ public partial class GarmentPicker : UserControl
     }
 
     public GarmentPicker(IReadOnlyList<OutfitCandidate> candidates, string? selectedId, string groupLabel,
-        Func<ClothingItem, FrameworkElement> photo, IReadOnlySet<string>? favoriteIds = null, string? harmonyContext = null)
+        Func<ClothingItem, FrameworkElement> photo, IReadOnlySet<string>? favoriteIds = null, string? harmonyContext = null,
+        IReadOnlyList<ClothingItem>? manualCandidates = null)
     {
         _candidates = candidates;
+        _manualCandidates = manualCandidates?.Select(item => new OutfitCandidate(item, 0, OutfitHarmony.Unrated, "Selección manual.")).ToArray() ?? candidates;
         _selectedId = selectedId;
         _photo = photo;
         _favoriteIds = favoriteIds ?? new HashSet<string>();
-        _usesHarmonyOrdering = !string.IsNullOrWhiteSpace(harmonyContext);
+        _usesHarmonyOrdering = manualCandidates is not null || !string.IsNullOrWhiteSpace(harmonyContext);
         InitializeComponent();
         TitleText.Text = "Elegir prenda · " + groupLabel;
         HarmonyGuide.Visibility = _usesHarmonyOrdering ? Visibility.Visible : Visibility.Collapsed;
@@ -47,11 +51,11 @@ public partial class GarmentPicker : UserControl
             ? $"Combina con {harmonyContext}. Empieza por Fácil y equilibrada para neutros; Tonal y análoga reúne opciones Monocromática y Análoga; usa Contraste medido para un acento. Abre Todas si quieres compararlas."
             : "";
         ColorFilter.Items.Add(new ComboBoxItem { Content = "Todos los colores" });
-        foreach (var color in candidates.Select(candidate => GarmentColor.For(candidate.Item)).Distinct().OrderBy(c => c))
+        foreach (var color in _manualCandidates.Select(candidate => GarmentColor.For(candidate.Item)).Distinct().OrderBy(c => c))
             ColorFilter.Items.Add(new ComboBoxItem { Content = ColorGuideOptions.All.FirstOrDefault(c => c.Family == color)?.Label ?? "Sin color conocido", Tag = color });
         ColorFilter.SelectedIndex = 0;
         AddSubtype("Todos", null);
-        foreach (var category in candidates.Select(candidate => candidate.Item.Category).Distinct().OrderBy(c => c)) AddSubtype(category, category);
+        foreach (var category in _manualCandidates.Select(candidate => candidate.Item.Category).Distinct().OrderBy(c => c)) AddSubtype(category, category);
         ((RadioButton)SubtypeChips.Children[0]).IsChecked = true;
         if (_usesHarmonyOrdering) RenderStrategyFilters();
         SearchBox.TextChanged += (_, _) => RenderTiles();
@@ -60,11 +64,21 @@ public partial class GarmentPicker : UserControl
         FavoriteOnlyFilter.Unchecked += (_, _) => RenderTiles();
         CancelButton.Click += (_, _) => CancelRequested?.Invoke(this, EventArgs.Empty);
         Loaded += (_, _) => FocusSearch();
+        RecommendationsButton.Checked += (_, _) => SetManualMode(false);
+        ManualCatalogButton.Checked += (_, _) => SetManualMode(true);
+        RecommendationsButton.IsChecked = true;
         RenderTiles();
     }
 
     public void FocusSearch() => SearchBox.Focus();
     public void ShowError(string message) => ResultsText.Text = message;
+
+    private void SetManualMode(bool manual)
+    {
+        _manual = manual;
+        StrategyHeading.Visibility = PickerStrategyFilters.Visibility = manual ? Visibility.Collapsed : Visibility.Visible;
+        RenderTiles();
+    }
 
     private void AddSubtype(string label, string? category)
     {
@@ -80,7 +94,7 @@ public partial class GarmentPicker : UserControl
         _strategyGroups.Clear();
         var color = (ColorFilter.SelectedItem as ComboBoxItem)?.Tag as ColorFamily?;
         var query = SearchBox.Text.Trim();
-        var matches = _candidates.Where(candidate =>
+        var matches = (_manual ? _manualCandidates : _candidates).Where(candidate =>
         {
             var item = candidate.Item;
             return (_subtype is null || item.Category == _subtype) &&
@@ -88,11 +102,12 @@ public partial class GarmentPicker : UserControl
                 (color is null || GarmentColor.For(item) == color) &&
                 $"{item.Brand} {item.Model} {item.Colors}".Contains(query, StringComparison.OrdinalIgnoreCase);
         }).ToArray();
-        var ordering = _usesHarmonyOrdering ? " · ordenadas por compatibilidad cromática" : "";
+        var ordering = _usesHarmonyOrdering && !_manual ? " · ordenadas por estilo y compatibilidad cromática" : "";
         ResultsText.Text = matches.Length == 0 ? $"0 prendas{ordering} · No hay coincidencias. Prueba otros filtros." :
             $"{matches.Length} prendas disponibles{ordering}";
-        if (_usesHarmonyOrdering)
+        if (_usesHarmonyOrdering && !_manual)
         {
+            if (_candidates.Count == 0) ResultsText.Text = "Faltan prendas revisadas para esta combinación. Puedes usar Ver todas las prendas.";
             RenderStrategyGroups(matches);
             return;
         }
