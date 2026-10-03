@@ -1,21 +1,39 @@
 @inject PwaWardrobeState Wardrobe
 <section class="piece-picker" id="@(IdPrefix + "-picker")" tabindex="-1" aria-label="Alternativas de @Label(Slot)">
     <div class="section-heading-inline"><h3>Elegir @Label(Slot).ToLowerInvariant()</h3><button class="icon-button" type="button" aria-label="Cerrar alternativas" @onclick="OnCancel">×</button></div>
+    <div class="picker-modes strategy-filters" role="group" aria-label="Modo de selección">
+        <button type="button" class="filter-chip @(!_manual ? "is-active" : "")" aria-pressed="@(!_manual ? "true" : "false")" @onclick="() => _manual = false">Recomendadas</button>
+        <button type="button" class="filter-chip @(_manual ? "is-active" : "")" aria-pressed="@(_manual ? "true" : "false")" @onclick="() => _manual = true">Ver todas las prendas</button>
+    </div>
+    @if (_manual)
+    {
+        <p class="muted">Elección manual, sin filtro de estilo ni armonía.</p>
+        <div class="garment-grid">
+            @foreach (var item in Session.Composer!.EligibleCandidates(Slot))
+            {
+                if (Wardrobe.FindGarmentSnapshot(item.Id) is { } snapshot)
+                { <GarmentCard Garment="snapshot" CardId="@($"{IdPrefix}-candidate-{Slot}-{snapshot.Id}")" OnActivate="_ => OnSelect.InvokeAsync(snapshot.Id)" /> }
+            }
+        </div>
+    }
+    else
+    {
     <div class="strategy-filters" role="group" aria-label="Armonías">
-        <button type="button" class="filter-chip @(_all ? "is-active" : "")" aria-pressed="@(_all ? "true" : "false")" @onclick="() => _all = true">@if (_all) { <span data-selected-marker aria-hidden="true">✓ </span> }Todas</button>
+        <button type="button" class="filter-chip @(_all ? "is-active" : "")" aria-pressed="@(_all ? "true" : "false")" @onclick="() => _all = true">@if (_all) { <span data-selected-marker aria-hidden="true">✓ </span> }Todas las armonías</button>
         @foreach (var intent in Intents)
         {
             var selected = !_all && _intent == intent;
             <button type="button" class="filter-chip @(selected ? "is-active" : "")" aria-pressed="@(selected ? "true" : "false")" @onclick="() => Filter(intent)">@if (selected) { <span data-selected-marker aria-hidden="true">✓ </span> }@StyleLabel(intent)</button>
         }
     </div>
+    @if (Session.Composer!.RecommendedCandidates(Slot).Count == 0) { <p class="notice">Faltan prendas revisadas para esta combinación.</p> }
     @foreach (var intent in Intents.Where(i => _all || i == _intent))
     {
         var candidates = Session.Composer!.RecommendedCandidates(Slot).Where(i => StrategyFor(i.Harmony) == intent).ToArray();
         <details class="proposal-group" open>
             <summary>@StyleLabel(intent) · @candidates.Length</summary>
             @if (candidates.Length == 0) { <p class="muted">No hay prendas disponibles en este grupo.</p> }
-            @if (intent is null) { <p class="muted">Sin color conocido: elige manualmente.</p> }
+            @if (intent is null) { <p class="muted">Estilo compatible; color pendiente de registrar.</p> }
             <div class="garment-grid">
                 @foreach (var candidate in candidates)
                 {
@@ -25,6 +43,7 @@
             </div>
         </details>
     }
+    }
 </section>
 @code {
     [Parameter, EditorRequired] public OutfitEditorSession Session { get; set; } = default!;
@@ -33,6 +52,7 @@
     [Parameter] public EventCallback<string> OnSelect { get; set; }
     [Parameter] public EventCallback OnCancel { get; set; }
     private bool _all;
+    private bool _manual;
     private PaletteIntent? _intent = PaletteIntent.Balanced;
     private static readonly PaletteIntent?[] Intents = [PaletteIntent.Balanced, PaletteIntent.Related, PaletteIntent.Accent, null];
     private void Filter(PaletteIntent? intent) { _all = false; _intent = intent; }

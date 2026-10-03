@@ -13,11 +13,21 @@
     else if (_session.Composer is { } composer)
     {
         <div class="editor-heading"><h3>@(_session.Mode == OutfitEditMode.Edit ? "Editar outfit" : "Tu outfit")</h3><span class="style-status">@(_session.ActiveStyle is null ? "Personalizado" : OutfitPiecePicker.StyleLabel(_session.ActiveStyle))</span></div>
-        <div class="strategy-filters" role="group" aria-label="Estilo del outfit">
+        <div class="occasion-controls">
+            <span class="control-caption">Ocasión</span>
+            <div class="strategy-filters" role="group" aria-label="Ocasión">
+                @foreach (var occasion in Enum.GetValues<OutfitOccasion>())
+                {
+                    var selected = _session.Occasion == occasion;
+                    <button type="button" class="filter-chip @(selected ? "is-active" : "")" aria-pressed="@(selected ? "true" : "false")" @onclick="() => Occasion(occasion)">@if (selected) { <span data-selected-marker aria-hidden="true">✓ </span> }@OutfitOccasionLabels.Label(occasion)</button>
+                }
+            </div>
+        </div>
+        <div class="strategy-filters" role="group" aria-label="Armonía de color">
             @foreach (var intent in new[] { PaletteIntent.Balanced, PaletteIntent.Related, PaletteIntent.Accent })
             {
                 var proposal = _session.Proposals.FirstOrDefault(p => p.Intent == intent);
-                <button type="button" class="filter-chip @(_session.ActiveStyle == intent ? "is-active" : "")" aria-pressed="@(_session.ActiveStyle == intent ? "true" : "false")" disabled="@(proposal is null || !proposal.StyleAvailable)" @onclick="() => Apply(intent)">@OutfitPiecePicker.StyleLabel(intent)</button>
+                <button type="button" class="filter-chip @(_session.ActiveStyle == intent ? "is-active" : "")" aria-pressed="@(_session.ActiveStyle == intent ? "true" : "false")" disabled="@(proposal is null || !proposal.StyleAvailable)" @onclick="() => Apply(intent)">@if (_session.ActiveStyle == intent) { <span data-selected-marker aria-hidden="true">✓ </span> }@OutfitPiecePicker.StyleLabel(intent)</button>
             }
         </div>
         @if (_session.Proposals.Any(proposal => !proposal.StyleAvailable))
@@ -27,7 +37,7 @@
                 { <p>@OutfitPiecePicker.StyleLabel(proposal.Intent): @proposal.Explanation</p> }
             </details>
         }
-        <details class="modal-harmony-guide"><summary>Cómo combinar</summary><p>Fácil: neutros que dejan destacar la base. Tonal: colores cercanos. Contraste: un acento con el resto equilibrado. También cuentan el tejido y la ocasión.</p>
+        <details class="modal-harmony-guide"><summary>Cómo combinar</summary><p>Elige primero Diario, Arreglado o Deportivo. Después prueba Fácil (neutros), Tonal (tonos cercanos) o Contraste (un acento). Otra combinación mantiene ese modo y la base; puede cambiar una sola pieza. Ver todas te permite una elección manual.</p>
         @if (_session.ActiveStyle is { } style) { <p>@_session.Proposals.FirstOrDefault(p => p.Intent == style)?.Explanation</p> }</details>
         <div class="editor-preview" data-outfit-preview>
             @foreach (var slot in composer.ActiveSlots)
@@ -44,7 +54,7 @@
                             <StudioPhoto Photo="@(snapshot?.Photos.FirstOrDefault(p => p.Role == PhotoRole.Front))" Alt="@(snapshot?.Model ?? OutfitPiecePicker.Label(slot))" />
                         </button>
                     }
-                    <p>@(snapshot?.Model ?? (slot == CategoryGroup.Outerwear ? "Sin abrigo" : "Elige una pieza"))</p>
+                    <p>@PieceLabel(snapshot, slot)</p>
                     @if (composer.IsLocked(slot)) { <span class="fixed-base">Base fijada</span> }
                     else
                     {
@@ -56,6 +66,7 @@
             }
         </div>
         <button type="button" class="button button-quiet" @onclick="Shuffle">Otra combinación</button>
+        @if (_session.StyleAssessment is { IsCompatible: false } assessment) { <p class="notice style-notice" data-style-notice>@assessment.Reason</p> }
         @foreach (var issue in _session.Issues) { <p class="notice notice-error">@issue</p> }
         @if (!composer.Build().IsComplete) { <p class="notice">Falta: @string.Join(", ", composer.Build().MissingGroups.Select(OutfitPiecePicker.Label)).</p> }
         @if (_editing is { } editing) { <OutfitPiecePicker @key="editing" Session="_session" Slot="editing" IdPrefix="@IdPrefix" OnSelect="id => Choose(editing, id)" OnCancel="ClosePicker" /> }
@@ -97,10 +108,14 @@
     }
     private async Task BeforeNavigationAsync(LocationChangingContext context) { if (!await RequestLeaveAsync()) context.PreventNavigation(); }
     private void Apply(PaletteIntent intent) { _session.ApplyStyle(intent); _editing = null; _message = null; }
+    private void Occasion(OutfitOccasion occasion) { _session.SetOccasion(occasion); _message = null; _error = false; }
+    private static string PieceLabel(GarmentSnapshot? item, CategoryGroup slot) => item is null
+        ? slot == CategoryGroup.Outerwear ? "Sin abrigo" : "Elige una pieza"
+        : !string.IsNullOrWhiteSpace(item.Model) ? item.Model : string.Join(" · ", new[] { item.Category, item.Brand }.Where(s => !string.IsNullOrWhiteSpace(s)));
     private void Edit(CategoryGroup slot) { _editing = slot; _message = null; _pendingFocus = IdPrefix + "-picker"; }
     private void ClosePicker() { if (_editing is { } slot) _pendingFocus = $"{IdPrefix}-piece-{slot}"; _editing = null; }
     private void Choose(CategoryGroup slot, string? id) { _session.Choose(slot, id); _editing = null; _message = null; _pendingFocus = $"{IdPrefix}-piece-{slot}"; }
-    private void Shuffle() { _editing = null; _message = _session.ChangeUnlocked() == 0 ? "No hay otra combinación disponible." : null; }
+    private void Shuffle() { _editing = null; _error = false; _message = _session.ChangeUnlocked() == 0 ? _session.ActiveStyle is { } style ? $"No hay otra combinación disponible dentro de {OutfitPiecePicker.StyleLabel(style)}." : "No hay otra combinación disponible." : null; }
     private void Repair(GarmentSnapshot item) { _session.RepairBase(item.Id); _pendingFocus = IdPrefix + "-editor"; }
     private async Task SaveAsync()
     {

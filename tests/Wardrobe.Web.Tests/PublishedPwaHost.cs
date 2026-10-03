@@ -173,7 +173,8 @@ internal sealed class PublishedPwaHost : IAsyncDisposable
                 SleeveLength.Unknown, null, false, null, 1,
                 element.TryGetProperty("withoutPhoto", out var withoutPhoto) && withoutPhoto.GetBoolean()
                     ? []
-                    : [new PhotoSnapshot($"{id}/front.png", PhotoRole.Front, "front.png", $"original/{id}/front.png", sha256, imageBytes, "image/png")]);
+                    : [new PhotoSnapshot($"{id}/front.png", PhotoRole.Front, "front.png", $"original/{id}/front.png", sha256, imageBytes, "image/png")],
+                element.TryGetProperty("styleProfile", out var style) ? (GarmentStyleProfile)style.GetInt32() : GarmentStyleProfile.Casual);
         }).ToArray();
     }
 

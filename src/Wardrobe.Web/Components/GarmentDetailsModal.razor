@@ -15,6 +15,7 @@
                         <div><dt>Color</dt><dd>@(Garment.Colors ?? Garment.PrimaryColor?.ToString() ?? "Sin registrar")</dd></div>
                         <div><dt>Talla</dt><dd>@(Garment.Size ?? "Sin registrar")</dd></div>
                         <div><dt>Tejido</dt><dd>@(Garment.Materials ?? "Sin registrar")</dd></div>
+                        <div><dt>Estilo</dt><dd>@GarmentStyle.Label(Garment.StyleProfile)</dd></div>
                         <div><dt>Estado</dt><dd>@Garment.Condition</dd></div>
                         <div><dt>Año de compra</dt><dd>@(Garment.PurchaseYear?.ToString() ?? "Sin registrar")</dd></div>
                     </dl>

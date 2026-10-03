@@ -10,7 +10,7 @@ using Xunit;
 
 namespace Wardrobe.Web.Tests;
 
-public sealed class PublishedPwaOfflineTests
+public sealed partial class PublishedPwaOfflineTests
 {
     [Fact]
     public async Task StudioPhotoCannotReuseOldImageAfterMissingOrDelayedLoad()
@@ -151,7 +151,7 @@ public sealed class PublishedPwaOfflineTests
             await dialog.GetByRole(AriaRole.Button, new() { Name = "Crear outfit con esta prenda" }).ClickAsync();
             Assert.Equal(1, await dialog.Locator("[data-outfit-preview]").CountAsync());
             await dialog.GetByRole(AriaRole.Button, new() { Name = "Añadir abrigo opcional" }).ClickAsync();
-            await dialog.GetByRole(AriaRole.Button, new() { Name = "Todas", Exact = true }).ClickAsync();
+            await dialog.GetByRole(AriaRole.Button, new() { Name = "Todas las armonías", Exact = true }).ClickAsync();
             await dialog.Locator("#modal-candidate-Outerwear-W006").ClickAsync();
             Assert.Equal("W006", await dialog.Locator("[data-slot='Outerwear']").GetAttributeAsync("data-garment-id"));
             await dialog.GetByRole(AriaRole.Button, new() { Name = "Quitar abrigo", Exact = true }).ClickAsync();
@@ -483,7 +483,7 @@ public sealed class PublishedPwaOfflineTests
             await Capture(page, "visual-garment-modal");
             await page.GetByRole(AriaRole.Button, new() { Name = "Crear outfit con esta prenda" }).ClickAsync();
             await page.GetByRole(AriaRole.Button, new() { Name = "Cambiar parte de arriba", Exact = true }).ClickAsync();
-            await page.GetByRole(AriaRole.Button, new() { Name = "Todas", Exact = true }).ClickAsync();
+            await page.GetByRole(AriaRole.Button, new() { Name = "Todas las armonías", Exact = true }).ClickAsync();
             await Capture(page, "visual-piece-picker");
             await page.Locator("#modal-candidate-Tops-W005").ClickAsync();
             await page.GetByRole(AriaRole.Button, new() { Name = "Cerrar detalle", Exact = true }).ClickAsync();
@@ -580,7 +580,7 @@ public sealed class PublishedPwaOfflineTests
     private static async Task CompleteSlot(IPage page, string prefix, string slot, string id, string action)
     {
         await page.GetByRole(AriaRole.Button, new() { Name = action, Exact = true }).ClickAsync();
-        await page.GetByRole(AriaRole.Button, new() { Name = "Todas", Exact = true }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Ver todas las prendas", Exact = true }).ClickAsync();
         await page.Locator($"#{prefix}-candidate-{slot}-{id}").ClickAsync();
     }
 
@@ -614,13 +614,13 @@ public sealed class PublishedPwaOfflineTests
             await page.Locator("#base-W002").ClickAsync();
             await page.GetByRole(AriaRole.Button, new() { Name = "Cambiar parte de arriba", Exact = true }).ClickAsync();
             var picker = page.Locator(".piece-picker");
-            var all = picker.GetByRole(AriaRole.Button, new() { Name = "Todas", Exact = true });
+            var all = picker.GetByRole(AriaRole.Button, new() { Name = "Todas las armonías", Exact = true });
             await all.ClickAsync();
             await Assertions.Expect(all).ToHaveAttributeAsync("aria-pressed", "true");
             Assert.Equal(1, await picker.Locator("[data-selected-marker]").CountAsync());
             await picker.GetByRole(AriaRole.Button, new() { Name = "Tonal", Exact = true }).ClickAsync();
             await Assertions.Expect(all).ToHaveAttributeAsync("aria-pressed", "false");
-            Assert.Equal(1, await picker.Locator("[aria-pressed='true']").CountAsync());
+            Assert.Equal(1, await picker.GetByRole(AriaRole.Group, new() { Name = "Armonías", Exact = true }).Locator("[aria-pressed='true']").CountAsync());
         });
     }
 

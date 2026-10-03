@@ -205,6 +205,11 @@ body { color: var(--ink); }
 .composer-slot-heading span { color: var(--muted); font-size: .75rem; font-weight: 750; }
 .strategy-filters { display: flex; gap: .45rem; margin-top: .85rem; overflow-x: auto; padding-bottom: .35rem; scrollbar-width: none; }
 .strategy-filters::-webkit-scrollbar { display: none; }
+.occasion-controls { margin-top: .85rem; }
+.control-caption { color: var(--muted); font-size: .875rem; }
+.occasion-controls .strategy-filters, .picker-modes { flex-wrap: wrap; overflow: visible; }
+.occasion-controls .strategy-filters { margin-top: .35rem; }
+.style-notice { border-left: 3px solid var(--forest); font-size: .875rem; }
 .candidate-strategies { display: grid; gap: .55rem; margin-top: .4rem; }
 .candidate-strategy { background: #fbfaf6; border: 1px solid #e4e8e2; border-radius: .9rem; overflow: hidden; }
 .strategy-heading { align-items: center; background: transparent; border: 0; color: var(--ink); cursor: pointer; display: flex; font: inherit; gap: .75rem; justify-content: space-between; min-height: 4rem; padding: .8rem .9rem; text-align: left; width: 100%; }
