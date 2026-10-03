@@ -1,0 +1,72 @@
+@using Microsoft.JSInterop
+@inject IJSRuntime Javascript
+@implements IAsyncDisposable
+<div class="outfit-mode-selector">
+    <button id="@(IdPrefix + "-mode")" type="button" class="mode-trigger" aria-label="@("Modo de combinación: " + OutfitPiecePicker.StyleLabel(Value))"
+        aria-haspopup="menu" aria-expanded="@(_open ? "true" : "false")" aria-controls="@(_open ? IdPrefix + "-mode-menu" : null)" disabled="@Disabled" @onclick="Toggle" @onkeydown="KeyDown">
+        @OutfitPiecePicker.StyleLabel(Value)<span aria-hidden="true">⌄</span>
+    </button>
+    @if (_open)
+    {
+        <div class="mode-menu-dismiss" aria-hidden="true" @onclick="Close" @onclick:stopPropagation="true"></div>
+        <div class="mode-menu" id="@(IdPrefix + "-mode-menu")" role="menu" aria-label="Modo de combinación" @onkeydown="KeyDown" @onkeydown:stopPropagation="true">
+            @foreach (var intent in Intents)
+            {
+                <button id="@($"{IdPrefix}-mode-{intent}")" type="button" role="menuitemradio" aria-checked="@(Value == intent ? "true" : "false")"
+                    tabindex="@(_focus == intent ? 0 : -1)" @onclick="() => SelectAsync(intent)">
+                    <span>@OutfitPiecePicker.StyleLabel(intent) @if (Value == intent) { <span aria-hidden="true">✓</span> }</span>
+                    <small>@Description(intent)</small>
+                </button>
+            }
+        </div>
+    }
+</div>
+@code {
+    [Parameter] public PaletteIntent Value { get; set; }
+    [Parameter] public EventCallback<PaletteIntent> ValueChanged { get; set; }
+    [Parameter] public string IdPrefix { get; set; } = "editor";
+    [Parameter] public bool Disabled { get; set; }
+    private static readonly PaletteIntent[] Intents = [PaletteIntent.Balanced, PaletteIntent.Related, PaletteIntent.Accent];
+    private bool _open;
+    private PaletteIntent _focus;
+    private string? _pendingFocus;
+    private static string Description(PaletteIntent intent) => intent switch
+    {
+        PaletteIntent.Related => "Tonos cercanos",
+        PaletteIntent.Accent => "Un toque de color",
+        _ => "Neutros que encajan"
+    };
+    protected override void OnParametersSet() { if (Disabled) _open = false; }
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender) await Javascript.InvokeVoidAsync("wardrobeUi.prepareModeKeys", IdPrefix + "-mode");
+        if (!_open) await Javascript.InvokeVoidAsync("wardrobeUi.releaseModeMenu", IdPrefix + "-mode-menu");
+        if (_pendingFocus is not { } id) return;
+        _pendingFocus = null;
+        if (_open) await Javascript.InvokeVoidAsync("wardrobeUi.prepareModeMenu", IdPrefix + "-mode-menu", IdPrefix + "-mode");
+        await Javascript.InvokeVoidAsync("wardrobeUi.focusById", id);
+    }
+    private void Toggle()
+    {
+        if (_open) Close();
+        else { _open = true; _focus = Value; _pendingFocus = $"{IdPrefix}-mode-{_focus}"; }
+    }
+    private void Close() { _open = false; _pendingFocus = IdPrefix + "-mode"; }
+    public async ValueTask DisposeAsync() => await Javascript.InvokeVoidAsync("wardrobeUi.releaseModeMenu", IdPrefix + "-mode-menu");
+    private async Task SelectAsync(PaletteIntent intent) { Close(); await ValueChanged.InvokeAsync(intent); }
+    private void KeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape" && _open) { Close(); return; }
+        if (e.Key == "Tab") { _open = false; return; }
+        if (e.Key is not ("ArrowDown" or "ArrowUp" or "Home" or "End") || Disabled) return;
+        if (!_open) { Toggle(); return; }
+        var index = Array.IndexOf(Intents, _focus);
+        _focus = e.Key switch
+        {
+            "Home" => Intents[0], "End" => Intents[^1],
+            "ArrowUp" => Intents[(index + Intents.Length - 1) % Intents.Length],
+            _ => Intents[(index + 1) % Intents.Length]
+        };
+        _pendingFocus = $"{IdPrefix}-mode-{_focus}";
+    }
+}

@@ -1,6 +1,7 @@
 @inject PwaWardrobeState Wardrobe
 @using Microsoft.JSInterop
 @inject IJSRuntime Javascript
+@implements IAsyncDisposable
 <NavigationLock ConfirmExternalNavigation="@_session.IsDirty" OnBeforeInternalNavigation="BeforeNavigationAsync" />
 <div class="outfit-editor" id="@(IdPrefix + "-editor")" tabindex="-1">
     <DiscardChangesGuard @ref="_guard" HasChanges="@_session.IsDirty" />
@@ -23,28 +24,13 @@
                 }
             </div>
         </div>
-        <div class="strategy-filters" role="group" aria-label="Armonía de color">
-            @foreach (var intent in new[] { PaletteIntent.Balanced, PaletteIntent.Related, PaletteIntent.Accent })
-            {
-                var proposal = _session.Proposals.FirstOrDefault(p => p.Intent == intent);
-                <button type="button" class="filter-chip @(_session.ActiveStyle == intent ? "is-active" : "")" aria-pressed="@(_session.ActiveStyle == intent ? "true" : "false")" disabled="@(proposal is null || !proposal.StyleAvailable)" @onclick="() => Apply(intent)">@if (_session.ActiveStyle == intent) { <span data-selected-marker aria-hidden="true">✓ </span> }@OutfitPiecePicker.StyleLabel(intent)</button>
-            }
-        </div>
-        @if (_session.Proposals.Any(proposal => !proposal.StyleAvailable))
-        {
-            <details class="modal-harmony-guide"><summary>Estilos no disponibles</summary>
-                @foreach (var proposal in _session.Proposals.Where(proposal => !proposal.StyleAvailable))
-                { <p>@OutfitPiecePicker.StyleLabel(proposal.Intent): @proposal.Explanation</p> }
-            </details>
-        }
-        <details class="modal-harmony-guide"><summary>Cómo combinar</summary><p>Elige primero Diario, Arreglado o Deportivo. Después prueba Fácil (neutros), Tonal (tonos cercanos) o Contraste (un acento). Otra combinación mantiene ese modo y la base; puede cambiar una sola pieza. Ver todas te permite una elección manual.</p>
-        @if (_session.ActiveStyle is { } style) { <p>@_session.Proposals.FirstOrDefault(p => p.Intent == style)?.Explanation</p> }</details>
+        <details class="modal-harmony-guide"><summary>Cómo combinar</summary><p>Marca «Cambiar» en las prendas que quieras variar y elige Fácil, Tonal o Contraste en la barra inferior. Después pulsa el botón de cambio. La base y las prendas sin marcar se conservan; «Deshacer» recupera la propuesta anterior. Toca una foto para elegir manualmente.</p></details>
         <div class="editor-preview" data-outfit-preview>
             @foreach (var slot in composer.ActiveSlots)
             {
                 var item = composer.Selected(slot);
                 var snapshot = item is null ? null : Wardrobe.FindGarmentSnapshot(item.Id);
-                <div class="editor-piece" data-slot="@slot" data-garment-id="@item?.Id">
+                <div class="editor-piece @(_session.ChangeSlots.Contains(slot) ? "is-selected-for-change" : "") @(_session.LastChangedSlots.Contains(slot) ? _session.VariationRevision % 2 == 0 ? "piece-changed-even" : "piece-changed-odd" : "")" data-slot="@slot" data-garment-id="@item?.Id">
                     <h4>@OutfitPiecePicker.Label(slot)</h4>
                     @if (composer.IsLocked(slot))
                     { <StudioPhoto Photo="@(snapshot?.Photos.FirstOrDefault(p => p.Role == PhotoRole.Front))" Alt="@(snapshot?.Model ?? OutfitPiecePicker.Label(slot))" /> }
@@ -58,6 +44,11 @@
                     @if (composer.IsLocked(slot)) { <span class="fixed-base">Base fijada</span> }
                     else
                     {
+                        @if (_session.CanSelectChange(slot))
+                        {
+                            var marked = _session.ChangeSlots.Contains(slot);
+                            <button type="button" class="piece-change-toggle" data-select-change aria-label="@("Cambiar " + OutfitPiecePicker.Label(slot).ToLowerInvariant() + " en la combinación")" aria-pressed="@(marked ? "true" : "false")" disabled="@_saving" @onclick="() => ToggleChange(slot)"><span aria-hidden="true">@(marked ? "✓" : "+")</span> Cambiar</button>
+                        }
                         <button type="button" class="text-button" @onclick="() => Edit(slot)">@(slot == CategoryGroup.Outerwear && item is null ? "Añadir abrigo opcional" : "Cambiar " + OutfitPiecePicker.Label(slot).ToLowerInvariant())</button>
                         @if (slot == CategoryGroup.Outerwear && _session.IntendedIds.Any(id => Wardrobe.Local.Garments.TryGetValue(id, out var g) && GarmentTaxonomy.GroupFor(g.Category) == slot))
                         { <button type="button" class="text-button" @onclick="() => Choose(slot, null)">Quitar abrigo</button> }
@@ -78,8 +69,12 @@
         </form>
         <div class="editor-combination-bar" role="group" aria-label="Cambiar combinación">
             <div class="editor-combination-controls">
-                <span class="style-status" aria-live="polite" aria-atomic="true">@(_session.ActiveStyle is null ? "Personalizado" : OutfitPiecePicker.StyleLabel(_session.ActiveStyle))</span>
-                <button type="button" class="button button-primary" disabled="@_saving" @onclick="Shuffle">Otra combinación</button>
+                <OutfitModeSelector IdPrefix="@IdPrefix" Value="_session.VariationStyle" ValueChanged="PrepareMode" Disabled="@_saving" />
+                <button type="button" class="button button-primary" data-change-selected disabled="@(_saving || _session.ChangeSlots.Count == 0)" @onclick="Shuffle">@ChangeLabel</button>
+            </div>
+            <div class="editor-combination-tools">
+                <button type="button" class="text-button" disabled="@(_saving || composer.ActiveSlots.All(slot => !_session.CanSelectChange(slot)))" @onclick="SelectAll">@(_session.ChangeSlots.Count > 0 && composer.ActiveSlots.Where(_session.CanSelectChange).All(_session.ChangeSlots.Contains) ? "Desmarcar todas" : "Seleccionar todas")</button>
+                <button type="button" class="text-button" disabled="@(_saving || !_session.CanUndoVariation)" @onclick="Undo">Deshacer</button>
             </div>
             @if (_message is not null) { <p class="notice @(_error ? "notice-error" : "notice-success")" role="status">@_message</p> }
         </div>
@@ -102,9 +97,11 @@
     protected override void OnParametersSet() { if (!ReferenceEquals(_input, Session)) { _input = Session; _session = Session; _editing = null; _message = null; _changed = false; } }
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        await Javascript.InvokeVoidAsync("wardrobeUi.prepareCombinationBar", IdPrefix + "-editor");
         if (_pendingFocus is { } focus) { _pendingFocus = null; await Javascript.InvokeVoidAsync("wardrobeUi.focusById", focus); }
         else if (firstRender) await Javascript.InvokeVoidAsync("wardrobeUi.focusWithinDialogById", IdPrefix + "-editor");
     }
+    public async ValueTask DisposeAsync() => await Javascript.InvokeVoidAsync("wardrobeUi.releaseCombinationBar", IdPrefix + "-editor");
     public async Task<bool> RequestLeaveAsync()
     {
         if (_saving) return false;
@@ -112,7 +109,21 @@
         return await (_guard?.ConfirmLeaveAsync() ?? Task.FromResult(!_session.IsDirty));
     }
     private async Task BeforeNavigationAsync(LocationChangingContext context) { if (!await RequestLeaveAsync()) context.PreventNavigation(); }
-    private void Apply(PaletteIntent intent) { _session.ApplyStyle(intent); _editing = null; _message = null; }
+    private void PrepareMode(PaletteIntent intent) { _session.SelectVariationStyle(intent); _message = null; }
+    private void ToggleChange(CategoryGroup slot) { _session.SetChangeSelected(slot, !_session.ChangeSlots.Contains(slot)); _message = null; }
+    private void SelectAll()
+    {
+        if (_session.Composer!.ActiveSlots.Where(_session.CanSelectChange).All(_session.ChangeSlots.Contains))
+            foreach (var slot in _session.ChangeSlots) _session.SetChangeSelected(slot, false);
+        else _session.SelectAllChanges();
+        _message = null;
+    }
+    private string ChangeLabel => _session.ChangeSlots.Count switch
+    {
+        0 => "Elige qué cambiar",
+        1 => "Cambiar solo " + OutfitPiecePicker.Label(_session.ChangeSlots.Single()).ToLowerInvariant(),
+        _ => $"Cambiar {_session.ChangeSlots.Count} prendas"
+    };
     private void Occasion(OutfitOccasion occasion) { _session.SetOccasion(occasion); _message = null; _error = false; }
     private static string PieceLabel(GarmentSnapshot? item, CategoryGroup slot) => item is null
         ? slot == CategoryGroup.Outerwear ? "Sin abrigo" : "Elige una pieza"
@@ -120,7 +131,19 @@
     private void Edit(CategoryGroup slot) { _editing = slot; _message = null; _pendingFocus = IdPrefix + "-picker"; }
     private void ClosePicker() { if (_editing is { } slot) _pendingFocus = $"{IdPrefix}-piece-{slot}"; _editing = null; }
     private void Choose(CategoryGroup slot, string? id) { _session.Choose(slot, id); _editing = null; _message = null; _pendingFocus = $"{IdPrefix}-piece-{slot}"; }
-    private void Shuffle() { _editing = null; _error = false; _message = _session.ChangeUnlocked() == 0 ? _session.ActiveStyle is { } style ? $"No hay otra combinación disponible dentro de {OutfitPiecePicker.StyleLabel(style)}." : "No hay otra combinación disponible." : null; }
+    private void Shuffle()
+    {
+        _editing = null; _error = false;
+        _message = _session.ChangeSelected() == 0
+            ? $"No hay otra combinación disponible dentro de {OutfitPiecePicker.StyleLabel(_session.VariationStyle)}. Prueba otro modo o marca otra prenda; las demás siguen fijas."
+            : "Cambio aplicado. Las prendas sin marcar se han conservado.";
+    }
+    private void Undo()
+    {
+        _error = false; _editing = null;
+        _message = _session.UndoVariation() ? "Último cambio deshecho." : "No se puede recuperar esa propuesta; alguna prenda ya no está disponible.";
+        _pendingFocus = IdPrefix + "-mode";
+    }
     private void Repair(GarmentSnapshot item) { _session.RepairBase(item.Id); _pendingFocus = IdPrefix + "-editor"; }
     private async Task SaveAsync()
     {

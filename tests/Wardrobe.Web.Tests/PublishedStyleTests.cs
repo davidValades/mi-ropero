@@ -123,12 +123,11 @@ public sealed partial class PublishedPwaOfflineTests
         await WithStylePage(new(), async (page, context, host) =>
         {
             await OpenStyleCreator(page, host);
-            var tonal = page.GetByRole(AriaRole.Group, new() { Name = "Armonía de color", Exact = true })
-                .GetByRole(AriaRole.Button, new() { Name = "Tonal", Exact = false });
-            await tonal.ClickAsync();
+            await PickVariationMode(page, "Tonal");
+            await VariationBar(page).GetByRole(AriaRole.Button, new() { Name = "Seleccionar todas", Exact = true }).ClickAsync();
             var before = await page.Locator("[data-outfit-preview]").InnerHTMLAsync();
-            await page.GetByRole(AriaRole.Button, new() { Name = "Otra combinación", Exact = true }).ClickAsync();
-            await Assertions.Expect(tonal).ToHaveAttributeAsync("aria-pressed", "true");
+            await VariationAction(page).ClickAsync();
+            await Assertions.Expect(VariationBar(page).GetByRole(AriaRole.Button, new() { Name = "Modo de combinación: Tonal", Exact = true })).ToBeVisibleAsync();
             Assert.NotEqual(before, await page.Locator("[data-outfit-preview]").InnerHTMLAsync());
             await Assertions.Expect(page.Locator("[data-slot='Bottoms']")).ToHaveAttributeAsync("data-garment-id", "W002");
         });

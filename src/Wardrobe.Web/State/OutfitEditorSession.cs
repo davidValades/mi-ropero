@@ -19,6 +19,9 @@ public sealed class OutfitEditorSession
     private IReadOnlyCollection<ClothingItem>? _wardrobe;
     private IReadOnlyList<StyledOutfit>? _proposals;
     private string? _proposalKey;
+    private readonly HashSet<CategoryGroup> _changeSlots = [];
+    private VariationUndo? _variationUndo;
+    private sealed record VariationUndo(string[] BeforeIds, string[] AfterIds, IReadOnlyDictionary<CategoryGroup, string> BeforePieces, PaletteIntent? Style);
     private IReadOnlyCollection<ClothingItem> Wardrobe => _wardrobe ??= WebCatalogMapper.ToDomain(_catalog.Garments.Values);
     private static readonly CategoryGroup[] BasePriority = [CategoryGroup.Swimwear, CategoryGroup.Tops, CategoryGroup.Bottoms, CategoryGroup.Footwear, CategoryGroup.Outerwear];
 
@@ -33,6 +36,16 @@ public sealed class OutfitEditorSession
     public bool RequiresBaseRepair => Composer is null && !_blocked;
     public CategoryGroup? RequiredRepairGroup { get; private set; }
     public PaletteIntent? ActiveStyle { get; private set; }
+    // Preparing a variation is not an edit and is never persisted with the outfit.
+    public PaletteIntent VariationStyle { get; private set; } = PaletteIntent.Balanced;
+    public IReadOnlyCollection<CategoryGroup> ChangeSlots => _changeSlots.Where(CanSelectChange).Order().ToArray();
+    public IReadOnlyCollection<CategoryGroup> LastChangedSlots { get; private set; } = [];
+    public int VariationRevision { get; private set; }
+    public bool CanUndoVariation => CanEdit && Composer is not null && _variationUndo is { } undo &&
+        _intendedIds.Order().SequenceEqual(undo.AfterIds.Order()) &&
+        undo.BeforePieces.All(pair => Composer.ActiveSlots.Contains(pair.Key) &&
+            _catalog.Garments.TryGetValue(pair.Value, out var item) && !item.IsDeleted &&
+            GarmentTaxonomy.GroupFor(item.Category) == pair.Key && Composer.EligibleCandidates(pair.Key).Any(candidate => candidate.Id == pair.Value));
     public IReadOnlyList<string> IntendedIds => _intendedIds;
     public OutfitOccasion Occasion => _occasion ?? Composer?.Occasion ?? OutfitOccasion.Daily;
     public OutfitStyleAssessment? StyleAssessment => Composer?.StyleAssessment;
@@ -56,7 +69,76 @@ public sealed class OutfitEditorSession
         _occasion = occasion; _occasionExplicit = true;
         Composer?.SetOccasion(occasion);
         ActiveStyle = null; _proposals = null;
+        ClearVariationUndo();
     }
+
+    public bool CanSelectChange(CategoryGroup group) => CanEdit && Issues.Count == 0 && Composer is { } composer &&
+        composer.ActiveSlots.Contains(group) && !composer.IsLocked(group) && composer.Selected(group) is not null;
+
+    public void SetChangeSelected(CategoryGroup group, bool selected)
+    {
+        if (selected && CanSelectChange(group)) _changeSlots.Add(group);
+        else _changeSlots.Remove(group);
+    }
+
+    public void SelectAllChanges()
+    {
+        foreach (var group in Composer?.ActiveSlots ?? []) SetChangeSelected(group, true);
+    }
+
+    public void SelectVariationStyle(PaletteIntent intent)
+    {
+        if (!Enum.IsDefined(intent)) throw new ArgumentOutOfRangeException(nameof(intent));
+        VariationStyle = intent;
+    }
+
+    public int ChangeSelected()
+    {
+        var selected = ChangeSlots;
+        if (Composer is not { } composer || selected.Count == 0) return 0;
+        var before = _intendedIds.ToArray();
+        var previousStyle = ActiveStyle;
+        var locks = composer.ActiveSlots.ToDictionary(slot => slot, composer.IsLocked);
+        var previous = composer.ActiveSlots.ToDictionary(slot => slot, slot => composer.Selected(slot)?.Id);
+        try
+        {
+            // Only the marked pieces participate. This also protects empty optional slots.
+            foreach (var slot in composer.ActiveSlots.Where(slot => !selected.Contains(slot))) composer.SetLocked(slot, true);
+            var count = composer.ChangeUnlocked(VariationStyle);
+            if (count == 0) return 0;
+            // A variation replaces occupied slots; removing a coat is a separate manual action.
+            if (selected.Any(slot => composer.Selected(slot) is null))
+            {
+                foreach (var slot in selected) composer.Choose(slot, previous[slot]);
+                return 0;
+            }
+            UpdateUnlockedSelection();
+            ActiveStyle = VariationStyle;
+            _variationUndo = new(before, _intendedIds.ToArray(), previous.Where(pair => pair.Value is not null).ToDictionary(pair => pair.Key, pair => pair.Value!), previousStyle);
+            LastChangedSlots = composer.ActiveSlots.Where(slot => previous[slot] != composer.Selected(slot)?.Id).ToArray();
+            VariationRevision++;
+            return count;
+        }
+        finally
+        {
+            foreach (var slot in composer.ActiveSlots) composer.SetLocked(slot, locks[slot]);
+        }
+    }
+
+    public bool UndoVariation()
+    {
+        if (!CanUndoVariation || _variationUndo is not { } undo) return false;
+        var before = Composer!.ActiveSlots.ToDictionary(slot => slot, slot => Composer.Selected(slot)?.Id);
+        _intendedIds = undo.BeforeIds.ToArray();
+        ActiveStyle = undo.Style;
+        Rebuild();
+        _variationUndo = null;
+        LastChangedSlots = Composer!.ActiveSlots.Where(slot => before[slot] != Composer.Selected(slot)?.Id).ToArray();
+        VariationRevision++;
+        return true;
+    }
+
+    private void ClearVariationUndo() { _variationUndo = null; LastChangedSlots = []; }
 
     public static OutfitEditorSession Create(LocalWardrobeState catalog, string baseId)
     {
@@ -95,6 +177,8 @@ public sealed class OutfitEditorSession
         _intendedIds = _intendedIds.Where(id => id != replacingUnknown && (!_catalog.Garments.TryGetValue(id, out var item) || GarmentTaxonomy.GroupFor(item.Category) != group)).ToArray();
         if (garmentId is not null) _intendedIds = [.. _intendedIds, garmentId];
         ActiveStyle = null;
+        ClearVariationUndo();
+        if (!CanSelectChange(group)) _changeSlots.Remove(group);
         UpdateIssues();
     }
 
@@ -107,6 +191,8 @@ public sealed class OutfitEditorSession
             Composer.Choose(slot, proposal.Outfit.Items.FirstOrDefault(i => GarmentTaxonomy.GroupFor(i.Category) == slot)?.Id);
         CaptureSelection();
         ActiveStyle = intent;
+        VariationStyle = intent;
+        ClearVariationUndo();
         UpdateIssues();
         return true;
     }
@@ -116,14 +202,21 @@ public sealed class OutfitEditorSession
         if (!CanEdit || Composer is null) return 0;
         var count = Composer.ChangeUnlocked(ActiveStyle);
         if (count == 0) return 0;
-        foreach (var slot in Composer.ActiveSlots.Where(slot => !Composer.IsLocked(slot)))
+        ClearVariationUndo();
+        UpdateUnlockedSelection();
+        return count;
+    }
+
+    private void UpdateUnlockedSelection()
+    {
+        var composer = Composer!;
+        foreach (var slot in composer.ActiveSlots.Where(slot => !composer.IsLocked(slot)))
         {
-            var choice = Composer.Selected(slot)?.Id;
+            var choice = composer.Selected(slot)?.Id;
             _intendedIds = _intendedIds.Where(id => !_catalog.Garments.TryGetValue(id, out var item) || GarmentTaxonomy.GroupFor(item.Category) != slot).ToArray();
             if (choice is not null) _intendedIds = [.. _intendedIds, choice];
         }
         UpdateIssues();
-        return count;
     }
 
     public void RepairBase(string garmentId)
@@ -136,10 +229,16 @@ public sealed class OutfitEditorSession
         if (!_occasionExplicit) _occasion = null;
         RequiredRepairGroup = GarmentTaxonomy.GroupFor(item.Category);
         ActiveStyle = null;
+        _changeSlots.Clear(); ClearVariationUndo();
         Rebuild();
     }
 
-    public void Refresh(LocalWardrobeState catalog) { _catalog = catalog; _wardrobe = null; _proposals = null; Rebuild(); }
+    public void Refresh(LocalWardrobeState catalog)
+    {
+        _catalog = catalog; _wardrobe = null; _proposals = null; Rebuild();
+        _changeSlots.RemoveWhere(slot => !CanSelectChange(slot));
+        if (!CanUndoVariation) ClearVariationUndo();
+    }
     public void Reload(LocalWardrobeState catalog)
     {
         if (Source is null) throw new InvalidOperationException("Este borrador todavía no está guardado.");
@@ -148,7 +247,7 @@ public sealed class OutfitEditorSession
         _wardrobe = null; _proposals = null;
         if (!_occasionExplicit) _occasion = loaded.Occasion;
         _baseId = loaded._baseId; _intendedIds = loaded._intendedIds; RequiredRepairGroup = loaded.RequiredRepairGroup;
-        ActiveStyle = null; Rebuild(); _baseline = Fingerprint();
+        ActiveStyle = null; _changeSlots.Clear(); ClearVariationUndo(); Rebuild(); _baseline = Fingerprint();
     }
     public OutfitEditorSession CaptureForSave()
     {
@@ -162,7 +261,7 @@ public sealed class OutfitEditorSession
     {
         var unchanged = Fingerprint() == submitted.Fingerprint();
         Source = Clone(saved); Mode = OutfitEditMode.Edit;
-        if (unchanged) { Name = saved.Name; _intendedIds = saved.ItemIds.ToArray(); }
+        if (unchanged) { Name = saved.Name; _intendedIds = saved.ItemIds.ToArray(); ClearVariationUndo(); }
         // Acknowledge the persisted revision only, never edits made while CAS was pending.
         _baseline = Fingerprint(saved.Name, submitted._baseId, saved.ItemIds);
     }

@@ -35,6 +35,7 @@ public sealed partial class PublishedPwaOfflineTests
             await page.Locator("#base-W004").ClickAsync();
             await page.Locator("[data-outfit-preview]").WaitForAsync();
             await CompleteSlot(page, "creator", "Tops", "G0003", "Cambiar parte de arriba");
+            await VariationBar(page).GetByRole(AriaRole.Button, new() { Name = "Seleccionar todas", Exact = true }).ClickAsync();
             async Task<double> Measure() => await page.EvaluateAsync<double>("""
                 () => new Promise((resolve,reject) => {
                     const preview=document.querySelector('[data-outfit-preview]');
@@ -46,7 +47,7 @@ public sealed partial class PublishedPwaOfflineTests
                         observer.disconnect();clearTimeout(timer);resolve(performance.now()-started);
                     });
                     observer.observe(preview,{subtree:true,attributes:true,childList:true});
-                    [...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Otra combinación').click();
+                    document.querySelector('[data-change-selected]').click();
                 })
                 """);
             _ = await Measure();

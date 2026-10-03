@@ -172,7 +172,7 @@ public sealed partial class PublishedPwaOfflineTests
             await dialog.GetByLabel("Nombre del outfit").FillAsync("Playa sin conexión");
             await dialog.GetByRole(AriaRole.Button, new() { Name = "Guardar outfit", Exact = true }).ClickAsync();
             await dialog.GetByRole(AriaRole.Status).GetByText("Outfit guardado", new() { Exact = false }).WaitForAsync();
-            await dialog.GetByRole(AriaRole.Button, new() { Name = "Cambiar parte de arriba" }).ClickAsync();
+            await dialog.GetByRole(AriaRole.Button, new() { Name = "Cambiar parte de arriba", Exact = true }).ClickAsync();
             await dialog.GetByRole(AriaRole.Button, new() { Name = "Sin guía de color", Exact = true }).ClickAsync();
             Assert.Equal(0, await dialog.Locator("#modal-candidate-Tops-W009 img").CountAsync());
             Assert.Equal(1, await dialog.Locator("#modal-candidate-Tops-W009").CountAsync());
@@ -201,7 +201,8 @@ public sealed partial class PublishedPwaOfflineTests
             Assert.Equal(1, await page.Locator("[data-outfit-preview]").CountAsync());
             Assert.Equal("W002", await page.Locator("[data-slot='Bottoms']").GetAttributeAsync("data-garment-id"));
             await CompleteSlot(page, "creator", "Tops", "W005", "Cambiar parte de arriba");
-            await Assertions.Expect(page.GetByText("Personalizado", new() { Exact = true })).ToBeVisibleAsync();
+            // Manual choice is retained; the selector describes the NEXT variation, not this outfit.
+            await Assertions.Expect(VariationBar(page).GetByRole(AriaRole.Button, new() { Name = "Modo de combinación: Fácil", Exact = true })).ToBeVisibleAsync();
             Assert.Equal("W005", await page.Locator("[data-slot='Tops']").GetAttributeAsync("data-garment-id"));
             Assert.Equal(0, await page.GetByRole(AriaRole.Dialog).CountAsync());
         });

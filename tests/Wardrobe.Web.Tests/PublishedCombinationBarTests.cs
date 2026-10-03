@@ -31,7 +31,7 @@ public sealed partial class PublishedPwaOfflineTests
             else await OpenStyleCreator(page, host);
 
             if (largeText) await page.EvaluateAsync("document.documentElement.style.fontSize = '200%'");
-            var action = page.GetByRole(AriaRole.Button, new() { Name = "Otra combinación", Exact = true });
+            var action = VariationAction(page);
             await AssertCombinationActionReachable(action);
             await page.GetByRole(AriaRole.Button, new() { Name = "Cambiar parte de arriba", Exact = true }).ClickAsync();
             var picker = page.Locator(".piece-picker");
@@ -49,10 +49,10 @@ public sealed partial class PublishedPwaOfflineTests
         await WithStylePage(new() { ["W002"] = 3, ["W005"] = 3, ["W007"] = 3, ["W001"] = 0, ["W008"] = 0, ["W003"] = 0 }, async (page, context, host) =>
         {
             await OpenStyleCreator(page, host);
-            await page.GetByRole(AriaRole.Group, new() { Name = "Armonía de color", Exact = true })
-                .GetByRole(AriaRole.Button, new() { Name = "Tonal", Exact = false }).ClickAsync();
+            await PickVariationMode(page, "Tonal");
+            await VariationBar(page).GetByRole(AriaRole.Button, new() { Name = "Seleccionar todas", Exact = true }).ClickAsync();
             var bar = page.GetByRole(AriaRole.Group, new() { Name = "Cambiar combinación", Exact = true });
-            var action = bar.GetByRole(AriaRole.Button, new() { Name = "Otra combinación", Exact = true });
+            var action = VariationAction(page);
             var before = await page.Locator("[data-outfit-preview]").InnerHTMLAsync();
             await action.FocusAsync();
             await page.Keyboard.PressAsync("Enter");
@@ -69,16 +69,15 @@ public sealed partial class PublishedPwaOfflineTests
         await WithStylePage(new(), async (page, context, host) =>
         {
             await OpenStyleCreator(page, host);
-            var tonal = page.GetByRole(AriaRole.Group, new() { Name = "Armonía de color", Exact = true })
-                .GetByRole(AriaRole.Button, new() { Name = "Tonal", Exact = false });
-            await tonal.ClickAsync();
+            await PickVariationMode(page, "Tonal");
             var bar = page.GetByRole(AriaRole.Group, new() { Name = "Cambiar combinación", Exact = true });
-            await Assertions.Expect(bar.GetByText("Tonal", new() { Exact = true })).ToBeVisibleAsync();
+            await bar.GetByRole(AriaRole.Button, new() { Name = "Seleccionar todas", Exact = true }).ClickAsync();
+            var tonal = bar.GetByRole(AriaRole.Button, new() { Name = "Modo de combinación: Tonal", Exact = true });
+            await Assertions.Expect(tonal).ToBeVisibleAsync();
             var before = await page.Locator("[data-outfit-preview]").InnerHTMLAsync();
-            await bar.GetByRole(AriaRole.Button, new() { Name = "Otra combinación", Exact = true }).ClickAsync();
+            await VariationAction(page).ClickAsync();
             Assert.NotEqual(before, await page.Locator("[data-outfit-preview]").InnerHTMLAsync());
-            await Assertions.Expect(tonal).ToHaveAttributeAsync("aria-pressed", "true");
-            await Assertions.Expect(bar.GetByText("Tonal", new() { Exact = true })).ToBeVisibleAsync();
+            await Assertions.Expect(tonal).ToBeVisibleAsync();
             await Assertions.Expect(page.Locator("[data-slot='Bottoms']")).ToHaveAttributeAsync("data-garment-id", "W002");
         });
     }
@@ -160,7 +159,8 @@ public sealed partial class PublishedPwaOfflineTests
             await page.SetViewportSizeAsync(844, 390);
             var dialog = page.GetByRole(AriaRole.Dialog);
             await dialog.GetByRole(AriaRole.Button, new() { Name = "Editar", Exact = true }).ClickAsync();
-            var action = dialog.GetByRole(AriaRole.Button, new() { Name = "Otra combinación", Exact = true });
+            await dialog.GetByRole(AriaRole.Button, new() { Name = "Seleccionar todas", Exact = true }).ClickAsync();
+            var action = VariationAction(page);
             await AssertCombinationActionReachable(action);
             await dialog.GetByRole(AriaRole.Button, new() { Name = "Cambiar calzado", Exact = true }).ClickAsync();
             await page.Locator(".piece-picker .garment-card").Last.FocusAsync();
@@ -185,7 +185,12 @@ public sealed partial class PublishedPwaOfflineTests
             element => {
                 const r = element.getBoundingClientRect();
                 return JSON.stringify({bounds:r.toJSON(), viewport:[innerWidth,innerHeight],
-                    hit:document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)?.outerHTML});
+                    hit:document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)?.outerHTML,
+                    layout:[element.closest('.editor-combination-bar'),element.closest('.outfit-editor'),
+                        element.closest('.garment-modal'),document.querySelector('.app-navigation')].filter(Boolean).map(e=>({
+                            cls:e.className,box:e.getBoundingClientRect().toJSON(),bottom:getComputedStyle(e).bottom,
+                            padding:getComputedStyle(e).padding,position:getComputedStyle(e).position,
+                            gap:getComputedStyle(e).getPropertyValue('--editor-navigation-gap')}))});
             }
             """);
         Assert.True(reachable, "La acción debe quedar visible y libre de la navegación, el modal y otros controles después de hacer scroll. " + diagnostic);
