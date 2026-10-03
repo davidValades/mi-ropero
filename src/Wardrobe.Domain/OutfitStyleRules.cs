@@ -60,7 +60,7 @@ public static class OutfitStyleRules
         _ => profile != GarmentStyleProfile.Unknown
     };
 
-    private static bool Denied(GarmentStyleProfile a, GarmentStyleProfile b) =>
+    internal static bool Denied(GarmentStyleProfile a, GarmentStyleProfile b) =>
         a == GarmentStyleProfile.Training && b is GarmentStyleProfile.SmartCasual or GarmentStyleProfile.Dress ||
         b == GarmentStyleProfile.Training && a is GarmentStyleProfile.SmartCasual or GarmentStyleProfile.Dress ||
         a == GarmentStyleProfile.Beach && b == GarmentStyleProfile.Dress ||

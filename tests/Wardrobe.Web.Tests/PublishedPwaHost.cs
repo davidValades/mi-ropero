@@ -36,7 +36,7 @@ internal sealed class PublishedPwaHost : IAsyncDisposable
     public Guid DeviceId { get; }
     public string ServerDiagnostics => string.Join(Environment.NewLine, _serverLog);
 
-    public static async Task<PublishedPwaHost> StartAsync()
+    public static async Task<PublishedPwaHost> StartAsync(Dictionary<string, GarmentStyleProfile>? profiles = null)
     {
         var root = Path.Combine(Path.GetTempPath(), "wardrobe-pwa-test-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
@@ -50,7 +50,7 @@ internal sealed class PublishedPwaHost : IAsyncDisposable
             var ownerId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
             var deviceId = Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
             const string sessionToken = "test-session-only-token";
-            await SeedAsync(databasePath, blobRoot, ownerId, deviceId, sessionToken);
+            await SeedAsync(databasePath, blobRoot, ownerId, deviceId, sessionToken, profiles);
 
             var port = ReservePort();
             var url = $"http://127.0.0.1:{port}";
@@ -102,7 +102,8 @@ internal sealed class PublishedPwaHost : IAsyncDisposable
             throw new InvalidOperationException($"No se pudo publicar la PWA de prueba (código de salida {publish.ExitCode}).");
     }
 
-    private static async Task SeedAsync(string databasePath, string blobRoot, Guid ownerId, Guid deviceId, string sessionToken)
+    private static async Task SeedAsync(string databasePath, string blobRoot, Guid ownerId, Guid deviceId, string sessionToken,
+        Dictionary<string, GarmentStyleProfile>? profiles)
     {
         var options = new DbContextOptionsBuilder<WardrobeDbContext>()
             .UseSqlite($"Data Source={databasePath}")
@@ -131,8 +132,9 @@ internal sealed class PublishedPwaHost : IAsyncDisposable
             });
             db.MediaObjects.Add(new MediaObjectEntity { OwnerId = ownerId, Sha256 = sha256, ContentType = "image/png", Bytes = image.Length, CreatedAtUtc = now });
 
-            var garments = LoadFixtureGarments(sha256, image.Length);
-            for (var index = 0; index < garments.Count; index++)
+            var garments = LoadFixtureGarments(sha256, image.Length).Select(garment => profiles is not null && profiles.TryGetValue(garment.Id, out var profile)
+                ? garment with { StyleProfile = profile } : garment).ToArray();
+            for (var index = 0; index < garments.Length; index++)
             {
                 var garment = garments[index];
                 db.SyncRevisions.Add(new SyncRevisionEntity

@@ -60,43 +60,87 @@ public static class OutfitProposalSearch
                 return alternate is null || alternate.Id == ordered[0].Id ? new[] { ordered[0] } : [ordered[0], alternate];
             }).OrderBy(i => i.Id, StringComparer.Ordinal).ToArray()).ToArray();
         var selected = fixedPieces.ToList();
+        var colorFamilies = fixedPieces.Concat(pools.SelectMany(pool => pool)).Select(GarmentColor.For).Distinct().ToArray();
+        var scores = colorFamilies.ToDictionary(a => a, a => colorFamilies.ToDictionary(b => b, b => ColorHarmony.Score(a, b)));
+        int PairScore(ClothingItem a, ClothingItem b) => scores[GarmentColor.For(a)][GarmentColor.For(b)];
+        var penalties = pools.Select(pool => pool.Select(item =>
+            OutfitStyleRules.Assess(occasion, anchor, [item]).AffinityPenalty).ToArray()).ToArray();
+        var fixedScores = pools.Select(pool => pool.Select(item => fixedPieces.Sum(piece => PairScore(item, piece))).ToArray()).ToArray();
+        var selectedIndices = Enumerable.Repeat(-1, pools.Length).ToArray();
+        var pairScores = new Dictionary<(int First, int Second), int[,]>();
+        for (var first = 0; first < pools.Length; first++)
+        for (var second = first + 1; second < pools.Length; second++)
+        {
+            var matrix = new int[pools[first].Length, pools[second].Length];
+            for (var i = 0; i < pools[first].Length; i++)
+            for (var j = 0; j < pools[second].Length; j++) matrix[i,j] = PairScore(pools[first][i], pools[second][j]);
+            pairScores.Add((first, second), matrix);
+        }
+        var initialColor = 0;
+        for (var i = 0; i < fixedPieces.Length; i++)
+        for (var j = i + 1; j < fixedPieces.Length; j++) initialColor += PairScore(fixedPieces[i], fixedPieces[j]);
+        var remainingRequired = new int[pools.Length + 1];
+        for (var i = pools.Length - 1; i >= 0; i--) remainingRequired[i] = remainingRequired[i + 1] + (searchSlots[i] == CategoryGroup.Outerwear ? 0 : 1);
+        var fixedPaletteAllowed = fixedPieces.Where(item => item.Id != anchor.Id).All(PaletteAdmits);
         ClothingItem[]? best = null;
         (int Covered, int Palette, int Affinity, int Changed, int Coat, int Color, string Signature) bestRank = default;
-        void Visit(int depth)
+        void Visit(int depth, int covered, int penalty, int color, int accents, int related, bool hasNewId, bool coat)
         {
+            var maximumCoverage = covered + remainingRequired[depth];
+            if (best is not null && (maximumCoverage < bestRank.Covered ||
+                maximumCoverage == bestRank.Covered && bestRank.Palette == 1 && penalty > -bestRank.Affinity)) return;
             if (depth < pools.Length)
             {
-                foreach (var candidate in pools[depth])
+                for (var index = 0; index < pools[depth].Length; index++)
                 {
+                    var candidate = pools[depth][index];
+                    if (selected.Any(piece => OutfitStyleRules.Denied(piece.StyleProfile, candidate.StyleProfile))) continue;
+                    var nextAccents = accents + (ColorIntent(candidate) == PaletteIntent.Accent ? 1 : 0);
+                    if (intent == PaletteIntent.Accent && nextAccents > 1) continue;
+                    var nextColor = color + fixedScores[depth][index];
+                    for (var earlier = 0; earlier < depth; earlier++)
+                        if (selectedIndices[earlier] >= 0) nextColor += pairScores[(earlier, depth)][selectedIndices[earlier], index];
+                    selectedIndices[depth] = index;
                     selected.Add(candidate);
-                    var compatible = OutfitStyleRules.Assess(occasion, anchor, selected).IsCompatible;
-                    var accents = intent == PaletteIntent.Accent ? selected.Count(i => i.Id != anchor.Id && ColorIntent(i) == PaletteIntent.Accent) : 0;
-                    if (compatible && accents <= 1) Visit(depth + 1);
+                    Visit(depth + 1, covered + (searchSlots[depth] == CategoryGroup.Outerwear ? 0 : 1), penalty + penalties[depth][index],
+                        nextColor, nextAccents, related + (ColorIntent(candidate) == PaletteIntent.Related ? 1 : 0),
+                        hasNewId || !previous.Contains(candidate.Id), coat || searchSlots[depth] == CategoryGroup.Outerwear);
                     selected.RemoveAt(selected.Count - 1);
                 }
-                Visit(depth + 1);
+                selectedIndices[depth] = -1;
+                Visit(depth + 1, covered, penalty, color, accents, related, hasNewId, coat);
                 return;
             }
-            var outfit = Build(selected);
-            var affinity = OutfitStyleRules.Assess(occasion, anchor, outfit.Items).AffinityPenalty;
-            var color = 0;
-            for (var i = 0; i < outfit.Items.Count; i++)
-            for (var j = i + 1; j < outfit.Items.Count; j++)
-                color += ColorHarmony.Score(GarmentColor.For(outfit.Items[i]), GarmentColor.For(outfit.Items[j]));
-            var ids = outfit.Items.Select(i => i.Id).Order(StringComparer.Ordinal).ToArray();
-            var rank = (Covered: required.Length - outfit.MissingGroups.Count, Palette: PaletteValid(selected) ? 1 : 0,
-                Affinity: -affinity, Changed: previous.Count > 0 && !previous.SetEquals(ids) ? 1 : 0,
-                Coat: includeOptionalOuterwear && outfit.Items.Any(i => GarmentTaxonomy.GroupFor(i.Category) == CategoryGroup.Outerwear) ? 1 : 0,
-                Color: color, Signature: string.Join("|", ids));
+            var paletteAvailable = intent is null || fixedPaletteAllowed && intent switch
+            {
+                PaletteIntent.Balanced => selected.Count > 1,
+                PaletteIntent.Related => related > 0,
+                PaletteIntent.Accent => accents == 1,
+                _ => false
+            };
+            var rank = (Covered: covered, Palette: paletteAvailable ? 1 : 0, Affinity: -penalty,
+                Changed: previous.Count > 0 && (hasNewId || selected.Count != previous.Count) ? 1 : 0,
+                Coat: includeOptionalOuterwear && coat ? 1 : 0, Color: color, Signature: "");
+            if (best is not null && rank.Covered == bestRank.Covered && rank.Palette == bestRank.Palette && rank.Affinity == bestRank.Affinity &&
+                rank.Changed == bestRank.Changed && rank.Coat == bestRank.Coat && rank.Color == bestRank.Color)
+                rank.Signature = string.Join("|", selected.Select(item => item.Id).Order(StringComparer.Ordinal));
             bool Better() => best is null || rank.Covered != bestRank.Covered ? best is null || rank.Covered > bestRank.Covered :
                 rank.Palette != bestRank.Palette ? rank.Palette > bestRank.Palette :
                 rank.Affinity != bestRank.Affinity ? rank.Affinity > bestRank.Affinity :
                 rank.Changed != bestRank.Changed ? rank.Changed > bestRank.Changed :
                 rank.Coat != bestRank.Coat ? rank.Coat > bestRank.Coat :
                 rank.Color != bestRank.Color ? rank.Color > bestRank.Color : string.CompareOrdinal(rank.Signature, bestRank.Signature) < 0;
-            if (Better()) { best = outfit.Items.ToArray(); bestRank = rank; }
+            if (Better())
+            {
+                best = selected.ToArray();
+                rank.Signature = string.Join("|", selected.Select(item => item.Id).Order(StringComparer.Ordinal));
+                bestRank = rank;
+            }
         }
-        Visit(0);
+        Visit(0, required.Count(group => fixedPieces.Any(item => GarmentTaxonomy.GroupFor(item.Category) == group)), fixedAssessment.AffinityPenalty, initialColor,
+            fixedPieces.Count(item => item.Id != anchor.Id && ColorIntent(item) == PaletteIntent.Accent),
+            fixedPieces.Count(item => item.Id != anchor.Id && ColorIntent(item) == PaletteIntent.Related),
+            fixedPieces.Any(item => !previous.Contains(item.Id)), fixedPieces.Any(item => GarmentTaxonomy.GroupFor(item.Category) == CategoryGroup.Outerwear));
         var result = Build(best ?? fixedPieces);
         var available = PaletteValid(result.Items);
         var explanation = !available ? "No hay otra prenda revisada con la armonía solicitada. Se conservan las piezas compatibles." :

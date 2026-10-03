@@ -153,6 +153,22 @@ public sealed class OutfitProposalSearchTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void ThousandGarmentsWithCoatAnchorRemainResponsive()
+    {
+        var anchor = Item("A", "Chaqueta", color: ColorFamily.Navy);
+        var categories = new[] { "Camisa", "Chino", "Zapatos" };
+        var items = Enumerable.Range(0, 1000).Select(i => Item($"W{i:D4}", categories[i % 3],
+            (GarmentStyleProfile)(1 + i / 3 % 5), (ColorFamily)(1 + i / 15 % 19))).Prepend(anchor).ToArray();
+        _ = Search(anchor, items);
+        var timings = Enumerable.Range(0, 10).Select(_ =>
+        {
+            var watch = Stopwatch.StartNew(); var result = Search(anchor, items); watch.Stop();
+            Assert.True(result.Outfit.IsComplete); return watch.Elapsed.TotalMilliseconds;
+        }).Order().ToArray();
+        output.WriteLine($"1000 garments, fixed coat, 10 warmed searches, p95={timings[^1]:F1} ms");
+        Assert.True(timings[^1] < 500, $"Coat search p95: {timings[^1]:F1} ms");
+    }
+    [Fact]
     public void NoAlternativeInSelectedPaletteDoesNotFallBackToDifferentHarmony()
     {
         var anchor = Item("A", "Camisa", color: ColorFamily.Navy);

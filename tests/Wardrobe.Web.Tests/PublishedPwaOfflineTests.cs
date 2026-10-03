@@ -637,9 +637,10 @@ public sealed partial class PublishedPwaOfflineTests
         });
     }
 
-    private static async Task WithEditorPage(Func<IPage, IBrowserContext, PublishedPwaHost, Task> test)
+    private static async Task WithEditorPage(Func<IPage, IBrowserContext, PublishedPwaHost, Task> test,
+        Dictionary<string, Wardrobe.Domain.GarmentStyleProfile>? profiles = null)
     {
-        await using var host = await PublishedPwaHost.StartAsync();
+        await using var host = await PublishedPwaHost.StartAsync(profiles);
         using var playwright = await Playwright.CreateAsync();
         await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
         await using var context = await browser.NewContextAsync(new() { ViewportSize = new() { Width = 390, Height = 844 } });
