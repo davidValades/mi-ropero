@@ -14,6 +14,12 @@ public sealed class OutfitEditorSession
     private string[] _intendedIds = [];
     private string _baseline = "";
     private bool _blocked;
+    private OutfitOccasion? _occasion;
+    private bool _occasionExplicit;
+    private IReadOnlyCollection<ClothingItem>? _wardrobe;
+    private IReadOnlyList<StyledOutfit>? _proposals;
+    private string? _proposalKey;
+    private IReadOnlyCollection<ClothingItem> Wardrobe => _wardrobe ??= WebCatalogMapper.ToDomain(_catalog.Garments.Values);
     private static readonly CategoryGroup[] BasePriority = [CategoryGroup.Swimwear, CategoryGroup.Tops, CategoryGroup.Bottoms, CategoryGroup.Footwear, CategoryGroup.Outerwear];
 
     private OutfitEditorSession(LocalWardrobeState catalog) => _catalog = catalog;
@@ -28,13 +34,35 @@ public sealed class OutfitEditorSession
     public CategoryGroup? RequiredRepairGroup { get; private set; }
     public PaletteIntent? ActiveStyle { get; private set; }
     public IReadOnlyList<string> IntendedIds => _intendedIds;
-    public IReadOnlyList<StyledOutfit> Proposals => Composer?.AnchorId is { } id && WebCatalogMapper.ToDomain(_catalog.Garments.Values).FirstOrDefault(i => i.Id == id) is { } item
-        ? StyledOutfitEngine.GetFor(item, WebCatalogMapper.ToDomain(_catalog.Garments.Values), includeSwimwear: true) : [];
+    public OutfitOccasion Occasion => _occasion ?? Composer?.Occasion ?? OutfitOccasion.Daily;
+    public OutfitStyleAssessment? StyleAssessment => Composer?.StyleAssessment;
+    public IReadOnlyList<StyledOutfit> Proposals
+    {
+        get
+        {
+            var fixedItems = Composer?.ActiveSlots.Where(Composer.IsLocked).Select(Composer.Selected).OfType<ClothingItem>().ToArray() ?? [];
+            var key = $"{_baseId}:{Occasion}:" + string.Join("|", fixedItems.Select(i => i.Id).Order(StringComparer.Ordinal));
+            if (_proposals is not null && key == _proposalKey) return _proposals;
+            _proposalKey = key;
+            _proposals = Composer?.AnchorId is { } id && Wardrobe.FirstOrDefault(i => i.Id == id) is { } item
+                ? StyledOutfitEngine.GetFor(item, Wardrobe, includeSwimwear: true, Occasion, fixedItems) : [];
+            return _proposals;
+        }
+    }
+
+    public void SetOccasion(OutfitOccasion occasion)
+    {
+        if (!Enum.IsDefined(occasion)) throw new ArgumentOutOfRangeException(nameof(occasion));
+        _occasion = occasion; _occasionExplicit = true;
+        Composer?.SetOccasion(occasion);
+        ActiveStyle = null; _proposals = null;
+    }
 
     public static OutfitEditorSession Create(LocalWardrobeState catalog, string baseId)
     {
         var session = new OutfitEditorSession(catalog) { Mode = OutfitEditMode.Create, _baseId = baseId };
-        session.Composer = new OutfitComposer(WebCatalogMapper.ToDomain(catalog.Garments.Values), baseId);
+        session.Composer = new OutfitComposer(session.Wardrobe, baseId);
+        session._occasion = session.Composer.Occasion;
         if (session.Composer.AnchorId is null) throw new ArgumentException("Elige una prenda disponible que pueda ser base.", nameof(baseId));
         session.RequiredRepairGroup = GarmentTaxonomy.GroupFor(session.Composer.AnchorCategory!);
         session.CaptureSelection();
@@ -86,14 +114,14 @@ public sealed class OutfitEditorSession
     public int ChangeUnlocked()
     {
         if (!CanEdit || Composer is null) return 0;
-        var count = Composer.ChangeUnlocked();
+        var count = Composer.ChangeUnlocked(ActiveStyle);
+        if (count == 0) return 0;
         foreach (var slot in Composer.ActiveSlots.Where(slot => !Composer.IsLocked(slot)))
         {
             var choice = Composer.Selected(slot)?.Id;
             _intendedIds = _intendedIds.Where(id => !_catalog.Garments.TryGetValue(id, out var item) || GarmentTaxonomy.GroupFor(item.Category) != slot).ToArray();
             if (choice is not null) _intendedIds = [.. _intendedIds, choice];
         }
-        ActiveStyle = null;
         UpdateIssues();
         return count;
     }
@@ -105,24 +133,28 @@ public sealed class OutfitEditorSession
             throw new ArgumentException("Elige una base disponible del mismo tipo.", nameof(garmentId));
         _intendedIds = _intendedIds.Where(id => id != _baseId).Append(garmentId).ToArray();
         _baseId = garmentId;
+        if (!_occasionExplicit) _occasion = null;
         RequiredRepairGroup = GarmentTaxonomy.GroupFor(item.Category);
         ActiveStyle = null;
         Rebuild();
     }
 
-    public void Refresh(LocalWardrobeState catalog) { _catalog = catalog; Rebuild(); }
+    public void Refresh(LocalWardrobeState catalog) { _catalog = catalog; _wardrobe = null; _proposals = null; Rebuild(); }
     public void Reload(LocalWardrobeState catalog)
     {
         if (Source is null) throw new InvalidOperationException("Este borrador todavía no está guardado.");
         var loaded = Open(catalog, Source.Id, OutfitEditMode.Edit);
         _catalog = catalog; Mode = loaded.Mode; Name = loaded.Name; Source = loaded.Source;
+        _wardrobe = null; _proposals = null;
+        if (!_occasionExplicit) _occasion = loaded.Occasion;
         _baseId = loaded._baseId; _intendedIds = loaded._intendedIds; RequiredRepairGroup = loaded.RequiredRepairGroup;
         ActiveStyle = null; Rebuild(); _baseline = Fingerprint();
     }
     public OutfitEditorSession CaptureForSave()
     {
         var capture = new OutfitEditorSession(_catalog) { Mode = Mode, Name = Name, Source = Source is null ? null : Clone(Source),
-            _baseId = _baseId, _intendedIds = _intendedIds.ToArray(), RequiredRepairGroup = RequiredRepairGroup, ActiveStyle = ActiveStyle };
+            _baseId = _baseId, _intendedIds = _intendedIds.ToArray(), RequiredRepairGroup = RequiredRepairGroup, ActiveStyle = ActiveStyle,
+            _occasion = Occasion, _occasionExplicit = _occasionExplicit };
         capture.Rebuild();
         return capture;
     }
@@ -137,7 +169,8 @@ public sealed class OutfitEditorSession
     public OutfitEditorSession CopyDraft()
     {
         var copy = new OutfitEditorSession(_catalog) { Mode = OutfitEditMode.Duplicate, Name = Name + " — copia", Source = Source is null ? null : Clone(Source),
-            _baseId = _baseId, _intendedIds = _intendedIds.ToArray(), RequiredRepairGroup = RequiredRepairGroup, ActiveStyle = ActiveStyle };
+            _baseId = _baseId, _intendedIds = _intendedIds.ToArray(), RequiredRepairGroup = RequiredRepairGroup, ActiveStyle = ActiveStyle,
+            _occasion = Occasion, _occasionExplicit = _occasionExplicit };
         // A recovery copy is still unsaved, even if its first persistence attempt fails.
         copy.Rebuild(); copy._baseline = ""; return copy;
     }
@@ -151,7 +184,8 @@ public sealed class OutfitEditorSession
             groups.Contains(CategoryGroup.Swimwear) && groups.Any(g => g is CategoryGroup.Bottoms or CategoryGroup.Outerwear);
         if (!_blocked && _baseId is { } id && _catalog.Garments.TryGetValue(id, out var anchor) && !anchor.IsDeleted && anchor.Availability == Availability.Available)
         {
-            Composer = new OutfitComposer(WebCatalogMapper.ToDomain(_catalog.Garments.Values), id);
+            Composer = new OutfitComposer(Wardrobe, id, _occasion);
+            _occasion ??= Composer.Occasion;
             if (Composer.AnchorId is null) { Composer = null; _blocked = true; }
             else
             {
@@ -159,7 +193,7 @@ public sealed class OutfitEditorSession
                 foreach (var item in known.Where(i => i.Id != id))
                 {
                     var slot = GarmentTaxonomy.GroupFor(item.Category);
-                    if (Composer.ActiveSlots.Contains(slot) && Composer.Candidates(slot).Any(i => i.Id == item.Id)) Composer.Choose(slot, item.Id);
+                    if (Composer.ActiveSlots.Contains(slot) && Composer.EligibleCandidates(slot).Any(i => i.Id == item.Id)) Composer.Choose(slot, item.Id);
                 }
                 var missingIds = _intendedIds.Count(id => !_catalog.Garments.ContainsKey(id));
                 if (missingIds > Composer.Build().MissingGroups.Count) _blocked = true;

@@ -74,7 +74,7 @@ internal static class WebFixtures
     private static GarmentSnapshot Garment(string id, string category, ColorFamily color, PhotoSnapshot photo) => new(
         id, category, null, "Prueba", null, "L", null, null, color.ToString(), color, null,
         "Todo el año", "Prueba", null, null, Condition.New, Availability.Available,
-        SleeveLength.Unknown, null, false, null, 0, [photo]);
+        SleeveLength.Unknown, null, false, null, 0, [photo], GarmentStyleProfile.Casual);
 
     private static PhotoSnapshot Photo(string relativePath, PhotoRole role, string sha256, long bytes) => new(
         relativePath,
