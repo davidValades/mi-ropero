@@ -113,9 +113,14 @@ public partial class WardrobeDashboard : UserControl
                 var wardrobe = _store.GetAll();
                 if (outfit.Items.Any(i => !wardrobe.Any(c => c.Id == i.Id && c.Availability == Availability.Available && c.Category == i.Category)))
                     throw new InvalidOperationException("Alguna pieza ya no está disponible. Vuelve a abrir las propuestas.");
-                var draft = new OutfitComposer(wardrobe, null, _composer!.Occasion);
-                foreach (var item in outfit.Items) draft.Choose(GarmentTaxonomy.GroupFor(item.Category), item.Id);
-                draft.SetLocked(GarmentTaxonomy.GroupFor(anchor.Category), true);
+                var draft = new OutfitComposer(wardrobe, anchor.Id, _composer!.Occasion);
+                // Keep the actual base, but restore the pictured proposal, not constructor autofill.
+                foreach (var slot in draft.ActiveSlots.Where(slot => !draft.IsLocked(slot))) draft.Choose(slot, null);
+                foreach (var item in outfit.Items)
+                {
+                    var slot = GarmentTaxonomy.GroupFor(item.Category);
+                    if (!draft.IsLocked(slot)) draft.Choose(slot, item.Id);
+                }
                 _composer = draft;
                 BuilderNameBox.Text = name.Text;
                 BuilderHint.Text = proposal.Name + ": cambia una pieza con Elegir prenda; las demás se conservan. La prenda base está fijada.";

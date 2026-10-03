@@ -52,6 +52,7 @@ internal static partial class Program
             WaitStyle(() => !(bool)typeof(MainWindow).GetField("_mediaBusy", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(main)!);
             Require(DataPaths.FindDataRoot() == data, "Style smoke uses only synthetic sandbox data");
             StyleChecks(main, store, photos, sandbox);
+            PersonalizedProposalChecks(main, photos, sandbox);
             if (regression)
             {
                 OutfitCreationChecks(main, sandbox, data);
@@ -120,6 +121,56 @@ internal static partial class Program
         ((ContentControl)main.FindName("PhotoModalContent")).Content = null;
         ((Grid)main.FindName("PhotoOverlay")).Visibility = Visibility.Collapsed;
         ((Grid)main.FindName("CatalogContent")).IsEnabled = true;
+    }
+
+    private static void PersonalizedProposalChecks(MainWindow main, string photos, string sandbox)
+    {
+        var store = new WardrobeStore(Path.Combine(sandbox, "personalized.db"));
+        store.Initialize();
+        foreach (var (id, category) in new[] { ("T1", "Camisa"), ("T2", "Camisa"), ("P", "Chino"), ("S", "Zapatos"), ("J", "Chaqueta") })
+        {
+            var item = ClothingItem.Create(id, category);
+            item.PrimaryColor = ColorFamily.White;
+            item.SetStyleProfile(GarmentStyleProfile.SmartCasual);
+            store.Save(item);
+        }
+        foreach (var anchorId in new[] { "P", "S", "J" })
+        {
+            foreach (var item in store.GetAll())
+            {
+                item.PrimaryColor = item.Id == anchorId ? ColorFamily.Navy : ColorFamily.White;
+                store.Save(item);
+            }
+            var anchor = store.GetById(anchorId)!;
+            var dashboard = new WardrobeDashboard(store, photos, anchor, 0);
+            ((ContentControl)main.FindName("PhotoModalContent")).Content = dashboard;
+            ((Grid)main.FindName("PhotoOverlay")).Visibility = Visibility.Visible;
+            Pump();
+            ((ComboBox)dashboard.FindName("OccasionBox")).SelectedValue = OutfitOccasion.Daily;
+            ((TabControl)dashboard.FindName("Sections")).SelectedIndex = 4;
+            Pump();
+            var expected = StyledOutfitEngine.GetFor(anchor, store.GetAll(), occasion: OutfitOccasion.Daily).First().Outfit;
+            var personalize = Descendants<Button>((Panel)dashboard.FindName("OutfitCards"))
+                .First(button => Equals(button.Content, "Personalizar por piezas"));
+            personalize.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
+            var draft = (OutfitComposer)typeof(WardrobeDashboard).GetField("_composer", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(dashboard)!;
+            Require(draft.Reference?.Id == anchorId && draft.AnchorId == anchorId, "Personalization retains the actual " + anchorId + " base, not the first top");
+            Require(draft.Occasion == OutfitOccasion.Daily, "Personalization preserves explicitly selected occasion");
+            Require(draft.Build().Items.Select(item => item.Id).Order().SequenceEqual(expected.Items.Select(item => item.Id).Order()),
+                "Personalization restores exactly the pictured proposal without constructor additions");
+            var before = draft.Build();
+            var shuffle = (Button)dashboard.FindName("ShufflePiecesButton");
+            Require(shuffle.IsEnabled, "An unlocked alternative top is offered with " + anchorId + " base");
+            shuffle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
+            Require(draft.Selected(CategoryGroup.Tops)?.Id != before.Items.Single(item => GarmentTaxonomy.GroupFor(item.Category) == CategoryGroup.Tops).Id,
+                "Shuffle changes the only alternative, the unlocked top");
+            Require(draft.Build().Items.Where(item => GarmentTaxonomy.GroupFor(item.Category) != CategoryGroup.Tops).Select(item => item.Id).Order()
+                .SequenceEqual(before.Items.Where(item => GarmentTaxonomy.GroupFor(item.Category) != CategoryGroup.Tops).Select(item => item.Id).Order()),
+                "Shuffle preserves actual base and all other pieces");
+            Require(draft.Build().IsComplete && draft.Occasion == OutfitOccasion.Daily, "Shuffle preserves completeness and occasion");
+            ((ContentControl)main.FindName("PhotoModalContent")).Content = null;
+            ((Grid)main.FindName("PhotoOverlay")).Visibility = Visibility.Collapsed;
+        }
     }
 
     private static void WaitStyle(Func<bool> completed)
