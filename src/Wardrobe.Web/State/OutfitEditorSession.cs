@@ -276,6 +276,7 @@ public sealed class OutfitEditorSession
 
     private void Rebuild()
     {
+        var previousComposer = Composer;
         Composer = null;
         var known = _intendedIds.Where(_catalog.Garments.ContainsKey).Select(id => _catalog.Garments[id]).ToArray();
         var groups = known.Select(i => GarmentTaxonomy.GroupFor(i.Category)).ToArray();
@@ -296,6 +297,7 @@ public sealed class OutfitEditorSession
                 }
                 var missingIds = _intendedIds.Count(id => !_catalog.Garments.ContainsKey(id));
                 if (missingIds > Composer.Build().MissingGroups.Count) _blocked = true;
+                if (!_blocked && previousComposer is not null) Composer.ContinueRotationFrom(previousComposer);
             }
         }
         UpdateIssues();

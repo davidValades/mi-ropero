@@ -53,6 +53,8 @@ En el creador y en los modales, la barra inferior permanece visible al recorrer 
 
 **Guardar outfit** guarda el nombre y las piezas elegidas en la copia local y añade el cambio a la cola de sincronización, incluso sin conexión. Al volver a abrir el armario o el creador con internet, se sincroniza con la API. Las fotos solo se ven sin conexión si se han descargado previamente. El borrador de este modal es independiente del creador de outfits; alternar **Fotos y datos / Combinar** lo conserva, y cerrar el modal lo descarta si no lo has guardado.
 
+El cambio automático recorre alternativas compatibles antes de repetirlas, incluso cuando varias prendas tienen el mismo color y estilo. Si una pieza ya agotó sus opciones, puede mantenerse o reutilizarse para permitir una alternativa nueva en otra pieza marcada. El recorrido es temporal y conserva el modo de color, la ocasión y las piezas fijadas.
+
 Además de la aplicación WPF local, el repositorio prepara `Wardrobe.Api`: una API privada para la futura PWA y para sincronizar dispositivos sin compartir directamente `wardrobe.db` ni las carpetas de fotos. Esta base todavía no está desplegada, no crea una cuenta cloud y no cambia el funcionamiento local de la aplicación de escritorio.
 
 La API usa passkeys para que Face ID, Touch ID o Windows Hello se ejecuten en el dispositivo; solo conserva identificador de credencial, clave pública y contador. El emparejamiento usa un QR temporal de diez minutos y la recuperación rota un código de un solo uso. Las fotografías se guardan como objetos privados por propietario y checksum, sin URL pública.

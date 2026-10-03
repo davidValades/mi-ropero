@@ -13,6 +13,8 @@ public sealed class OutfitComposer
     private readonly HashSet<CategoryGroup> _locked = [];
     private string? _referenceId;
     private bool _occasionExplicit;
+    private RotationMemory? _rotation;
+    private sealed record RotationMemory(string Key, HashSet<string> Shown);
     public OutfitOccasion Occasion { get; private set; } = OutfitOccasion.Daily;
     public ClothingItem? Reference => _selected.Values.FirstOrDefault(i => i.Id == _referenceId)
         ?? _selected.Values.OrderBy(i => i.Id, StringComparer.Ordinal).FirstOrDefault();
@@ -92,9 +94,10 @@ public sealed class OutfitComposer
     {
         ValidateSlot(group);
         if (IsLocked(group)) throw new InvalidOperationException("Desfija la pieza antes de cambiarla.");
-        if (itemId is null) { _selected.Remove(group); UpdateReference(); return; }
+        if (itemId is null) { if (_selected.Remove(group)) _rotation = null; UpdateReference(); return; }
         var item = EligibleCandidates(group).FirstOrDefault(i => i.Id == itemId)
             ?? throw new ArgumentException("La prenda no está disponible o no corresponde a esta pieza.");
+        if (Selected(group)?.Id != item.Id) _rotation = null;
         _selected[group] = item;
         UpdateReference();
     }
@@ -117,9 +120,18 @@ public sealed class OutfitComposer
     {
         ValidateSlot(group);
         if (IsLocked(group)) return false;
-        var next = Candidates(group).FirstOrDefault(i => i.Id != Selected(group)?.Id);
+        var before = Build().Items.Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
+        var rotation = RotationFor(RotationKey(null, group), before);
+        var alternatives = Candidates(group).Where(i => i.Id != Selected(group)?.Id).ToArray();
+        var next = alternatives.FirstOrDefault(i => !rotation.Shown.Contains(i.Id));
+        if (next is null)
+        {
+            rotation.Shown.Clear();
+            next = alternatives.FirstOrDefault();
+        }
         if (next is null) return false;
         Choose(group, next.Id);
+        rotation.Shown.Add(next.Id); _rotation = rotation;
         return true;
     }
 
@@ -127,14 +139,52 @@ public sealed class OutfitComposer
     {
         if (Reference is not { } anchor) return 0;
         var before = Build();
-        var result = OutfitProposalSearch.Find(anchor, _wardrobe, Occasion, intent,
-            _selected.Where(p => IsLocked(p.Key)).Select(p => p.Value).ToArray(),
-            before.Items.Select(i => i.Id).ToArray(), Selected(CategoryGroup.Outerwear) is not null);
-        var assessment = OutfitStyleRules.Assess(Occasion, anchor, result.Outfit.Items);
-        if (!assessment.IsCompatible || intent.HasValue && !result.PaletteAvailable ||
-            result.Outfit.MissingGroups.Count > before.MissingGroups.Count ||
-            StyleAssessment.IsCompatible && assessment.AffinityPenalty > StyleAssessment.AffinityPenalty) return 0;
-        return ApplySearch(result);
+        var beforeIds = before.Items.Select(i => i.Id).ToHashSet(StringComparer.Ordinal);
+        var rotation = RotationFor(RotationKey(intent), beforeIds);
+        OutfitSearchResult Search() => OutfitProposalSearch.FindVariation(anchor, _wardrobe, Occasion, intent,
+            _selected.Where(p => IsLocked(p.Key)).Select(p => p.Value).ToArray(), beforeIds, Selected(CategoryGroup.Outerwear) is not null, rotation.Shown,
+            ActiveSlots.Where(slot => !IsLocked(slot) && Selected(slot) is not null).ToArray(),
+            ActiveSlots.Where(slot => IsLocked(slot) && Selected(slot) is null).ToArray());
+        bool CanApply(OutfitSearchResult result) => OutfitStyleRules.Assess(Occasion, anchor, result.Outfit.Items).IsCompatible &&
+            (!intent.HasValue || result.PaletteAvailable) && result.Outfit.MissingGroups.Count <= before.MissingGroups.Count;
+        bool IsDifferent(OutfitSearchResult result) => !beforeIds.SetEquals(result.Outfit.Items.Select(item => item.Id));
+        var result = Search();
+        if ((!CanApply(result) || !IsDifferent(result) || !result.Outfit.Items.Any(item => !rotation.Shown.Contains(item.Id))) &&
+            rotation.Shown.Any(id => !beforeIds.Contains(id)))
+        {
+            // Start a new cycle without counting its predecessor twice. Search excludes
+            // the current pieces from freshness, so a click still cannot repeat itself.
+            rotation.Shown.Clear();
+            result = Search();
+        }
+        if (!CanApply(result)) return 0;
+        var changed = ApplySearch(result);
+        if (changed > 0) rotation.Shown.UnionWith(Build().Items.Select(item => item.Id));
+        return changed;
+    }
+
+    private RotationMemory RotationFor(string key, IEnumerable<string> beforeIds)
+    {
+        if (_rotation is null || _rotation.Key != key) _rotation = new(key, new(StringComparer.Ordinal));
+        _rotation.Shown.UnionWith(beforeIds);
+        return _rotation;
+    }
+
+    private string RotationKey(PaletteIntent? intent, CategoryGroup? single = null) => System.Text.Json.JsonSerializer.Serialize(new
+    {
+        Reference = single.HasValue && Reference is { } reference && GarmentTaxonomy.GroupFor(reference.Category) == single.Value
+            ? null : Reference?.Id,
+        Occasion, Intent = intent, Single = single,
+        Fixed = ActiveSlots.Where(slot => single.HasValue ? slot != single.Value : IsLocked(slot))
+            .Select(slot => new { Slot = slot, Id = Selected(slot)?.Id }).ToArray()
+    });
+
+    /// <summary>Keep the transient cycle across a catalog refresh, but never across a changed draft.</summary>
+    public void ContinueRotationFrom(OutfitComposer previous)
+    {
+        if (AnchorId != previous.AnchorId || Reference?.Id != previous.Reference?.Id || Occasion != previous.Occasion ||
+            !Build().Items.Select(item => item.Id).ToHashSet(StringComparer.Ordinal).SetEquals(previous.Build().Items.Select(item => item.Id))) return;
+        _rotation = previous._rotation is { } rotation ? new(rotation.Key, new(rotation.Shown, StringComparer.Ordinal)) : null;
     }
 
     private int ApplySearch(OutfitSearchResult result)
