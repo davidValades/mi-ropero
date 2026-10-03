@@ -49,6 +49,8 @@ En **Armario**, abre una prenda y pulsa **Combinar** (o **Crear outfit con esta 
 
 La prenda abierta permanece fijada. Un bañador se completa con parte de arriba y zapatillas o sandalias, sin otro pantalón ni abrigo; se excluyen prendas declaradas exclusivamente de invierno y usos formales. En los demás conjuntos se usan parte de arriba, pantalón y calzado, con capa exterior opcional. No se inventan prendas, colores ni estilos ausentes. Estas orientaciones cromáticas no sustituyen tu criterio sobre tejidos, estampados u ocasión.
 
+En el creador y en los modales, **Otra combinación** permanece en una barra inferior al recorrer las prendas y sus alternativas. La barra indica el modo activo (**Fácil**, **Tonal**, **Contraste** o **Personalizado**) y muestra los avisos junto al botón. Cambiar la combinación conserva la base, la ocasión y la armonía seleccionada; el formulario de guardar se encuentra al final del editor, separado de esta barra.
+
 **Guardar outfit** guarda el nombre y las piezas elegidas en la copia local y añade el cambio a la cola de sincronización, incluso sin conexión. Al volver a abrir el armario o el creador con internet, se sincroniza con la API. Las fotos solo se ven sin conexión si se han descargado previamente. El borrador de este modal es independiente del creador de outfits; alternar **Fotos y datos / Combinar** lo conserva, y cerrar el modal lo descarta si no lo has guardado.
 
 Además de la aplicación WPF local, el repositorio prepara `Wardrobe.Api`: una API privada para la futura PWA y para sincronizar dispositivos sin compartir directamente `wardrobe.db` ni las carpetas de fotos. Esta base todavía no está desplegada, no crea una cuenta cloud y no cambia el funcionamiento local de la aplicación de escritorio.

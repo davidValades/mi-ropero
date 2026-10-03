@@ -12,7 +12,7 @@
     }
     else if (_session.Composer is { } composer)
     {
-        <div class="editor-heading"><h3>@(_session.Mode == OutfitEditMode.Edit ? "Editar outfit" : "Tu outfit")</h3><span class="style-status">@(_session.ActiveStyle is null ? "Personalizado" : OutfitPiecePicker.StyleLabel(_session.ActiveStyle))</span></div>
+        <div class="editor-heading"><h3>@(_session.Mode == OutfitEditMode.Edit ? "Editar outfit" : "Tu outfit")</h3></div>
         <div class="occasion-controls">
             <span class="control-caption">Ocasión</span>
             <div class="strategy-filters" role="group" aria-label="Ocasión">
@@ -65,7 +65,6 @@
                 </div>
             }
         </div>
-        <button type="button" class="button button-quiet" @onclick="Shuffle">Otra combinación</button>
         @if (_session.StyleAssessment is { IsCompatible: false } assessment) { <p class="notice style-notice" data-style-notice>@assessment.Reason</p> }
         @foreach (var issue in _session.Issues) { <p class="notice notice-error">@issue</p> }
         @if (!composer.Build().IsComplete) { <p class="notice">Falta: @string.Join(", ", composer.Build().MissingGroups.Select(OutfitPiecePicker.Label)).</p> }
@@ -73,11 +72,17 @@
         <form class="outfit-save-form editor-save" @onsubmit="SaveAsync" @onsubmit:preventDefault="true">
             <label for="@(IdPrefix + "-outfit-name")">Nombre del outfit</label>
             <input id="@(IdPrefix + "-outfit-name")" @bind="_session.Name" @bind:event="oninput" placeholder="Ponle un nombre" required disabled="@_saving" />
-            @if (_message is not null) { <p class="notice @(_error ? "notice-error" : "notice-success")" role="status">@_message</p> }
             <button type="submit" class="button button-primary" disabled="@(_saving || string.IsNullOrWhiteSpace(_session.Name) || !composer.Build().IsComplete || _session.Issues.Count > 0)">@(_saving ? "Guardando…" : _session.Mode == OutfitEditMode.Edit ? "Guardar cambios" : "Guardar outfit")</button>
             @if (_changed)
             { <button type="button" class="button button-quiet" @onclick="ReloadAsync">Recargar conjunto</button><button type="button" class="button button-quiet" @onclick="SaveCopyAsync">Guardar como copia</button> }
         </form>
+        <div class="editor-combination-bar" role="group" aria-label="Cambiar combinación">
+            <div class="editor-combination-controls">
+                <span class="style-status" aria-live="polite" aria-atomic="true">@(_session.ActiveStyle is null ? "Personalizado" : OutfitPiecePicker.StyleLabel(_session.ActiveStyle))</span>
+                <button type="button" class="button button-primary" disabled="@_saving" @onclick="Shuffle">Otra combinación</button>
+            </div>
+            @if (_message is not null) { <p class="notice @(_error ? "notice-error" : "notice-success")" role="status">@_message</p> }
+        </div>
     }
 </div>
 @code {
