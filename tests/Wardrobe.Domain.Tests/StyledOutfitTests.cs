@@ -27,7 +27,7 @@ public class StyledOutfitTests
     }
 
     private static ClothingItem Item(string id,string category,ColorFamily color)
-    { var i=ClothingItem.Create(id,category); i.PrimaryColor=color; return i; }
+    { var i=ClothingItem.Create(id,category); i.SetStyleProfile(GarmentStyleProfile.Casual); i.PrimaryColor=color; return i; }
     [Fact]
     public void ThreeStylesUseRealDifferentColorStrategiesAndKeepAnchor()
     {

@@ -11,17 +11,27 @@ public sealed class OutfitComposer
     private IReadOnlyCollection<ClothingItem> _wardrobe;
     private readonly Dictionary<CategoryGroup, ClothingItem> _selected = [];
     private readonly HashSet<CategoryGroup> _locked = [];
+    private string? _referenceId;
+    private bool _occasionExplicit;
+    public OutfitOccasion Occasion { get; private set; } = OutfitOccasion.Daily;
+    private ClothingItem? Reference => _selected.Values.FirstOrDefault(i => i.Id == _referenceId)
+        ?? _selected.Values.OrderBy(i => i.Id, StringComparer.Ordinal).FirstOrDefault();
+    public OutfitStyleAssessment StyleAssessment => Reference is { } anchor
+        ? OutfitStyleRules.Assess(Occasion, anchor, _selected.Values.ToArray())
+        : new(false, true, 0, "Elige una prenda base.");
 
-    public OutfitComposer(IReadOnlyCollection<ClothingItem> wardrobe, string? anchorId)
+    public OutfitComposer(IReadOnlyCollection<ClothingItem> wardrobe, string? anchorId, OutfitOccasion? occasion = null)
     {
         _wardrobe = wardrobe;
         var anchor = wardrobe.FirstOrDefault(i => i.Id == anchorId && i.Availability == Availability.Available);
-        ActiveSlots = anchor is not null && GarmentTaxonomy.GroupFor(anchor.Category) == CategoryGroup.Swimwear
-            ? [CategoryGroup.Tops, CategoryGroup.Swimwear, CategoryGroup.Footwear]
-            : Slots;
+        ActiveSlots = OutfitEligibility.ActiveSlotsFor(anchor);
+        Occasion = occasion ?? OutfitStyleRules.DefaultOccasion(anchor?.StyleProfile ?? GarmentStyleProfile.Unknown);
+        if (!Enum.IsDefined(Occasion)) throw new ArgumentOutOfRangeException(nameof(occasion));
+        _occasionExplicit = occasion.HasValue;
         if (anchor is null || !ActiveSlots.Contains(GarmentTaxonomy.GroupFor(anchor.Category))) return;
         AnchorId = anchor.Id;
         AnchorCategory = anchor.Category;
+        _referenceId = anchor.Id;
         var group = GarmentTaxonomy.GroupFor(anchor.Category);
         _selected[group] = anchor; _locked.Add(group);
         foreach (var slot in ActiveSlots.Where(g => g != CategoryGroup.Outerwear && g != group)) Change(slot);
@@ -37,11 +47,25 @@ public sealed class OutfitComposer
         foreach (var group in _selected.Keys.ToArray())
         {
             var current = wardrobe.FirstOrDefault(i => i.Id == _selected[group].Id && i.Availability == Availability.Available &&
-                GarmentTaxonomy.GroupFor(i.Category) == group && IsContextCompatible(i));
+                OutfitEligibility.IsEligible(i, group, ActiveSlots));
             if (current is not null) _selected[group] = current;
             else { _selected.Remove(group); _locked.Remove(group); removed++; }
         }
+        UpdateReference();
         return removed;
+    }
+
+    public void SetOccasion(OutfitOccasion occasion)
+    {
+        if (!Enum.IsDefined(occasion)) throw new ArgumentOutOfRangeException(nameof(occasion));
+        Occasion = occasion; _occasionExplicit = true;
+    }
+
+    public IReadOnlyList<ClothingItem> EligibleCandidates(CategoryGroup group)
+    {
+        ValidateSlot(group);
+        return _wardrobe.Where(i => OutfitEligibility.IsEligible(i, group, ActiveSlots))
+            .OrderBy(i => i.Id, StringComparer.Ordinal).ToArray();
     }
 
     public IReadOnlyList<ClothingItem> Candidates(CategoryGroup group)
@@ -51,11 +75,16 @@ public sealed class OutfitComposer
     {
         ValidateSlot(group);
         var anchors = _selected.Where(pair => pair.Key != group).Select(pair => pair.Value).ToArray();
-        return _wardrobe.Where(i => i.Availability == Availability.Available && GarmentTaxonomy.GroupFor(i.Category) == group && IsContextCompatible(i))
-            .Select(item => Rank(item, anchors))
-            .OrderByDescending(candidate => candidate.Score)
-            .ThenBy(candidate => candidate.HarmonyPriority)
-            .ThenBy(candidate => candidate.Item.Id, StringComparer.Ordinal)
+        return EligibleCandidates(group)
+            .Select(item => new { Candidate = Rank(item, anchors), Assessment = OutfitStyleRules.Assess(Occasion,
+                Reference is { } reference && GarmentTaxonomy.GroupFor(reference.Category) != group ? reference : anchors.FirstOrDefault() ?? item,
+                [.. anchors, item]) })
+            .Where(entry => entry.Assessment.IsCompatible)
+            .OrderBy(entry => entry.Assessment.AffinityPenalty)
+            .ThenByDescending(entry => entry.Candidate.Score)
+            .ThenBy(entry => entry.Candidate.HarmonyPriority)
+            .ThenBy(entry => entry.Candidate.Item.Id, StringComparer.Ordinal)
+            .Select(entry => entry.Candidate)
             .ToList();
     }
 
@@ -63,10 +92,19 @@ public sealed class OutfitComposer
     {
         ValidateSlot(group);
         if (IsLocked(group)) throw new InvalidOperationException("Desfija la pieza antes de cambiarla.");
-        if (itemId is null) { _selected.Remove(group); return; }
-        var item = Candidates(group).FirstOrDefault(i => i.Id == itemId)
+        if (itemId is null) { _selected.Remove(group); UpdateReference(); return; }
+        var item = EligibleCandidates(group).FirstOrDefault(i => i.Id == itemId)
             ?? throw new ArgumentException("La prenda no está disponible o no corresponde a esta pieza.");
         _selected[group] = item;
+        UpdateReference();
+    }
+
+    private void UpdateReference()
+    {
+        var reference = Reference;
+        if (reference?.Id == _referenceId) return;
+        _referenceId = reference?.Id;
+        if (!_occasionExplicit) Occasion = OutfitStyleRules.DefaultOccasion(reference?.StyleProfile ?? GarmentStyleProfile.Unknown);
     }
 
     public void SetLocked(CategoryGroup group, bool locked)
@@ -107,18 +145,6 @@ public sealed class OutfitComposer
     private void ValidateSlot(CategoryGroup group)
     {
         if (!ActiveSlots.Contains(group)) throw new ArgumentException("Tipo de pieza no admitido.", nameof(group));
-    }
-
-    private bool IsContextCompatible(ClothingItem item)
-    {
-        if (!ActiveSlots.Contains(CategoryGroup.Swimwear)) return true;
-        if (GarmentTaxonomy.GroupFor(item.Category) == CategoryGroup.Swimwear) return true;
-        var winter = System.Text.RegularExpressions.Regex.IsMatch(item.Season ?? "", @"\b(invierno|winter)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-        var warmOrAllYear = System.Text.RegularExpressions.Regex.IsMatch(item.Season ?? "", @"\b(verano|summer|todo el año|all year)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-        var formal = System.Text.RegularExpressions.Regex.IsMatch(item.Uses ?? "", @"\b(formal|semiformal|traje)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-        if (winter && !warmOrAllYear || formal) return false;
-        return new[] { "Camisa", "Camiseta", "Polo", "Zapatillas", "Sandalias" }
-            .Contains(item.Category, StringComparer.OrdinalIgnoreCase);
     }
 
     private static OutfitCandidate Rank(ClothingItem candidate, IReadOnlyCollection<ClothingItem> anchors)

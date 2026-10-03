@@ -123,6 +123,8 @@ Dependencias: 1 → 2 → 3; 1 → 4 → 5 → 6 → 7 → 8; 2/5/6 → 9; 2/3/9
 - [ ] Ejecutar suite Domain; medir diez búsquedas sobre 1.000 prendas sintéticas tras calentamiento, en la misma máquina y en navegador al cerrar tarea 11. Registrar tiempo y representantes explorados; objetivo p95 inferior a 500 ms por conjunto en Chromium de prueba. Si no se cumple, optimizar sin descartar soluciones y repetir, sin afirmar rendimiento de iPhone no probado.
 - [ ] Commit: `feat: generate whole outfits with coherent style constraints`.
 
+Ampliación solicitada por el usuario durante la ejecución: `OutfitComposer.ChangeUnlocked(PaletteIntent? intent = null)` pasa la armonía al buscador. Tarea 7 pasa `ActiveStyle`, conserva su valor y no aplica una alternativa cuya PaletteAvailable sea false o cuya integridad/afinidad sea peor. Añadir regresiones para las tres estrategias, variación de una sola pieza, base fija y ausencia de alternativa; tarea 8 verifica el flujo Tonal → Otra combinación y mensaje sin alternativa. Personalizado usa intent null. No cambia publicación ni datos reales.
+
 ## Task 7: Sesión web estable, avisos y caché de propuestas
 
 **Files:** Modify `src/Wardrobe.Web/State/OutfitEditorSession.cs`; test `tests/Wardrobe.Web.Tests/OutfitEditorSessionTests.cs`, `OutfitEditingTests.cs`, `FinalReviewRegressionTests.cs`; modify `WebFixtures.cs` para perfiles explícitos.

@@ -70,11 +70,12 @@ public sealed class OutfitComposerTests
     }
 
     private static ClothingItem Item(string id, string category)
-    { var item = ClothingItem.Create(id, category); item.Colors = "Blanco"; return item; }
+    { var item = ClothingItem.Create(id, category); item.SetStyleProfile(GarmentStyleProfile.Casual); item.Colors = "Blanco"; return item; }
 
     private static ClothingItem ColoredItem(string id, string category, ColorFamily color)
     {
         var item = ClothingItem.Create(id, category);
+        item.SetStyleProfile(GarmentStyleProfile.Casual);
         item.PrimaryColor = color;
         return item;
     }

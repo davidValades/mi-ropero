@@ -78,6 +78,10 @@ Si no existe solución completa, se muestran únicamente piezas compatibles y se
 
 La generación no incorpora abrigo por defecto. Una base abrigo se mantiene fijada; un bañador requiere parte de arriba y calzado, sin pantalón ni abrigo. Las llamadas existentes de escritorio mantienen su opción de baño desactivada salvo activación explícita.
 
+### Aclaración solicitada durante la ejecución
+
+«Otra combinación» conserva Fácil/Tonal/Contraste si hay una estrategia activa, además de la ocasión y base/fijadas. Puede variar solo una pieza o varias; no exige cambiar todos los tipos. No cambia a otra armonía ni rebaja un conjunto completo a parcial para variar. Si no existe alternativa, conserva la selección y lo indica. En selección Personalizada, mantiene la búsqueda estilística sin imponer armonía. Petición directa del usuario, 2026-10-03.
+
 ## 7. Persistencia y compatibilidad
 
 SQLite añade una columna de perfil con valor predeterminado cero mediante la migración incremental existente. Se extienden lectura, guardado, mapeadores, copias de seguridad y pruebas de ida y vuelta, sin modificar las fotografías ni referencias de prendas.

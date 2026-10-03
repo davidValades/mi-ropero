@@ -105,20 +105,26 @@ public sealed record OutfitCandidate(ClothingItem Item, int Score, OutfitHarmony
 
 public static class OutfitRecommendationEngine
 {
-    public static IReadOnlyList<OutfitSuggestion> GetFor(ClothingItem anchor, IReadOnlyCollection<ClothingItem> wardrobe)
+    public static IReadOnlyList<OutfitSuggestion> GetFor(ClothingItem anchor, IReadOnlyCollection<ClothingItem> wardrobe, OutfitOccasion? occasion = null)
     {
         ArgumentNullException.ThrowIfNull(anchor);
         ArgumentNullException.ThrowIfNull(wardrobe);
         if (anchor.Availability != Availability.Available) return [];
 
         var anchorGroup = GarmentTaxonomy.GroupFor(anchor.Category);
+        var selectedOccasion = occasion ?? OutfitStyleRules.DefaultOccasion(anchor.StyleProfile);
+        var activeSlots = OutfitEligibility.ActiveSlotsFor(anchor);
         var candidates = wardrobe
             .Where(item => item.Availability == Availability.Available)
             .Where(item => !ReferenceEquals(item, anchor) && item.Id != anchor.Id)
             .Where(item => IsCompatibleGroup(anchorGroup, GarmentTaxonomy.GroupFor(item.Category)))
-            .Select(item => Score(anchor, item))
-            .OrderByDescending(suggestion => suggestion.Score)
-            .ThenBy(suggestion => suggestion.Item.Id, StringComparer.OrdinalIgnoreCase)
+            .Where(item => OutfitEligibility.IsEligible(item, GarmentTaxonomy.GroupFor(item.Category), activeSlots))
+            .Select(item => new { Suggestion = Score(anchor, item), Assessment = OutfitStyleRules.Assess(selectedOccasion, anchor, [item]) })
+            .Where(entry => entry.Assessment.IsCompatible)
+            .OrderBy(entry => entry.Assessment.AffinityPenalty)
+            .ThenByDescending(entry => entry.Suggestion.Score)
+            .ThenBy(entry => entry.Suggestion.Item.Id, StringComparer.Ordinal)
+            .Select(entry => entry.Suggestion)
             .ToList();
 
         return candidates;

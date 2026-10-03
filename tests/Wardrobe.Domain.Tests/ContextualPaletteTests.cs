@@ -70,5 +70,5 @@ public class ContextualPaletteTests
     }
 
     private static ClothingItem Item(string id, string category, ColorFamily color)
-    { var item = ClothingItem.Create(id, category); item.PrimaryColor = color; return item; }
+    { var item = ClothingItem.Create(id, category); item.SetStyleProfile(GarmentStyleProfile.Casual); item.PrimaryColor = color; return item; }
 }

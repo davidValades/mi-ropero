@@ -101,6 +101,7 @@ public sealed class WardrobeFeaturesTests
         var dirty = ClothingItem.Create("W904", "Camiseta"); dirty.Availability = Availability.Laundry;
         var jacket = ClothingItem.Create("W905", "Chaqueta"); jacket.Colors = "Beige";
         ClothingItem[] wardrobe = [pants, top, shoes, dirty, jacket];
+        foreach (var item in wardrobe) item.SetStyleProfile(GarmentStyleProfile.Casual);
         Assert.DoesNotContain(OutfitRecommendationEngine.GetFor(pants, wardrobe), x => x.Item.Id == dirty.Id);
         var outfit = CompleteOutfitEngine.GetFor(pants, wardrobe).First();
         Assert.True(outfit.IsComplete);

@@ -42,6 +42,7 @@ public sealed class WardrobeRulesTests
     private static ClothingItem Create(string id, string category, string colors)
     {
         var item = ClothingItem.Create(id, category);
+        item.SetStyleProfile(GarmentStyleProfile.Casual);
         item.Colors = colors;
         return item;
     }
