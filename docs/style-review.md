@@ -31,6 +31,8 @@ Cada prenda se compara y cambia dentro de una transacción junto con la operaci�
 
 Después, sincroniza con el flujo de escritorio ya emparejado y verifica que no queden operaciones rechazadas o pendientes, los perfiles lleguen a la web y las fotos de estudio y los outfits previos permanezcan intactos. No borres IndexedDB para actualizar la web. Conserva el backup y el resultado de la aplicación para recuperación.
 
+Una copia web antigua que aún no guardaba `styleProfile` vuelve a descargar el catálogo completo al cargar la versión nueva. Conserva el resto de la copia local y las operaciones pendientes; la comparación transaccional sigue rechazando escrituras desactualizadas. Un perfil explícitamente **Sin revisar** no provoca descargas completas repetidas. Guarda primero cualquier borrador abierto antes de recargar una pestaña antigua.
+
 ## Prueba local sin datos reales
 
 ```powershell

@@ -49,8 +49,16 @@ export async function read() {
         const outboxRequest = requestResult(transaction.objectStore('outbox').getAll());
         const [state, outbox] = await Promise.all([stateRequest, outboxRequest]);
         await done;
-        return JSON.stringify({ state: state?.value ?? null, outbox });
+        return JSON.stringify({ state: upgradeLegacyStyleSnapshot(state?.value ?? null), outbox });
     } finally { database.close(); }
+}
+
+function upgradeLegacyStyleSnapshot(state) {
+    if (!state || !Object.values(state.garments ?? {}).some(garment => !Object.hasOwn(garment, 'styleProfile'))) return state;
+    // Old clients could consume reviewed revisions without preserving the new field.
+    // Refetch once, and compare the same upgraded view during CAS; do not change queued edits.
+    return { ...state, cursor: 0, garments: Object.fromEntries(Object.entries(state.garments).map(([id, garment]) =>
+        [id, Object.hasOwn(garment, 'styleProfile') ? garment : { ...garment, styleProfile: 0 }])) };
 }
 
 function canonical(value) {
@@ -62,7 +70,8 @@ function canonical(value) {
 
 function comparableEnvelope(envelope) {
     const defaults = emptyState();
-    const state = Object.fromEntries(Object.keys(defaults).map(key => [key, envelope.state?.[key] ?? defaults[key]]));
+    const upgraded = upgradeLegacyStyleSnapshot(envelope.state);
+    const state = Object.fromEntries(Object.keys(defaults).map(key => [key, upgraded?.[key] ?? defaults[key]]));
     state.favoriteItemIds = [...new Set(state.favoriteItemIds)].sort();
     const outbox = (envelope.outbox ?? []).map(operation => {
         const fraction = operation.clientChangedAtUtc.match(/\.(\d+)/)?.[1] ?? '';
