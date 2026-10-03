@@ -12,6 +12,7 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\..\tools\Wardrobe.StyleReview\Wardrobe.StyleReview.csproj" />
     <ProjectReference Include="..\..\src\Wardrobe.Domain\Wardrobe.Domain.csproj" />
     <ProjectReference Include="..\..\src\Wardrobe.Persistence\Wardrobe.Persistence.csproj" />
     <ProjectReference Include="..\..\src\Wardrobe.Contracts\Wardrobe.Contracts.csproj" />
