@@ -1,6 +1,6 @@
 # Outfits por capas y escaparate renovable
 
-Fecha: 2026-10-04. Estado: diseño conversacional aprobado; documento pendiente de revisión del usuario. Prioridad: app web.
+Fecha: 2026-10-04. Estado: aprobado por el usuario, con eliminación de outfits añadida. Prioridad: app web.
 
 ## Objetivo
 
@@ -51,6 +51,14 @@ No hay animación automática ni cambios temporizados. Sin internet funciona con
 - Probar portadas con cero, una y varias candidatas, cambios de fecha, recarga, renovación manual, altas/bajas y fallos de almacenamiento.
 - Verificar en móvil que añadir una capa no hace confusa la selección, y que la barra de cambio sigue accesible.
 
-## 5. Entrega y límites
+## 5. Eliminar outfits
+
+El detalle de un outfit guardado tendrá «Eliminar» en su menú de acciones. Pedirá confirmación con el nombre del conjunto y el texto «Las prendas y sus fotos se conservarán», con botones «Cancelar» y «Eliminar outfit». Cancelar no cambia datos. Confirmar persiste localmente la marca de eliminación y su operación de sincronización de forma atómica; solo entonces se cierra el detalle y desaparece de la lista.
+
+Sin conexión, la eliminación queda pendiente en la cola existente. Se reutilizan el contrato `IsDeleted` y `SyncOperationKind.Delete` y la política de conflictos ya aceptada. Nunca se elimina una prenda, foto ni fichero remoto. Un error de persistencia mantiene el outfit visible y permite reintentar; se impiden envíos duplicados. Si otra sesión ha modificado el outfit después de abrirlo, se informa y se exige revisar la versión actual antes de borrar. Un borrado ya aplicado es idempotente.
+
+Se verificará cancelar, confirmar, recargar offline, sincronizar con escritorio, fallo de guardado y concurrencia. Esta acción es independiente de las capas y de las portadas.
+
+## 6. Entrega y límites
 
 Primero se implementarán y verificarán las capas; después la rotación de portadas, como módulo de presentación independiente. No incluye reconocimiento de ropa, cámara, cambios en las fotos, clima ni nuevos servicios. El trabajo se mantiene aislado de la app instalada. Este documento no autoriza publicar, fusionar ramas ni modificar el inventario real; tras su revisión se preparará el plan de implementación.
