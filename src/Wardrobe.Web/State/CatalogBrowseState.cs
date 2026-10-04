@@ -17,10 +17,11 @@ public sealed class CatalogBrowseState
     public void SelectFamily(WardrobeFamily family) { Family = family; Category = null; Query = null; _showAll = false; }
     public void ShowAll() { Family = null; Category = null; _showAll = true; }
     public void BackToFamilies() { Family = null; Category = null; Query = null; _showAll = false; }
-    public IReadOnlyList<CatalogFamilyTile> Families(IEnumerable<GarmentSnapshot> garments) => Enum.GetValues<WardrobeFamily>()
+    public IReadOnlyList<CatalogFamilyTile> Families(IEnumerable<GarmentSnapshot> garments, IReadOnlyDictionary<WardrobeFamily, string?>? covers = null) => Enum.GetValues<WardrobeFamily>()
         .Select(f => (Family: f, Members: Eligible(garments).Where(g => FamilyFor(g.Category) == f).OrderBy(g => g.Id, StringComparer.Ordinal).ToArray()))
         .Where(g => g.Members.Length > 0)
         .Select(g => new CatalogFamilyTile(g.Family, Label(g.Family), g.Members.Length,
+            covers is not null ? g.Members.FirstOrDefault(i => covers.TryGetValue(g.Family, out var id) && i.Id == id) :
             g.Members.FirstOrDefault(i => i.Photos.Any(p => p.Role == PhotoRole.Front && !string.IsNullOrWhiteSpace(p.Sha256))) ?? g.Members[0])).ToArray();
     public IReadOnlyList<GarmentSnapshot> Filter(IEnumerable<GarmentSnapshot> garments) => Scoped(garments)
         .Where(g => new CatalogFilter(Query, Category).Matches(WebCatalogMapper.ToDomain(g)))

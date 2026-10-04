@@ -12,7 +12,8 @@ public enum AuthenticationAvailability
 public sealed class WebAuthenticationState(
     IIdentityApiClient api,
     IPasskeyBrowser passkeys,
-    ILocalWardrobeStore local)
+    ILocalWardrobeStore local,
+    Wardrobe.Web.State.CatalogCoverSession? covers = null)
 {
     public async Task<AuthenticationAvailability> GetAvailabilityAsync(CancellationToken cancellationToken)
     {
@@ -68,7 +69,11 @@ public sealed class WebAuthenticationState(
         return session;
     }
 
-    public Task SignOutAsync(CancellationToken cancellationToken) => local.ClearForSignOutAsync(cancellationToken);
+    public async Task SignOutAsync(CancellationToken cancellationToken)
+    {
+        await local.ClearForSignOutAsync(cancellationToken);
+        covers?.Clear();
+    }
 
     private async Task RememberTrustedDeviceAsync(BrowserSession session, CancellationToken cancellationToken)
     {

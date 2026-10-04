@@ -27,7 +27,7 @@ else
         <SyncStatusPill Status="Wardrobe.LastSyncStatus" PendingCount="Wardrobe.Local.Outbox.Count" />
     </section>
 
-    <CatalogBrowser Garments="@(Wardrobe.Local.Garments.Values.ToArray())" IdPrefix="garment" OnSelect="OpenGarment" />
+    <CatalogBrowser Garments="@(Wardrobe.Local.Garments.Values.ToArray())" RotateCovers="true" IdPrefix="garment" OnSelect="OpenGarment" />
 
     <GarmentDetailsModal Garment="_selectedGarment" IsOpen="@(_selectedGarment is not null)" ReturnFocusId="@_returnFocusId" OnClose="CloseModalAsync" OnOutfitSaved="OutfitSavedAsync" />
 }

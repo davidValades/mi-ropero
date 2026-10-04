@@ -138,6 +138,27 @@ export async function markApplied(operationIds, cursor) {
     await transactionDone(transaction);
 }
 
+export function localCoverDate() {
+    const date = new Date();
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+export async function readCoverPreference() {
+    const database = await openDatabase();
+    try {
+        return (await requestResult(database.transaction('state', 'readonly').objectStore('state').get('catalog-covers')))?.value ?? null;
+    } finally { database.close(); }
+}
+
+export async function saveCoverPreference(value) {
+    const database = await openDatabase();
+    try {
+        const transaction = database.transaction('state', 'readwrite');
+        transaction.objectStore('state').put({ id: 'catalog-covers', value });
+        await transactionDone(transaction);
+    } finally { database.close(); }
+}
+
 export async function clearForSignOut() {
     const database = await openDatabase();
     const transaction = database.transaction(['state', 'outbox', 'media-index'], 'readwrite');

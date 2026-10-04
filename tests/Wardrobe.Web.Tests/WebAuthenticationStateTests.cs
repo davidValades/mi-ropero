@@ -8,6 +8,17 @@ namespace Wardrobe.Web.Tests;
 public sealed class WebAuthenticationStateTests
 {
     [Fact]
+    public async Task SignOutClearsPrivateCoverSession()
+    {
+        var covers = new Wardrobe.Web.State.CatalogCoverSession { Loaded = true };
+        covers.Rotation.Select(Wardrobe.Web.State.WardrobeFamily.Tops, ["A", "B"], new DateOnly(2026, 10, 4), false);
+        var state = new WebAuthenticationState(new FakeWardrobeApiClient(), new FakePasskeyBrowser(), new FakeLocalWardrobeStore(), covers);
+        await state.SignOutAsync(CancellationToken.None);
+        Assert.False(covers.Loaded);
+        Assert.Empty(covers.Rotation.Entries);
+    }
+
+    [Fact]
     public async Task SuccessfulPasskeySignInStoresOfflineEligibilityButNotCeremonyJson()
     {
         var store = new FakeLocalWardrobeStore();
