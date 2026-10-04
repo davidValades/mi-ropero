@@ -23,7 +23,7 @@ public sealed record CatalogFilter(string? Query = null, string? Category = null
             CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) >= 0;
 }
 
-public sealed record CompleteOutfit(IReadOnlyList<ClothingItem> Items, IReadOnlyList<CategoryGroup> MissingGroups)
+public sealed record CompleteOutfit(IReadOnlyList<ClothingItem> Items, IReadOnlyList<OutfitSlot> MissingGroups)
 {
     public bool IsComplete => MissingGroups.Count == 0;
 }

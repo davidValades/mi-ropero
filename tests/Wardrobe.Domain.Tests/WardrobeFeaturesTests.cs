@@ -121,7 +121,7 @@ public sealed class WardrobeFeaturesTests
         var outfit = Assert.Single(CompleteOutfitEngine.GetFor(top, [top]));
         Assert.False(outfit.IsComplete);
         Assert.Single(outfit.Items);
-        Assert.Contains(CategoryGroup.Footwear, outfit.MissingGroups);
+        Assert.Contains(OutfitSlot.Footwear, outfit.MissingGroups);
     }
 
     [Fact]

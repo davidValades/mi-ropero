@@ -25,10 +25,10 @@ public sealed class StyleComposerTests
         var pants = Item("P", "Chino", GarmentStyleProfile.SmartCasual);
         var sport = Item("SPORT", "Zapatillas", GarmentStyleProfile.Training);
         var draft = new OutfitComposer([pants, sport], pants.Id);
-        Assert.DoesNotContain(draft.RecommendedCandidates(CategoryGroup.Footwear), c => c.Item.Id == "SPORT");
-        Assert.Contains((IReadOnlyList<ClothingItem>)Call(draft, "EligibleCandidates", CategoryGroup.Footwear), c => c.Id == "SPORT");
-        draft.Choose(CategoryGroup.Footwear, sport.Id);
-        Assert.Equal(sport.Id, draft.Selected(CategoryGroup.Footwear)!.Id);
+        Assert.DoesNotContain(draft.RecommendedCandidates(OutfitSlot.Footwear), c => c.Item.Id == "SPORT");
+        Assert.Contains((IReadOnlyList<ClothingItem>)Call(draft, "EligibleCandidates", OutfitSlot.Footwear), c => c.Id == "SPORT");
+        draft.Choose(OutfitSlot.Footwear, sport.Id);
+        Assert.Equal(sport.Id, draft.Selected(OutfitSlot.Footwear)!.Id);
         Assert.False(Read<OutfitStyleAssessment>(draft, "StyleAssessment").IsCompatible);
     }
 
@@ -39,7 +39,7 @@ public sealed class StyleComposerTests
         var same = Item("SAME", "Zapatos", GarmentStyleProfile.SmartCasual, ColorFamily.Purple);
         var dress = Item("DRESS", "Zapatos", GarmentStyleProfile.Dress, ColorFamily.White);
         var draft = new OutfitComposer([pants, same, dress], pants.Id);
-        Assert.Equal("SAME", draft.RecommendedCandidates(CategoryGroup.Footwear).First().Item.Id);
+        Assert.Equal("SAME", draft.RecommendedCandidates(OutfitSlot.Footwear).First().Item.Id);
     }
 
     [Fact]
@@ -48,10 +48,10 @@ public sealed class StyleComposerTests
         var pants = Item("P", "Chino", GarmentStyleProfile.SmartCasual);
         var shoes = Item("S", "Zapatillas", GarmentStyleProfile.Training);
         var draft = new OutfitComposer([pants, shoes], pants.Id);
-        draft.Choose(CategoryGroup.Footwear, shoes.Id);
+        draft.Choose(OutfitSlot.Footwear, shoes.Id);
         shoes.SetStyleProfile(GarmentStyleProfile.Unknown);
         Assert.Equal(0, draft.RefreshWardrobe([pants, shoes]));
-        Assert.Equal("S", draft.Selected(CategoryGroup.Footwear)!.Id);
+        Assert.Equal("S", draft.Selected(OutfitSlot.Footwear)!.Id);
     }
 
     [Fact]
@@ -60,11 +60,11 @@ public sealed class StyleComposerTests
         var pants = Item("P", "Chino", GarmentStyleProfile.SmartCasual);
         var shoes = Item("S", "Zapatillas", GarmentStyleProfile.Training);
         var draft = new OutfitComposer([pants, shoes], null);
-        draft.Choose(CategoryGroup.Bottoms, pants.Id);
+        draft.Choose(OutfitSlot.Bottoms, pants.Id);
         Assert.Equal(OutfitOccasion.Smart, Read<OutfitOccasion>(draft, "Occasion"));
         Call(draft, "SetOccasion", OutfitOccasion.Daily);
-        draft.Choose(CategoryGroup.Bottoms, null);
-        draft.Choose(CategoryGroup.Footwear, shoes.Id);
+        draft.Choose(OutfitSlot.Bottoms, null);
+        draft.Choose(OutfitSlot.Footwear, shoes.Id);
         Assert.Equal(OutfitOccasion.Daily, Read<OutfitOccasion>(draft, "Occasion"));
     }
 
@@ -76,8 +76,8 @@ public sealed class StyleComposerTests
         var unknown = Item("U", "Camiseta", GarmentStyleProfile.Unknown);
         var dirty = Item("D", "Camiseta", GarmentStyleProfile.Casual); dirty.Availability = Availability.Laundry;
         var draft = new OutfitComposer([swim, winter, unknown, dirty], swim.Id);
-        Assert.Equal("U", Assert.Single((IReadOnlyList<ClothingItem>)Call(draft, "EligibleCandidates", CategoryGroup.Tops)).Id);
-        Assert.Empty(draft.RecommendedCandidates(CategoryGroup.Tops));
+        Assert.Equal("U", Assert.Single((IReadOnlyList<ClothingItem>)Call(draft, "EligibleCandidates", OutfitSlot.Base)).Id);
+        Assert.Empty(draft.RecommendedCandidates(OutfitSlot.Base));
     }
 
     [Fact]

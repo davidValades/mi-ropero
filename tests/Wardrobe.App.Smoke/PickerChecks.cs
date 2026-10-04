@@ -7,19 +7,19 @@ using Wardrobe.Persistence;
 
 internal static partial class Program
 {
-    private static Button PickerButton(WardrobeDashboard dashboard, CategoryGroup group) =>
+    private static Button PickerButton(WardrobeDashboard dashboard, OutfitSlot group) =>
         Descendants<Button>((Panel)dashboard.FindName("BuilderSlots")).Single(b => Equals(b.Tag, group) && Equals(b.Content, "Elegir prenda"));
 
-    private static string? PickerSelection(WardrobeDashboard dashboard, CategoryGroup group) =>
+    private static string? PickerSelection(WardrobeDashboard dashboard, OutfitSlot group) =>
         (PickerButton(dashboard, group).DataContext as ClothingItem)?.Id;
 
-    private static UserControl OpenPicker(WardrobeDashboard dashboard, CategoryGroup group)
+    private static UserControl OpenPicker(WardrobeDashboard dashboard, OutfitSlot group)
     {
         PickerButton(dashboard, group).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
         return (UserControl)((ContentControl)dashboard.FindName("PickerHost")).Content;
     }
 
-    private static void PickerChoose(WardrobeDashboard dashboard, CategoryGroup group, string id)
+    private static void PickerChoose(WardrobeDashboard dashboard, OutfitSlot group, string id)
     {
         var picker = OpenPicker(dashboard, group);
         if (picker.FindName("ManualCatalogButton") is RadioButton manual) { manual.IsChecked = true; Pump(); }
@@ -30,8 +30,8 @@ internal static partial class Program
     {
         var before = OutfitComposer.Slots.ToDictionary(g => g, g => PickerSelection(dashboard, g));
         var windowCount = Application.Current.Windows.Count;
-        var opener = PickerButton(dashboard, CategoryGroup.Tops);
-        var picker = OpenPicker(dashboard, CategoryGroup.Tops);
+        var opener = PickerButton(dashboard, OutfitSlot.Base);
+        var picker = OpenPicker(dashboard, OutfitSlot.Base);
         var content = (Grid)dashboard.FindName("DashboardContent");
         Require(!content.IsEnabled && Application.Current.Windows.Count == windowCount && picker.IsKeyboardFocusWithin,
             "Visual picker blocks dashboard and receives keyboard focus without opening a window");
@@ -67,7 +67,7 @@ internal static partial class Program
         Require(balancedGroup.IsExpanded && relatedGroup.IsExpanded &&
             !strategyGroups.Single(group => Equals(group.Tag, PaletteIntent.Accent)).IsExpanded,
             "Manually expanding a second strategy preserves the groups being compared");
-        var expected = store.GetAll().Where(i => i.Availability == Availability.Available && GarmentTaxonomy.GroupFor(i.Category) == CategoryGroup.Tops).ToArray();
+        var expected = store.GetAll().Where(i => i.Availability == Availability.Available && OutfitSlots.Resolve(i.Category) == OutfitSlot.Base).ToArray();
         var chips = (Panel)picker.FindName("SubtypeChips");
         var category = expected[0].Category;
         chips.Children.OfType<RadioButton>().Single(button => Equals(button.Content, category)).IsChecked = true; Pump();
@@ -117,34 +117,34 @@ internal static partial class Program
         ((Button)picker.FindName("CancelButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
         Require(content.IsEnabled && opener.IsKeyboardFocused && OutfitComposer.Slots.All(g => PickerSelection(dashboard, g) == before[g]),
             "Cancel preserves all choices and returns focus to opener");
-        picker = OpenPicker(dashboard, CategoryGroup.Tops);
+        picker = OpenPicker(dashboard, OutfitSlot.Base);
         ((Border)dashboard.FindName("PickerBackdrop")).RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonDownEvent }); Pump();
         Require(((ContentControl)dashboard.FindName("PickerHost")).Content is null && OutfitComposer.Slots.All(g => PickerSelection(dashboard, g) == before[g]),
             "Backdrop cancels picker without mutating selection");
-        OpenPicker(dashboard, CategoryGroup.Tops);
+        OpenPicker(dashboard, OutfitSlot.Base);
         ((Border)main.FindName("PhotoBackdrop")).RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonDownEvent }); Pump();
         Require(ReferenceEquals(((ContentControl)main.FindName("PhotoModalContent")).Content, dashboard) &&
             ((ContentControl)dashboard.FindName("PickerHost")).Content is null && OutfitComposer.Slots.All(g => PickerSelection(dashboard, g) == before[g]),
             "Outer backdrop dismisses only picker and preserves outfit draft");
-        OpenPicker(dashboard, CategoryGroup.Tops);
+        OpenPicker(dashboard, OutfitSlot.Base);
         Require(dashboard.TryDismissGarmentPicker() && !dashboard.TryDismissGarmentPicker() && OutfitComposer.Slots.All(g => PickerSelection(dashboard, g) == before[g]),
             "Outer host can dismiss only an active picker and preserve all choices");
-        var alternative = expected.First(i => i.Id != before[CategoryGroup.Tops]);
-        picker = OpenPicker(dashboard, CategoryGroup.Tops);
+        var alternative = expected.First(i => i.Id != before[OutfitSlot.Base]);
+        picker = OpenPicker(dashboard, OutfitSlot.Base);
         alternative.Availability = Availability.Laundry; store.Save(alternative);
         ((RadioButton)picker.FindName("ManualCatalogButton")).IsChecked = true; Pump();
         Descendants<Button>(picker).Single(b => Equals(b.Content, "Elegir") && Equals(b.Tag, alternative.Id)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
         Require(OutfitComposer.Slots.All(g => PickerSelection(dashboard, g) == before[g]) && ((TextBlock)picker.FindName("ResultsText")).Text.Contains("ya no"),
             "Choosing rechecks local availability and leaves draft unchanged when the garment became unavailable");
         ((Button)picker.FindName("CancelButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
-        picker = OpenPicker(dashboard, CategoryGroup.Tops);
+        picker = OpenPicker(dashboard, OutfitSlot.Base);
         Require(!Descendants<Button>(picker).Any(b => Equals(b.Content, "Elegir") && Equals(b.Tag, alternative.Id)),
             "Reopening picker excludes newly unavailable candidate without refreshing the draft");
         ((Button)picker.FindName("CancelButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
         alternative.Availability = Availability.Available; store.Save(alternative);
-        PickerChoose(dashboard, CategoryGroup.Tops, alternative.Id);
-        Require(PickerSelection(dashboard, CategoryGroup.Tops) == alternative.Id && OutfitComposer.Slots.Where(g => g != CategoryGroup.Tops).All(g => PickerSelection(dashboard, g) == before[g]),
+        PickerChoose(dashboard, OutfitSlot.Base, alternative.Id);
+        Require(PickerSelection(dashboard, OutfitSlot.Base) == alternative.Id && OutfitComposer.Slots.Where(g => g != OutfitSlot.Base).All(g => PickerSelection(dashboard, g) == before[g]),
             "Explicit choose changes only the requested slot");
-        PickerChoose(dashboard, CategoryGroup.Tops, before[CategoryGroup.Tops]!);
+        PickerChoose(dashboard, OutfitSlot.Base, before[OutfitSlot.Base]!);
     }
 }

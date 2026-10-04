@@ -19,11 +19,11 @@ public sealed class OutfitEditorSession
     private IReadOnlyCollection<ClothingItem>? _wardrobe;
     private IReadOnlyList<StyledOutfit>? _proposals;
     private string? _proposalKey;
-    private readonly HashSet<CategoryGroup> _changeSlots = [];
+    private readonly HashSet<OutfitSlot> _changeSlots = [];
     private VariationUndo? _variationUndo;
-    private sealed record VariationUndo(string[] BeforeIds, string[] AfterIds, IReadOnlyDictionary<CategoryGroup, string> BeforePieces, PaletteIntent? Style);
+    private sealed record VariationUndo(string[] BeforeIds, string[] AfterIds, IReadOnlyDictionary<OutfitSlot, string> BeforePieces, PaletteIntent? Style);
     private IReadOnlyCollection<ClothingItem> Wardrobe => _wardrobe ??= WebCatalogMapper.ToDomain(_catalog.Garments.Values);
-    private static readonly CategoryGroup[] BasePriority = [CategoryGroup.Swimwear, CategoryGroup.Tops, CategoryGroup.Bottoms, CategoryGroup.Footwear, CategoryGroup.Outerwear];
+    private static readonly OutfitSlot[] BasePriority = [OutfitSlot.Swimwear, OutfitSlot.Base, OutfitSlot.MidLayer, OutfitSlot.Bottoms, OutfitSlot.Footwear, OutfitSlot.Outerwear];
 
     private OutfitEditorSession(LocalWardrobeState catalog) => _catalog = catalog;
     public OutfitEditMode Mode { get; private set; }
@@ -34,18 +34,18 @@ public sealed class OutfitEditorSession
     public bool CanEdit => !_blocked;
     public bool IsDirty => Fingerprint() != _baseline;
     public bool RequiresBaseRepair => Composer is null && !_blocked;
-    public CategoryGroup? RequiredRepairGroup { get; private set; }
+    public OutfitSlot? RequiredRepairGroup { get; private set; }
     public PaletteIntent? ActiveStyle { get; private set; }
     // Preparing a variation is not an edit and is never persisted with the outfit.
     public PaletteIntent VariationStyle { get; private set; } = PaletteIntent.Balanced;
-    public IReadOnlyCollection<CategoryGroup> ChangeSlots => _changeSlots.Where(CanSelectChange).Order().ToArray();
-    public IReadOnlyCollection<CategoryGroup> LastChangedSlots { get; private set; } = [];
+    public IReadOnlyCollection<OutfitSlot> ChangeSlots => _changeSlots.Where(CanSelectChange).Order().ToArray();
+    public IReadOnlyCollection<OutfitSlot> LastChangedSlots { get; private set; } = [];
     public int VariationRevision { get; private set; }
     public bool CanUndoVariation => CanEdit && Composer is not null && _variationUndo is { } undo &&
         _intendedIds.Order().SequenceEqual(undo.AfterIds.Order()) &&
         undo.BeforePieces.All(pair => Composer.ActiveSlots.Contains(pair.Key) &&
             _catalog.Garments.TryGetValue(pair.Value, out var item) && !item.IsDeleted &&
-            GarmentTaxonomy.GroupFor(item.Category) == pair.Key && Composer.EligibleCandidates(pair.Key).Any(candidate => candidate.Id == pair.Value));
+            OutfitSlots.Resolve(item.Category) == pair.Key && Composer.EligibleCandidates(pair.Key).Any(candidate => candidate.Id == pair.Value));
     public IReadOnlyList<string> IntendedIds => _intendedIds;
     public OutfitOccasion Occasion => _occasion ?? Composer?.Occasion ?? OutfitOccasion.Daily;
     public OutfitStyleAssessment? StyleAssessment => Composer?.StyleAssessment;
@@ -72,10 +72,10 @@ public sealed class OutfitEditorSession
         ClearVariationUndo();
     }
 
-    public bool CanSelectChange(CategoryGroup group) => CanEdit && Issues.Count == 0 && Composer is { } composer &&
+    public bool CanSelectChange(OutfitSlot group) => CanEdit && Issues.Count == 0 && Composer is { } composer &&
         composer.ActiveSlots.Contains(group) && !composer.IsLocked(group) && composer.Selected(group) is not null;
 
-    public void SetChangeSelected(CategoryGroup group, bool selected)
+    public void SetChangeSelected(OutfitSlot group, bool selected)
     {
         if (selected && CanSelectChange(group)) _changeSlots.Add(group);
         else _changeSlots.Remove(group);
@@ -146,7 +146,7 @@ public sealed class OutfitEditorSession
         session.Composer = new OutfitComposer(session.Wardrobe, baseId);
         session._occasion = session.Composer.Occasion;
         if (session.Composer.AnchorId is null) throw new ArgumentException("Elige una prenda disponible que pueda ser base.", nameof(baseId));
-        session.RequiredRepairGroup = GarmentTaxonomy.GroupFor(session.Composer.AnchorCategory!);
+        session.RequiredRepairGroup = OutfitSlots.Resolve(session.Composer.AnchorCategory!);
         session.CaptureSelection();
         session.ApplyStyle(PaletteIntent.Balanced);
         session._baseline = session.Fingerprint();
@@ -159,22 +159,22 @@ public sealed class OutfitEditorSession
         var source = catalog.Outfits.GetValueOrDefault(outfitId) is { IsDeleted: false } outfit ? outfit : throw new ArgumentException("El outfit ya no está disponible.", nameof(outfitId));
         var session = new OutfitEditorSession(catalog) { Mode = mode, Source = Clone(source), Name = source.Name + (mode == OutfitEditMode.Duplicate ? " — copia" : ""), _intendedIds = source.ItemIds.ToArray() };
         session._baseId = source.ItemIds.Where(catalog.Garments.ContainsKey)
-            .OrderBy(id => Array.IndexOf(BasePriority, GarmentTaxonomy.GroupFor(catalog.Garments[id].Category)) is var rank && rank >= 0 ? rank : int.MaxValue)
+            .OrderBy(id => Array.IndexOf(BasePriority, OutfitSlots.Resolve(catalog.Garments[id].Category)) is var rank && rank >= 0 ? rank : int.MaxValue)
             .ThenBy(id => id, StringComparer.Ordinal).FirstOrDefault();
-        session.RequiredRepairGroup = session._baseId is { } baseId ? GarmentTaxonomy.GroupFor(catalog.Garments[baseId].Category) : null;
+        session.RequiredRepairGroup = session._baseId is { } baseId ? OutfitSlots.Resolve(catalog.Garments[baseId].Category) : null;
         session.Rebuild();
         session._baseline = session.Fingerprint();
         return session;
     }
 
-    public void Choose(CategoryGroup group, string? garmentId)
+    public void Choose(OutfitSlot group, string? garmentId)
     {
         if (!CanEdit || Composer is null) throw new InvalidOperationException("Repara primero la base del outfit.");
         var replacingUnknown = garmentId is not null && Composer.Selected(group) is null
             ? _intendedIds.FirstOrDefault(id => !_catalog.Garments.ContainsKey(id)) : null;
         Composer.Choose(group, garmentId);
         // Remove even an unavailable previous choice in this slot, but retain unresolved references.
-        _intendedIds = _intendedIds.Where(id => id != replacingUnknown && (!_catalog.Garments.TryGetValue(id, out var item) || GarmentTaxonomy.GroupFor(item.Category) != group)).ToArray();
+        _intendedIds = _intendedIds.Where(id => id != replacingUnknown && (!_catalog.Garments.TryGetValue(id, out var item) || OutfitSlots.Resolve(item.Category) != group)).ToArray();
         if (garmentId is not null) _intendedIds = [.. _intendedIds, garmentId];
         ActiveStyle = null;
         ClearVariationUndo();
@@ -188,7 +188,7 @@ public sealed class OutfitEditorSession
         var proposal = Proposals.FirstOrDefault(p => p.Intent == intent);
         if (proposal is null || !proposal.StyleAvailable) return false;
         foreach (var slot in Composer.ActiveSlots.Where(slot => !Composer.IsLocked(slot)))
-            Composer.Choose(slot, proposal.Outfit.Items.FirstOrDefault(i => GarmentTaxonomy.GroupFor(i.Category) == slot)?.Id);
+            Composer.Choose(slot, proposal.Outfit.Items.FirstOrDefault(i => OutfitSlots.Resolve(i.Category) == slot)?.Id);
         CaptureSelection();
         ActiveStyle = intent;
         VariationStyle = intent;
@@ -213,7 +213,7 @@ public sealed class OutfitEditorSession
         foreach (var slot in composer.ActiveSlots.Where(slot => !composer.IsLocked(slot)))
         {
             var choice = composer.Selected(slot)?.Id;
-            _intendedIds = _intendedIds.Where(id => !_catalog.Garments.TryGetValue(id, out var item) || GarmentTaxonomy.GroupFor(item.Category) != slot).ToArray();
+            _intendedIds = _intendedIds.Where(id => !_catalog.Garments.TryGetValue(id, out var item) || OutfitSlots.Resolve(item.Category) != slot).ToArray();
             if (choice is not null) _intendedIds = [.. _intendedIds, choice];
         }
         UpdateIssues();
@@ -222,12 +222,12 @@ public sealed class OutfitEditorSession
     public void RepairBase(string garmentId)
     {
         if (!CanEdit || !_catalog.Garments.TryGetValue(garmentId, out var item) || item.IsDeleted || item.Availability != Availability.Available ||
-            RequiredRepairGroup is { } group && GarmentTaxonomy.GroupFor(item.Category) != group)
+            RequiredRepairGroup is { } group && OutfitSlots.Resolve(item.Category) != group)
             throw new ArgumentException("Elige una base disponible del mismo tipo.", nameof(garmentId));
         _intendedIds = _intendedIds.Where(id => id != _baseId).Append(garmentId).ToArray();
         _baseId = garmentId;
         if (!_occasionExplicit) _occasion = null;
-        RequiredRepairGroup = GarmentTaxonomy.GroupFor(item.Category);
+        RequiredRepairGroup = OutfitSlots.Resolve(item.Category);
         ActiveStyle = null;
         _changeSlots.Clear(); ClearVariationUndo();
         Rebuild();
@@ -279,9 +279,9 @@ public sealed class OutfitEditorSession
         var previousComposer = Composer;
         Composer = null;
         var known = _intendedIds.Where(_catalog.Garments.ContainsKey).Select(id => _catalog.Garments[id]).ToArray();
-        var groups = known.Select(i => GarmentTaxonomy.GroupFor(i.Category)).ToArray();
+        var groups = known.Select(i => OutfitSlots.Resolve(i.Category)).ToArray();
         _blocked = groups.Any(g => !BasePriority.Contains(g)) || groups.GroupBy(g => g).Any(g => g.Count() > 1) ||
-            groups.Contains(CategoryGroup.Swimwear) && groups.Any(g => g is CategoryGroup.Bottoms or CategoryGroup.Outerwear);
+            groups.Contains(OutfitSlot.Swimwear) && groups.Any(g => g is OutfitSlot.Bottoms or OutfitSlot.Outerwear or OutfitSlot.MidLayer);
         if (!_blocked && _baseId is { } id && _catalog.Garments.TryGetValue(id, out var anchor) && !anchor.IsDeleted && anchor.Availability == Availability.Available)
         {
             Composer = new OutfitComposer(Wardrobe, id, _occasion);
@@ -292,7 +292,7 @@ public sealed class OutfitEditorSession
                 foreach (var slot in Composer.ActiveSlots.Where(g => !Composer.IsLocked(g))) Composer.Choose(slot, null);
                 foreach (var item in known.Where(i => i.Id != id))
                 {
-                    var slot = GarmentTaxonomy.GroupFor(item.Category);
+                    var slot = OutfitSlots.Resolve(item.Category);
                     if (Composer.ActiveSlots.Contains(slot) && Composer.EligibleCandidates(slot).Any(i => i.Id == item.Id)) Composer.Choose(slot, item.Id);
                 }
                 var missingIds = _intendedIds.Count(id => !_catalog.Garments.ContainsKey(id));

@@ -21,14 +21,14 @@ public sealed class FinalReviewRegressionTests
         var state = State(store);
         var saving = state.SaveOutfitAsync(session, default);
         await store.WaitForWriteAsync();
-        session.Choose(CategoryGroup.Outerwear, "W007");
+        session.Choose(OutfitSlot.Outerwear, "W007");
         session.Name = "Después";
         store.ResumeWrite();
         var saved = await saving;
         Assert.DoesNotContain("W007", saved.ItemIds);
         Assert.Equal("Después", session.Name);
         Assert.Contains("W007", session.IntendedIds);
-        Assert.Equal("W007", session.Composer!.Selected(CategoryGroup.Outerwear)!.Id);
+        Assert.Equal("W007", session.Composer!.Selected(OutfitSlot.Outerwear)!.Id);
         Assert.True(session.IsDirty);
         var next = await state.SaveOutfitAsync(session, default);
         Assert.Equal(saved.Id, next.Id);
@@ -63,7 +63,7 @@ public sealed class FinalReviewRegressionTests
     {
         var store = await Store();
         var session = OutfitEditorSession.Open(await store.ReadAsync(default), "O001", OutfitEditMode.Edit);
-        session.Choose(CategoryGroup.Outerwear, "W007");
+        session.Choose(OutfitSlot.Outerwear, "W007");
         await ChangeGarment(store, "W007", garment => garment with { Category = "Accesorio" });
         await Assert.ThrowsAsync<InvalidOperationException>(() => State(store).SaveOutfitAsync(session, default));
         Assert.Contains("W007", session.IntendedIds);

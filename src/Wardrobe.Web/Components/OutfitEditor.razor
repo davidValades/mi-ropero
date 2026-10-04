@@ -49,8 +49,8 @@
                             var marked = _session.ChangeSlots.Contains(slot);
                             <button type="button" class="piece-change-toggle" data-select-change aria-label="@("Cambiar " + OutfitPiecePicker.Label(slot).ToLowerInvariant() + " en la combinación")" aria-pressed="@(marked ? "true" : "false")" disabled="@_saving" @onclick="() => ToggleChange(slot)"><span aria-hidden="true">@(marked ? "✓" : "+")</span> Cambiar</button>
                         }
-                        <button type="button" class="text-button" @onclick="() => Edit(slot)">@(slot == CategoryGroup.Outerwear && item is null ? "Añadir abrigo opcional" : "Cambiar " + OutfitPiecePicker.Label(slot).ToLowerInvariant())</button>
-                        @if (slot == CategoryGroup.Outerwear && _session.IntendedIds.Any(id => Wardrobe.Local.Garments.TryGetValue(id, out var g) && GarmentTaxonomy.GroupFor(g.Category) == slot))
+                        <button type="button" class="text-button" @onclick="() => Edit(slot)">@(slot == OutfitSlot.Outerwear && item is null ? "Añadir abrigo opcional" : "Cambiar " + OutfitPiecePicker.Label(slot).ToLowerInvariant())</button>
+                        @if (slot == OutfitSlot.Outerwear && _session.IntendedIds.Any(id => Wardrobe.Local.Garments.TryGetValue(id, out var g) && OutfitSlots.Resolve(g.Category) == slot))
                         { <button type="button" class="text-button" @onclick="() => Choose(slot, null)">Quitar abrigo</button> }
                     }
                 </div>
@@ -89,11 +89,11 @@
     private OutfitEditorSession _session = default!;
     private OutfitEditorSession? _input;
     private DiscardChangesGuard? _guard;
-    private CategoryGroup? _editing;
+    private OutfitSlot? _editing;
     private string? _message;
     private string? _pendingFocus;
     private bool _error, _saving, _changed;
-    private IReadOnlyList<GarmentSnapshot> RepairCandidates => Wardrobe.Local.Garments.Values.Where(g => _session.RequiredRepairGroup is null || GarmentTaxonomy.GroupFor(g.Category) == _session.RequiredRepairGroup).ToArray();
+    private IReadOnlyList<GarmentSnapshot> RepairCandidates => Wardrobe.Local.Garments.Values.Where(g => _session.RequiredRepairGroup is null || OutfitSlots.Resolve(g.Category) == _session.RequiredRepairGroup).ToArray();
     protected override void OnParametersSet() { if (!ReferenceEquals(_input, Session)) { _input = Session; _session = Session; _editing = null; _message = null; _changed = false; } }
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -110,7 +110,7 @@
     }
     private async Task BeforeNavigationAsync(LocationChangingContext context) { if (!await RequestLeaveAsync()) context.PreventNavigation(); }
     private void PrepareMode(PaletteIntent intent) { _session.SelectVariationStyle(intent); _message = null; }
-    private void ToggleChange(CategoryGroup slot) { _session.SetChangeSelected(slot, !_session.ChangeSlots.Contains(slot)); _message = null; }
+    private void ToggleChange(OutfitSlot slot) { _session.SetChangeSelected(slot, !_session.ChangeSlots.Contains(slot)); _message = null; }
     private void SelectAll()
     {
         if (_session.Composer!.ActiveSlots.Where(_session.CanSelectChange).All(_session.ChangeSlots.Contains))
@@ -125,12 +125,12 @@
         _ => $"Cambiar {_session.ChangeSlots.Count} prendas"
     };
     private void Occasion(OutfitOccasion occasion) { _session.SetOccasion(occasion); _message = null; _error = false; }
-    private static string PieceLabel(GarmentSnapshot? item, CategoryGroup slot) => item is null
-        ? slot == CategoryGroup.Outerwear ? "Sin abrigo" : "Elige una pieza"
+    private static string PieceLabel(GarmentSnapshot? item, OutfitSlot slot) => item is null
+        ? slot == OutfitSlot.Outerwear ? "Sin abrigo" : "Elige una pieza"
         : !string.IsNullOrWhiteSpace(item.Model) ? item.Model : string.Join(" · ", new[] { item.Category, item.Brand }.Where(s => !string.IsNullOrWhiteSpace(s)));
-    private void Edit(CategoryGroup slot) { _editing = slot; _message = null; _pendingFocus = IdPrefix + "-picker"; }
+    private void Edit(OutfitSlot slot) { _editing = slot; _message = null; _pendingFocus = IdPrefix + "-picker"; }
     private void ClosePicker() { if (_editing is { } slot) _pendingFocus = $"{IdPrefix}-piece-{slot}"; _editing = null; }
-    private void Choose(CategoryGroup slot, string? id) { _session.Choose(slot, id); _editing = null; _message = null; _pendingFocus = $"{IdPrefix}-piece-{slot}"; }
+    private void Choose(OutfitSlot slot, string? id) { _session.Choose(slot, id); _editing = null; _message = null; _pendingFocus = $"{IdPrefix}-piece-{slot}"; }
     private void Shuffle()
     {
         _editing = null; _error = false;

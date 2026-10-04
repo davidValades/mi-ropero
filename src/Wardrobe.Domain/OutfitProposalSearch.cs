@@ -13,28 +13,32 @@ public static class OutfitProposalSearch
     internal static OutfitSearchResult FindVariation(ClothingItem anchor, IReadOnlyCollection<ClothingItem> wardrobe,
         OutfitOccasion occasion, PaletteIntent? intent, IReadOnlyCollection<ClothingItem> fixedItems,
         IReadOnlyCollection<string> previousSelectionIds, bool includeOptionalOuterwear, IReadOnlyCollection<string> shownIds,
-        IReadOnlyCollection<CategoryGroup> preserveOccupied, IReadOnlyCollection<CategoryGroup> protectedEmpty)
+        IReadOnlyCollection<OutfitSlot> preserveOccupied, IReadOnlyCollection<OutfitSlot> protectedEmpty)
         => FindCore(anchor, wardrobe, occasion, intent, fixedItems, previousSelectionIds, includeOptionalOuterwear, shownIds, preserveOccupied, protectedEmpty);
 
     private static OutfitSearchResult FindCore(ClothingItem anchor, IReadOnlyCollection<ClothingItem> wardrobe,
         OutfitOccasion occasion, PaletteIntent? intent, IReadOnlyCollection<ClothingItem>? fixedItems,
         IReadOnlyCollection<string>? previousSelectionIds, bool includeOptionalOuterwear, IReadOnlyCollection<string>? shownIds,
-        IReadOnlyCollection<CategoryGroup>? preserveOccupied, IReadOnlyCollection<CategoryGroup>? protectedEmpty)
+        IReadOnlyCollection<OutfitSlot>? preserveOccupied, IReadOnlyCollection<OutfitSlot>? protectedEmpty)
     {
         ArgumentNullException.ThrowIfNull(anchor);
         ArgumentNullException.ThrowIfNull(wardrobe);
         if (intent.HasValue && !Enum.IsDefined(intent.Value)) throw new ArgumentOutOfRangeException(nameof(intent));
         var slots = OutfitEligibility.ActiveSlotsFor(anchor);
-        var required = slots.Where(g => g != CategoryGroup.Outerwear).ToArray();
         var fixedPieces = (fixedItems ?? []).Where(i => i.Id != anchor.Id).Prepend(anchor).DistinctBy(i => i.Id).ToArray();
+        var required = slots.Where(g => !OutfitSlots.IsOptional(g, fixedPieces)).ToArray();
+        if (!slots.Contains(OutfitSlot.Swimwear) && !fixedPieces.Any(i => OutfitSlots.Resolve(i.Category) is OutfitSlot.Base or OutfitSlot.MidLayer) &&
+            !wardrobe.Any(i => OutfitEligibility.IsEligible(i, OutfitSlot.Base, slots) &&
+                OutfitStyleRules.Assess(occasion, anchor, [.. fixedPieces, i]).IsCompatible))
+            required = required.Select(g => g == OutfitSlot.Base ? OutfitSlot.MidLayer : g).ToArray();
         CompleteOutfit Build(IEnumerable<ClothingItem> items)
         {
-            var pieces = items.OrderBy(i => GarmentTaxonomy.GroupFor(i.Category)).ThenBy(i => i.Id, StringComparer.Ordinal).ToArray();
-            return new(pieces, required.Where(g => !pieces.Any(i => GarmentTaxonomy.GroupFor(i.Category) == g)).ToArray());
+            var pieces = items.OrderBy(i => OutfitSlots.Resolve(i.Category)).ThenBy(i => i.Id, StringComparer.Ordinal).ToArray();
+            return new(pieces, OutfitSlots.Missing(slots, pieces));
         }
         var fixedAssessment = OutfitStyleRules.Assess(occasion, anchor, fixedPieces);
-        if (!fixedAssessment.IsCompatible || fixedPieces.Any(i => !OutfitEligibility.IsEligible(i, GarmentTaxonomy.GroupFor(i.Category), slots)) ||
-            fixedPieces.GroupBy(i => GarmentTaxonomy.GroupFor(i.Category)).Any(g => g.Count() > 1))
+        if (!fixedAssessment.IsCompatible || fixedPieces.Any(i => !OutfitEligibility.IsEligible(i, OutfitSlots.Resolve(i.Category), slots)) ||
+            fixedPieces.GroupBy(i => OutfitSlots.Resolve(i.Category)).Any(g => g.Count() > 1))
             return new(Build(fixedPieces), false, fixedAssessment.Reason ?? "Las piezas fijadas requieren una elección manual.");
         var palette = ContextualPalette.For(GarmentColor.For(anchor)).ToDictionary(p => p.Color, p => p.Intent);
         PaletteIntent? ColorIntent(ClothingItem item) => palette.TryGetValue(GarmentColor.For(item), out var value) ? value : null;
@@ -63,8 +67,10 @@ public static class OutfitProposalSearch
         var occupied = (preserveOccupied ?? []).ToHashSet();
         var empty = (protectedEmpty ?? []).ToHashSet();
         bool IsFresh(ClothingItem item) => shownIds is not null && !shown.Contains(item.Id) && !previous.Contains(item.Id);
-        var searchSlots = slots.Where(g => !empty.Contains(g) && !fixedPieces.Any(i => GarmentTaxonomy.GroupFor(i.Category) == g) &&
-            (g != CategoryGroup.Outerwear || includeOptionalOuterwear)).ToArray();
+        var searchSlots = slots.Where(g => !empty.Contains(g) && !fixedPieces.Any(i => OutfitSlots.Resolve(i.Category) == g) &&
+            (g != OutfitSlot.Outerwear || includeOptionalOuterwear) &&
+            (g != OutfitSlot.MidLayer || occupied.Contains(g) || required.Contains(g)) &&
+            (g != OutfitSlot.Base || !fixedPieces.Any(i => OutfitSlots.Resolve(i.Category) == OutfitSlot.MidLayer) || occupied.Contains(g))).ToArray();
         var pools = searchSlots.Select(slot => wardrobe
             .Where(i => OutfitEligibility.IsEligible(i, slot, slots) && PaletteAdmits(i) &&
                 OutfitStyleRules.Assess(occasion, anchor, [.. fixedPieces, i]).IsCompatible)
@@ -104,7 +110,7 @@ public static class OutfitProposalSearch
         for (var i = 0; i < fixedPieces.Length; i++)
         for (var j = i + 1; j < fixedPieces.Length; j++) initialColor += PairScore(fixedPieces[i], fixedPieces[j]);
         var remainingRequired = new int[pools.Length + 1];
-        for (var i = pools.Length - 1; i >= 0; i--) remainingRequired[i] = remainingRequired[i + 1] + (searchSlots[i] == CategoryGroup.Outerwear ? 0 : 1);
+        for (var i = pools.Length - 1; i >= 0; i--) remainingRequired[i] = remainingRequired[i + 1] + (required.Contains(searchSlots[i]) ? 1 : 0);
         var fixedPaletteAllowed = fixedPieces.Where(item => item.Id != anchor.Id).All(PaletteAdmits);
         var fixedChanged = fixedPieces.Count(item => !previous.Contains(item.Id));
         var maximumChanged = fixedChanged + pools.Count(pool => pool.Any(item => !previous.Contains(item.Id)));
@@ -131,10 +137,10 @@ public static class OutfitProposalSearch
                         if (selectedIndices[earlier] >= 0) nextColor += pairScores[(earlier, depth)][selectedIndices[earlier], index];
                     selectedIndices[depth] = index;
                     selected.Add(candidate);
-                    Visit(depth + 1, covered + (searchSlots[depth] == CategoryGroup.Outerwear ? 0 : 1), penalty + penalties[depth][index],
+                    Visit(depth + 1, covered + (required.Contains(searchSlots[depth]) ? 1 : 0), penalty + penalties[depth][index],
                         nextColor, nextAccents, related + (ColorIntent(candidate) == PaletteIntent.Related ? 1 : 0),
                         fresh + (IsFresh(candidate) ? 1 : 0), changed + (previous.Contains(candidate.Id) ? 0 : 1),
-                        coat || searchSlots[depth] == CategoryGroup.Outerwear);
+                        coat || searchSlots[depth] == OutfitSlot.Outerwear);
                     selected.RemoveAt(selected.Count - 1);
                 }
                 selectedIndices[depth] = -1;
@@ -169,10 +175,10 @@ public static class OutfitProposalSearch
                 bestRank = rank;
             }
         }
-        Visit(0, required.Count(group => fixedPieces.Any(item => GarmentTaxonomy.GroupFor(item.Category) == group)), fixedAssessment.AffinityPenalty, initialColor,
+        Visit(0, required.Count(group => fixedPieces.Any(item => OutfitSlots.Resolve(item.Category) == group)), fixedAssessment.AffinityPenalty, initialColor,
             fixedPieces.Count(item => item.Id != anchor.Id && ColorIntent(item) == PaletteIntent.Accent),
             fixedPieces.Count(item => item.Id != anchor.Id && ColorIntent(item) == PaletteIntent.Related),
-            fixedFresh, fixedChanged, fixedPieces.Any(item => GarmentTaxonomy.GroupFor(item.Category) == CategoryGroup.Outerwear));
+            fixedFresh, fixedChanged, fixedPieces.Any(item => OutfitSlots.Resolve(item.Category) == OutfitSlot.Outerwear));
         var result = Build(best ?? fixedPieces);
         var available = PaletteValid(result.Items);
         var explanation = !available ? "No hay otra prenda revisada con la armonía solicitada. Se conservan las piezas compatibles." :

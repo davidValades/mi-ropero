@@ -94,8 +94,8 @@ public sealed class OutfitEditingTests
         await store.SaveSnapshotAsync(WebFixtures.OutfitReadyWardrobe(), CancellationToken.None);
         var state = State(store);
         var session = OutfitEditorSession.Create(await store.ReadAsync(CancellationToken.None), "W001");
-        session.Choose(CategoryGroup.Bottoms, "W002");
-        session.Choose(CategoryGroup.Footwear, "W003");
+        session.Choose(OutfitSlot.Bottoms, "W002");
+        session.Choose(OutfitSlot.Footwear, "W003");
         session.Name = "Nuevo";
         var first = await state.SaveOutfitAsync(session, CancellationToken.None);
         session.Name = "Nuevo editado";
@@ -112,7 +112,7 @@ public sealed class OutfitEditingTests
         var local = WebFixtures.EditingWardrobe();
         await store.SaveSnapshotAsync(local, CancellationToken.None);
         var session = OutfitEditorSession.Open(local, "O001", OutfitEditMode.Edit);
-        session.Choose(CategoryGroup.Outerwear, "W007");
+        session.Choose(OutfitSlot.Outerwear, "W007");
         session.Name = "Con abrigo";
         var garments = new Dictionary<string, Wardrobe.Contracts.GarmentSnapshot>(local.Garments);
         garments["W007"] = garments["W007"] with { Availability = Availability.Laundry };
@@ -121,7 +121,7 @@ public sealed class OutfitEditingTests
         session.Refresh(latest);
         await Assert.ThrowsAsync<InvalidOperationException>(() => State(store).SaveOutfitAsync(session, CancellationToken.None));
         Assert.Empty((await store.ReadAsync(CancellationToken.None)).Outbox);
-        session.Choose(CategoryGroup.Outerwear, null);
+        session.Choose(OutfitSlot.Outerwear, null);
         await State(store).SaveOutfitAsync(session, CancellationToken.None);
         Assert.DoesNotContain("W007", (await store.ReadAsync(CancellationToken.None)).Outfits["O001"].ItemIds);
     }

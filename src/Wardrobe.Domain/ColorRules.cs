@@ -118,7 +118,7 @@ public static class OutfitRecommendationEngine
             .Where(item => item.Availability == Availability.Available)
             .Where(item => !ReferenceEquals(item, anchor) && item.Id != anchor.Id)
             .Where(item => IsCompatibleGroup(anchorGroup, GarmentTaxonomy.GroupFor(item.Category)))
-            .Where(item => OutfitEligibility.IsEligible(item, GarmentTaxonomy.GroupFor(item.Category), activeSlots))
+            .Where(item => OutfitEligibility.IsEligible(item, OutfitSlots.Resolve(item.Category), activeSlots))
             .Select(item => new { Suggestion = Score(anchor, item), Assessment = OutfitStyleRules.Assess(selectedOccasion, anchor, [item]) })
             .Where(entry => entry.Assessment.IsCompatible)
             .OrderBy(entry => entry.Assessment.AffinityPenalty)

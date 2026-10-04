@@ -118,7 +118,7 @@ public partial class WardrobeDashboard : UserControl
                 foreach (var slot in draft.ActiveSlots.Where(slot => !draft.IsLocked(slot))) draft.Choose(slot, null);
                 foreach (var item in outfit.Items)
                 {
-                    var slot = GarmentTaxonomy.GroupFor(item.Category);
+                    var slot = OutfitSlots.Resolve(item.Category);
                     if (!draft.IsLocked(slot)) draft.Choose(slot, item.Id);
                 }
                 _composer = draft;
@@ -391,9 +391,9 @@ public partial class WardrobeDashboard : UserControl
         return strip;
     }
 
-    private static string GroupLabel(CategoryGroup group) => group switch
+    private static string GroupLabel(OutfitSlot group) => group switch
     {
-        CategoryGroup.Tops => "parte superior", CategoryGroup.Bottoms => "pantalón / short", CategoryGroup.Footwear => "calzado", _ => "chaqueta"
+        OutfitSlot.Base => "parte superior", OutfitSlot.MidLayer => "jersey / sudadera", OutfitSlot.Bottoms => "pantalón / short", OutfitSlot.Footwear => "calzado", _ => "chaqueta"
     };
 
     private static TextBlock Label(string text, double size = 13, bool bold = false) => new()

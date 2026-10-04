@@ -24,20 +24,20 @@ internal static partial class Program
         var tabs = (TabControl)dashboard.FindName("Sections");
         var name = (TextBox)dashboard.FindName("BuilderNameBox");
         name.Text = "Borrador creación";
-        var top = store.GetAll().First(i => i.Availability == Availability.Available && GarmentTaxonomy.GroupFor(i.Category) == CategoryGroup.Tops && i.Photos.Count > 0);
-        PickerChoose(dashboard, CategoryGroup.Tops, top.Id);
+        var top = store.GetAll().First(i => i.Availability == Availability.Available && OutfitSlots.Resolve(i.Category) == OutfitSlot.Base && i.Photos.Count > 0);
+        PickerChoose(dashboard, OutfitSlot.Base, top.Id);
         tabs.SelectedIndex = 1; Pump(); tabs.SelectedIndex = 0; Pump();
-        Require(name.Text == "Borrador creación" && PickerSelection(dashboard, CategoryGroup.Tops) == top.Id,
+        Require(name.Text == "Borrador creación" && PickerSelection(dashboard, OutfitSlot.Base) == top.Id,
             "Switching saved outfits and editor preserves draft name and selections");
         var photo = Descendants<Button>((Panel)dashboard.FindName("BuilderSlots")).First(b => b.Tag is ItemRow && b.IsEnabled);
         photo.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
         ((Button)((PhotoViewer)host.Content).FindName("CloseButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
-        Require(ReferenceEquals(host.Content, dashboard) && name.Text == "Borrador creación" && PickerSelection(dashboard, CategoryGroup.Tops) == top.Id,
+        Require(ReferenceEquals(host.Content, dashboard) && name.Text == "Borrador creación" && PickerSelection(dashboard, OutfitSlot.Base) == top.Id,
             "Nested photo back preserves unsaved outfit");
         Press("NewOutfitButton");
         Require(((FrameworkElement)dashboard.FindName("OutfitDiscardBar")).IsVisible, "New outfit protects dirty draft");
         Press("ContinueOutfitButton");
-        Require(name.Text == "Borrador creación" && PickerSelection(dashboard, CategoryGroup.Tops) == top.Id, "Continue keeps draft");
+        Require(name.Text == "Borrador creación" && PickerSelection(dashboard, OutfitSlot.Base) == top.Id, "Continue keeps draft");
         Press("CloseButton");
         Require(ReferenceEquals(host.Content, dashboard) && ((FrameworkElement)dashboard.FindName("OutfitDiscardBar")).IsVisible,
             "Closing dirty outfit asks before discarding");
@@ -50,7 +50,7 @@ internal static partial class Program
         ((Border)main.FindName("PhotoBackdrop")).RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonDownEvent }); Pump();
         Require(((FrameworkElement)dashboard.FindName("OutfitDiscardBar")).IsVisible && ReferenceEquals(host.Content, dashboard), "Backdrop protects dirty outfit");
         Press("ContinueOutfitButton");
-        OpenPicker(dashboard, CategoryGroup.Bottoms);
+        OpenPicker(dashboard, OutfitSlot.Bottoms);
         main.Close(); Pump();
         Require(main.IsVisible && ((FrameworkElement)dashboard.FindName("OutfitDiscardBar")).IsVisible, "Window close from picker asks before discarding draft");
         Press("ContinueOutfitButton");
@@ -78,7 +78,7 @@ internal static partial class Program
             "Saved outfit is reachable in separate Mis outfits list");
         Press("CreateSavedOutfitButton"); Press("CreateFromGarmentButton");
         var picker = (UserControl)((ContentControl)dashboard.FindName("PickerHost")).Content;
-        var expected = store.GetAll().Where(i => i.Availability == Availability.Available && OutfitComposer.Slots.Contains(GarmentTaxonomy.GroupFor(i.Category))).Select(i => i.Id).ToHashSet();
+        var expected = store.GetAll().Where(i => i.Availability == Availability.Available && OutfitComposer.Slots.Contains(OutfitSlots.Resolve(i.Category))).Select(i => i.Id).ToHashSet();
         Require(Descendants<Button>(picker).Where(b => Equals(b.Content, "Elegir")).Select(b => (string)b.Tag).ToHashSet().SetEquals(expected),
             "Base picker offers every available supported category");
         Descendants<Button>(picker).Single(b => Equals(b.Content, "Elegir") && Equals(b.Tag, top.Id)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
@@ -86,8 +86,8 @@ internal static partial class Program
         var quickFilters = dashboard.FindName("ProposalQuickFilters") as Panel;
         Require(quickFilters is not null, "Proposal page exposes quick strategy filters");
         var proposalGroups = Descendants<Expander>(proposals).ToArray();
-        Require(tabs.SelectedIndex == 4 && PickerSelection(dashboard, CategoryGroup.Tops) == top.Id && !PickerButton(dashboard, CategoryGroup.Tops).IsEnabled &&
-            OutfitComposer.Slots.Where(g => g != CategoryGroup.Tops).All(g => PickerSelection(dashboard, g) is null) &&
+        Require(tabs.SelectedIndex == 4 && PickerSelection(dashboard, OutfitSlot.Base) == top.Id && !PickerButton(dashboard, OutfitSlot.Base).IsEnabled &&
+            OutfitComposer.Slots.Where(g => g != OutfitSlot.Base).All(g => PickerSelection(dashboard, g) is null) &&
             proposalGroups.Length == 3 && Descendants<Button>(proposals).Any(b => Equals(b.Content, "Personalizar por piezas")),
             "Chosen base opens three guided outfit proposals while keeping only the base fixed");
         Require(proposalGroups.Single(group => Equals(group.Tag, PaletteIntent.Balanced)).IsExpanded &&

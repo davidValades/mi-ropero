@@ -3,14 +3,14 @@ namespace Wardrobe.Domain;
 /// <summary>A local outfit draft. Nothing is persisted until the user saves a favorite.</summary>
 public sealed class OutfitComposer
 {
-    public static IReadOnlyList<CategoryGroup> Slots { get; } =
-        [CategoryGroup.Tops, CategoryGroup.Bottoms, CategoryGroup.Footwear, CategoryGroup.Outerwear];
-    public IReadOnlyList<CategoryGroup> ActiveSlots { get; }
+    public static IReadOnlyList<OutfitSlot> Slots { get; } =
+        [OutfitSlot.Base, OutfitSlot.MidLayer, OutfitSlot.Bottoms, OutfitSlot.Footwear, OutfitSlot.Outerwear];
+    public IReadOnlyList<OutfitSlot> ActiveSlots { get; }
     public string? AnchorId { get; }
     public string? AnchorCategory { get; }
     private IReadOnlyCollection<ClothingItem> _wardrobe;
-    private readonly Dictionary<CategoryGroup, ClothingItem> _selected = [];
-    private readonly HashSet<CategoryGroup> _locked = [];
+    private readonly Dictionary<OutfitSlot, ClothingItem> _selected = [];
+    private readonly HashSet<OutfitSlot> _locked = [];
     private string? _referenceId;
     private bool _occasionExplicit;
     private RotationMemory? _rotation;
@@ -30,17 +30,17 @@ public sealed class OutfitComposer
         Occasion = occasion ?? OutfitStyleRules.DefaultOccasion(anchor?.StyleProfile ?? GarmentStyleProfile.Unknown);
         if (!Enum.IsDefined(Occasion)) throw new ArgumentOutOfRangeException(nameof(occasion));
         _occasionExplicit = occasion.HasValue;
-        if (anchor is null || !ActiveSlots.Contains(GarmentTaxonomy.GroupFor(anchor.Category))) return;
+        if (anchor is null || !ActiveSlots.Contains(OutfitSlots.Resolve(anchor.Category))) return;
         AnchorId = anchor.Id;
         AnchorCategory = anchor.Category;
         _referenceId = anchor.Id;
-        var group = GarmentTaxonomy.GroupFor(anchor.Category);
+        var group = OutfitSlots.Resolve(anchor.Category);
         _selected[group] = anchor; _locked.Add(group);
         ApplySearch(OutfitProposalSearch.Find(anchor, wardrobe, Occasion, null));
     }
 
-    public ClothingItem? Selected(CategoryGroup group) => _selected.GetValueOrDefault(group);
-    public bool IsLocked(CategoryGroup group) => _locked.Contains(group);
+    public ClothingItem? Selected(OutfitSlot group) => _selected.GetValueOrDefault(group);
+    public bool IsLocked(OutfitSlot group) => _locked.Contains(group);
 
     public int RefreshWardrobe(IReadOnlyCollection<ClothingItem> wardrobe)
     {
@@ -63,23 +63,23 @@ public sealed class OutfitComposer
         Occasion = occasion; _occasionExplicit = true;
     }
 
-    public IReadOnlyList<ClothingItem> EligibleCandidates(CategoryGroup group)
+    public IReadOnlyList<ClothingItem> EligibleCandidates(OutfitSlot group)
     {
         ValidateSlot(group);
         return _wardrobe.Where(i => OutfitEligibility.IsEligible(i, group, ActiveSlots))
             .OrderBy(i => i.Id, StringComparer.Ordinal).ToArray();
     }
 
-    public IReadOnlyList<ClothingItem> Candidates(CategoryGroup group)
+    public IReadOnlyList<ClothingItem> Candidates(OutfitSlot group)
         => RecommendedCandidates(group).Select(candidate => candidate.Item).ToList();
 
-    public IReadOnlyList<OutfitCandidate> RecommendedCandidates(CategoryGroup group)
+    public IReadOnlyList<OutfitCandidate> RecommendedCandidates(OutfitSlot group)
     {
         ValidateSlot(group);
         var anchors = _selected.Where(pair => pair.Key != group).Select(pair => pair.Value).ToArray();
         return EligibleCandidates(group)
             .Select(item => new { Candidate = Rank(item, anchors), Assessment = OutfitStyleRules.Assess(Occasion,
-                Reference is { } reference && GarmentTaxonomy.GroupFor(reference.Category) != group ? reference : anchors.FirstOrDefault() ?? item,
+                Reference is { } reference && OutfitSlots.Resolve(reference.Category) != group ? reference : anchors.FirstOrDefault() ?? item,
                 [.. anchors, item]) })
             .Where(entry => entry.Assessment.IsCompatible)
             .OrderBy(entry => entry.Assessment.AffinityPenalty)
@@ -90,7 +90,7 @@ public sealed class OutfitComposer
             .ToList();
     }
 
-    public void Choose(CategoryGroup group, string? itemId)
+    public void Choose(OutfitSlot group, string? itemId)
     {
         ValidateSlot(group);
         if (IsLocked(group)) throw new InvalidOperationException("Desfija la pieza antes de cambiarla.");
@@ -110,13 +110,13 @@ public sealed class OutfitComposer
         if (!_occasionExplicit) Occasion = OutfitStyleRules.DefaultOccasion(reference?.StyleProfile ?? GarmentStyleProfile.Unknown);
     }
 
-    public void SetLocked(CategoryGroup group, bool locked)
+    public void SetLocked(OutfitSlot group, bool locked)
     {
         ValidateSlot(group);
         if (locked) _locked.Add(group); else _locked.Remove(group);
     }
 
-    public bool Change(CategoryGroup group)
+    public bool Change(OutfitSlot group)
     {
         ValidateSlot(group);
         if (IsLocked(group)) return false;
@@ -142,9 +142,9 @@ public sealed class OutfitComposer
         var beforeIds = before.Items.Select(i => i.Id).ToHashSet(StringComparer.Ordinal);
         var rotation = RotationFor(RotationKey(intent), beforeIds);
         OutfitSearchResult Search() => OutfitProposalSearch.FindVariation(anchor, _wardrobe, Occasion, intent,
-            _selected.Where(p => IsLocked(p.Key)).Select(p => p.Value).ToArray(), beforeIds, Selected(CategoryGroup.Outerwear) is not null, rotation.Shown,
+            _selected.Where(p => IsLocked(p.Key)).Select(p => p.Value).ToArray(), beforeIds, Selected(OutfitSlot.Outerwear) is not null, rotation.Shown,
             ActiveSlots.Where(slot => !IsLocked(slot) && Selected(slot) is not null).ToArray(),
-            ActiveSlots.Where(slot => IsLocked(slot) && Selected(slot) is null).ToArray());
+            ActiveSlots.Where(slot => Selected(slot) is null && (IsLocked(slot) || OutfitSlots.IsOptional(slot, before.Items))).ToArray());
         bool CanApply(OutfitSearchResult result) => OutfitStyleRules.Assess(Occasion, anchor, result.Outfit.Items).IsCompatible &&
             (!intent.HasValue || result.PaletteAvailable) && result.Outfit.MissingGroups.Count <= before.MissingGroups.Count;
         bool IsDifferent(OutfitSearchResult result) => !beforeIds.SetEquals(result.Outfit.Items.Select(item => item.Id));
@@ -170,9 +170,9 @@ public sealed class OutfitComposer
         return _rotation;
     }
 
-    private string RotationKey(PaletteIntent? intent, CategoryGroup? single = null) => System.Text.Json.JsonSerializer.Serialize(new
+    private string RotationKey(PaletteIntent? intent, OutfitSlot? single = null) => System.Text.Json.JsonSerializer.Serialize(new
     {
-        Reference = single.HasValue && Reference is { } reference && GarmentTaxonomy.GroupFor(reference.Category) == single.Value
+        Reference = single.HasValue && Reference is { } reference && OutfitSlots.Resolve(reference.Category) == single.Value
             ? null : Reference?.Id,
         Occasion, Intent = intent, Single = single,
         Fixed = ActiveSlots.Where(slot => single.HasValue ? slot != single.Value : IsLocked(slot))
@@ -192,7 +192,7 @@ public sealed class OutfitComposer
         var changed = 0;
         foreach (var slot in ActiveSlots.Where(slot => !IsLocked(slot)))
         {
-            var next = result.Outfit.Items.FirstOrDefault(i => GarmentTaxonomy.GroupFor(i.Category) == slot);
+            var next = result.Outfit.Items.FirstOrDefault(i => OutfitSlots.Resolve(i.Category) == slot);
             if (next?.Id == Selected(slot)?.Id) continue;
             if (next is null) _selected.Remove(slot); else _selected[slot] = next;
             changed++;
@@ -203,11 +203,11 @@ public sealed class OutfitComposer
     public CompleteOutfit Build()
     {
         var items = ActiveSlots.Select(Selected).OfType<ClothingItem>().ToList();
-        var missing = ActiveSlots.Where(g => g != CategoryGroup.Outerwear && Selected(g) is null).ToArray();
+        var missing = OutfitSlots.Missing(ActiveSlots, items);
         return new CompleteOutfit(items, missing);
     }
 
-    private void ValidateSlot(CategoryGroup group)
+    private void ValidateSlot(OutfitSlot group)
     {
         if (!ActiveSlots.Contains(group)) throw new ArgumentException("Tipo de pieza no admitido.", nameof(group));
     }

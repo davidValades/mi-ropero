@@ -55,19 +55,19 @@ public partial class WardrobeDashboard
         _anchor = null;
         InitializeBuilder(null);
         ShowEditor();
-        FocusBuilderPicker(CategoryGroup.Tops);
+        FocusBuilderPicker(OutfitSlot.Base);
     }
 
     private void CreateFromGarment_Click(object sender, RoutedEventArgs e)
     {
         var candidates = _store.GetAll().Where(i => i.Availability == Availability.Available &&
-            OutfitComposer.Slots.Contains(GarmentTaxonomy.GroupFor(i.Category))).ToArray();
+            OutfitComposer.Slots.Contains(OutfitSlots.Resolve(i.Category))).ToArray();
         var picker = new GarmentPicker(candidates, null, "prenda base", item => PhotoStrip([item]), _store.GetFavoriteItemIds());
         picker.CancelRequested += (_, _) => CloseGarmentPicker();
         picker.ChooseRequested += (_, id) => BuilderAction(() =>
         {
             var item = _store.GetById(id);
-            if (item is null || item.Availability != Availability.Available || !OutfitComposer.Slots.Contains(GarmentTaxonomy.GroupFor(item.Category)))
+            if (item is null || item.Availability != Availability.Available || !OutfitComposer.Slots.Contains(OutfitSlots.Resolve(item.Category)))
             { picker.ShowError("Esta prenda ya no está disponible. Elige otra prenda base."); return; }
             CloseGarmentPicker();
             _anchor = item;

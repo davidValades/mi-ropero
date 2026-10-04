@@ -44,8 +44,8 @@ public sealed class OccasionSessionTests
         var session = OutfitEditorSession.Open(Reviewed(true), "O001", mode);
         Assert.Equal(new[] { "W001", "W002", "W003" }, session.Composer!.Build().Items.Select(i => i.Id).Order());
         Assert.Empty(session.Issues); Assert.True(session.Composer.Build().IsComplete);
-        session.Choose(CategoryGroup.Outerwear, "W007");
-        Assert.Equal("W003", session.Composer.Selected(CategoryGroup.Footwear)!.Id);
+        session.Choose(OutfitSlot.Outerwear, "W007");
+        Assert.Equal("W003", session.Composer.Selected(OutfitSlot.Footwear)!.Id);
     }
 
     [Fact]

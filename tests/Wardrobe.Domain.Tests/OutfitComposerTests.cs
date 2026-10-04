@@ -13,10 +13,10 @@ public sealed class OutfitComposerTests
         var draft = new OutfitComposer([swimsuit, Item("T1", "Camiseta"), Item("S1", "Zapatillas"),
             Item("P1", "Chino"), Item("J1", "Chaqueta")], "B1");
 
-        Assert.True(draft.IsLocked(CategoryGroup.Swimwear));
+        Assert.True(draft.IsLocked(OutfitSlot.Swimwear));
         Assert.True(draft.Build().IsComplete);
         Assert.Equal(new[] { "B1", "S1", "T1" }, draft.Build().Items.Select(item => item.Id).Order());
-        Assert.Throws<InvalidOperationException>(() => draft.Choose(CategoryGroup.Swimwear, null));
+        Assert.Throws<InvalidOperationException>(() => draft.Choose(OutfitSlot.Swimwear, null));
         draft.ChangeUnlocked();
         Assert.DoesNotContain(draft.Build().Items, item => item.Id is "P1" or "J1");
     }
@@ -30,8 +30,8 @@ public sealed class OutfitComposerTests
             formalShirt, Item("T4", "Jersey"), Item("S1", "Sandalias"), Item("S2", "Zapatos"),
             Item("S3", "Botas")], "B1");
 
-        Assert.Equal(new[] { "T1" }, draft.Candidates(CategoryGroup.Tops).Select(item => item.Id));
-        Assert.Equal(new[] { "S1" }, draft.Candidates(CategoryGroup.Footwear).Select(item => item.Id));
+        Assert.Equal(new[] { "T1" }, draft.Candidates(OutfitSlot.Base).Select(item => item.Id));
+        Assert.Equal(new[] { "S1" }, draft.Candidates(OutfitSlot.Footwear).Select(item => item.Id));
     }
 
     [Fact]
@@ -39,7 +39,7 @@ public sealed class OutfitComposerTests
     {
         var shirt = Item("T1", "Camisa"); shirt.Uses = "Informal";
         var draft = new OutfitComposer([Item("B1", "Bañador"), shirt], "B1");
-        Assert.Equal("T1", Assert.Single(draft.Candidates(CategoryGroup.Tops)).Id);
+        Assert.Equal("T1", Assert.Single(draft.Candidates(OutfitSlot.Base)).Id);
     }
 
     [Fact]
@@ -47,7 +47,7 @@ public sealed class OutfitComposerTests
     {
         var shirt = Item("T1", "Camisa"); shirt.Season = "Verano / invierno";
         var draft = new OutfitComposer([Item("B1", "Bañador"), shirt], "B1");
-        Assert.Equal("T1", Assert.Single(draft.Candidates(CategoryGroup.Tops)).Id);
+        Assert.Equal("T1", Assert.Single(draft.Candidates(OutfitSlot.Base)).Id);
     }
 
     [Fact]
@@ -55,7 +55,7 @@ public sealed class OutfitComposerTests
     {
         var draft = new OutfitComposer([Item("B1", "Bañador"), Item("T1", "Camiseta"),
             Item("S1", "Zapatos")], "B1");
-        Assert.Equal(new[] { CategoryGroup.Footwear }, draft.Build().MissingGroups);
+        Assert.Equal(new[] { OutfitSlot.Footwear }, draft.Build().MissingGroups);
         Assert.False(draft.Build().IsComplete);
     }
 
@@ -65,7 +65,7 @@ public sealed class OutfitComposerTests
         var clothes = new[] { Item("B1", "Bañador"), Item("T1", "Camiseta"), Item("S1", "Zapatillas") };
         var draft = new OutfitComposer(clothes, "B1");
         Assert.Equal(0, draft.RefreshWardrobe(clothes));
-        Assert.True(draft.IsLocked(CategoryGroup.Swimwear));
+        Assert.True(draft.IsLocked(OutfitSlot.Swimwear));
         Assert.True(draft.Build().IsComplete);
     }
 
@@ -85,11 +85,11 @@ public sealed class OutfitComposerTests
     {
         ClothingItem[] clothes = [Item("T1", "Camisa"), Item("T2", "Camiseta"), Item("P1", "Chino"), Item("S1", "Zapatos")];
         var draft = new OutfitComposer(clothes, "P1");
-        Assert.True(draft.Change(CategoryGroup.Tops));
-        Assert.Equal("T2", draft.Selected(CategoryGroup.Tops)!.Id);
-        Assert.Equal("P1", draft.Selected(CategoryGroup.Bottoms)!.Id);
-        Assert.Equal("S1", draft.Selected(CategoryGroup.Footwear)!.Id);
-        Assert.False(draft.Change(CategoryGroup.Bottoms));
+        Assert.True(draft.Change(OutfitSlot.Base));
+        Assert.Equal("T2", draft.Selected(OutfitSlot.Base)!.Id);
+        Assert.Equal("P1", draft.Selected(OutfitSlot.Bottoms)!.Id);
+        Assert.Equal("S1", draft.Selected(OutfitSlot.Footwear)!.Id);
+        Assert.False(draft.Change(OutfitSlot.Bottoms));
     }
 
     [Fact]
@@ -102,9 +102,9 @@ public sealed class OutfitComposerTests
         var accent = ColoredItem("P2", "Chino", ColorFamily.Burgundy);
         var draft = new OutfitComposer([shirt, neutral, analogous, monochromatic, accent], null);
 
-        draft.Choose(CategoryGroup.Tops, shirt.Id);
+        draft.Choose(OutfitSlot.Base, shirt.Id);
 
-        var ranked = draft.RecommendedCandidates(CategoryGroup.Bottoms);
+        var ranked = draft.RecommendedCandidates(OutfitSlot.Bottoms);
 
         Assert.Equal(new[] { "P4", "P9", "P1", "P2" }, ranked.Select(candidate => candidate.Item.Id));
         Assert.Equal(new[] { "Neutro equilibrado", "Monocromática", "Análoga", "Acento / complementaria" },
@@ -116,10 +116,10 @@ public sealed class OutfitComposerTests
     {
         ClothingItem[] clothes = [Item("T1", "Camisa"), Item("T2", "Camiseta"), Item("P1", "Chino"), Item("J1", "Chaqueta")];
         var draft = new OutfitComposer(clothes, "P1");
-        Assert.Throws<InvalidOperationException>(() => draft.Choose(CategoryGroup.Bottoms, null));
+        Assert.Throws<InvalidOperationException>(() => draft.Choose(OutfitSlot.Bottoms, null));
         Assert.Equal(1, draft.ChangeUnlocked());
-        Assert.Null(draft.Selected(CategoryGroup.Outerwear));
-        Assert.Equal(new[] { CategoryGroup.Footwear }, draft.Build().MissingGroups);
+        Assert.Null(draft.Selected(OutfitSlot.Outerwear));
+        Assert.Equal(new[] { OutfitSlot.Footwear }, draft.Build().MissingGroups);
     }
 
     [Fact]
@@ -128,11 +128,11 @@ public sealed class OutfitComposerTests
         var dirty = Item("T2", "Camiseta"); dirty.Availability = Availability.Laundry;
         ClothingItem[] clothes = [Item("T1", "Camisa"), dirty, Item("P1", "Chino")];
         var draft = new OutfitComposer(clothes, "P1");
-        Assert.Throws<ArgumentException>(() => draft.Choose(CategoryGroup.Tops, "T2"));
-        Assert.Throws<ArgumentException>(() => draft.Choose(CategoryGroup.Tops, "P1"));
-        Assert.Throws<ArgumentException>(() => draft.Choose(CategoryGroup.Tops, "missing"));
-        Assert.Equal("T1", draft.Selected(CategoryGroup.Tops)!.Id);
-        Assert.False(draft.Change(CategoryGroup.Tops));
+        Assert.Throws<ArgumentException>(() => draft.Choose(OutfitSlot.Base, "T2"));
+        Assert.Throws<ArgumentException>(() => draft.Choose(OutfitSlot.Base, "P1"));
+        Assert.Throws<ArgumentException>(() => draft.Choose(OutfitSlot.Base, "missing"));
+        Assert.Equal("T1", draft.Selected(OutfitSlot.Base)!.Id);
+        Assert.False(draft.Change(OutfitSlot.Base));
     }
 
     [Fact]
@@ -140,7 +140,7 @@ public sealed class OutfitComposerTests
     {
         var draft = new OutfitComposer([], "missing");
         Assert.Empty(draft.Build().Items);
-        Assert.Equal(new[] { CategoryGroup.Tops, CategoryGroup.Bottoms, CategoryGroup.Footwear }, draft.Build().MissingGroups);
+        Assert.Equal(new[] { OutfitSlot.Base, OutfitSlot.Bottoms, OutfitSlot.Footwear }, draft.Build().MissingGroups);
         Assert.Equal(0, draft.ChangeUnlocked());
     }
 
@@ -170,14 +170,14 @@ public sealed class OutfitComposerTests
     public void RefreshKeepsValidLocksAndOnlyRemovesPiecesThatStoppedBeingAvailable()
     {
         var draft = new OutfitComposer([Item("P1", "Chino"), Item("T1", "Camisa"), Item("S1", "Zapatos")], "P1");
-        draft.SetLocked(CategoryGroup.Footwear, true);
+        draft.SetLocked(OutfitSlot.Footwear, true);
         var dirty = Item("S1", "Zapatos"); dirty.Availability = Availability.Laundry;
         Assert.Equal(1, draft.RefreshWardrobe([Item("P1", "Chino"), Item("T1", "Camisa"), dirty, Item("J1", "Chaqueta")]));
-        Assert.True(draft.IsLocked(CategoryGroup.Bottoms));
-        Assert.Equal("P1", draft.Selected(CategoryGroup.Bottoms)!.Id);
-        Assert.False(draft.IsLocked(CategoryGroup.Footwear));
-        Assert.Null(draft.Selected(CategoryGroup.Footwear));
-        Assert.Equal("J1", draft.Candidates(CategoryGroup.Outerwear).Single().Id);
-        Assert.Null(draft.Selected(CategoryGroup.Outerwear));
+        Assert.True(draft.IsLocked(OutfitSlot.Bottoms));
+        Assert.Equal("P1", draft.Selected(OutfitSlot.Bottoms)!.Id);
+        Assert.False(draft.IsLocked(OutfitSlot.Footwear));
+        Assert.Null(draft.Selected(OutfitSlot.Footwear));
+        Assert.Equal("J1", draft.Candidates(OutfitSlot.Outerwear).Single().Id);
+        Assert.Null(draft.Selected(OutfitSlot.Outerwear));
     }
 }

@@ -12,15 +12,15 @@ public partial class WardrobeDashboard
     private void InitializeBuilder(ClothingItem? anchor)
     {
         _composer = new OutfitComposer(_store.GetAll(), null);
-        if (anchor is not null && anchor.Availability == Availability.Available && OutfitComposer.Slots.Contains(GarmentTaxonomy.GroupFor(anchor.Category)))
+        if (anchor is not null && anchor.Availability == Availability.Available && OutfitComposer.Slots.Contains(OutfitSlots.Resolve(anchor.Category)))
         {
-            var group = GarmentTaxonomy.GroupFor(anchor.Category);
+            var group = OutfitSlots.Resolve(anchor.Category);
             _composer.Choose(group, anchor.Id);
             _composer.SetLocked(group, true);
         }
         BuilderNameBox.Text = "Mi conjunto";
         BuilderHint.Text = anchor is not null && anchor.Availability == Availability.Available &&
-            OutfitComposer.Slots.Contains(GarmentTaxonomy.GroupFor(anchor.Category))
+            OutfitComposer.Slots.Contains(OutfitSlots.Resolve(anchor.Category))
             ? "Tu prenda inicial está fijada. Al elegir otra pieza, el selector la ordena por armonía cromática. Fija lo que quieras conservar; la chaqueta es opcional."
             : "Elige las prendas de tu outfit. Después de elegir una, las siguientes se ordenarán por armonía cromática. Solo se guardarán las piezas que tú elijas; la chaqueta es opcional.";
         RenderBuilder();
@@ -42,7 +42,7 @@ public partial class WardrobeDashboard
             var body = Card(BuilderSlots);
             ((FrameworkElement)body.Parent).Width = 215;
             ((FrameworkElement)body.Parent).Margin = new Thickness(0, 0, 10, 10);
-            body.Children.Add(Label(GroupLabel(group) + (group == CategoryGroup.Outerwear ? " · opcional" : ""), 15, true));
+            body.Children.Add(Label(GroupLabel(group) + (group == OutfitSlot.Outerwear ? " · opcional" : ""), 15, true));
             var selected = _composer.Selected(group);
             var candidates = _composer.Candidates(group);
             var picker = new Button { Tag = group, Content = "Elegir prenda", DataContext = selected,
@@ -51,7 +51,7 @@ public partial class WardrobeDashboard
                 (selected is null ? "Elegir " : "Cambiar ") + GroupLabel(group) + (_composer.IsLocked(group) ? " · fijada" : ""));
             picker.Click += (_, _) => OpenGarmentPicker(group, picker);
             body.Children.Add(picker);
-            var clear = ActionButton(group == CategoryGroup.Outerwear ? "Sin chaqueta" : "Quitar selección", () => BuilderAction(() =>
+            var clear = ActionButton(group == OutfitSlot.Outerwear ? "Sin chaqueta" : "Quitar selección", () => BuilderAction(() =>
             {
                 _composer.Choose(group, null);
                 RenderBuilder();
@@ -65,7 +65,7 @@ public partial class WardrobeDashboard
             pin.Click += (_, _) => BuilderAction(() => { _composer.SetLocked(group, pin.IsChecked == true); RenderBuilder(); });
             body.Children.Add(pin);
             if (selected is not null) body.Children.Add(PhotoStrip([selected]));
-            else body.Children.Add(Label(group == CategoryGroup.Outerwear ? "Conjunto sin chaqueta." : "Elige una prenda disponible.", 12));
+            else body.Children.Add(Label(group == OutfitSlot.Outerwear ? "Conjunto sin chaqueta." : "Elige una prenda disponible.", 12));
             var change = ActionButton("Cambiar esta pieza", () =>
             {
                 var changed = _composer.Change(group); RenderBuilder();
@@ -82,7 +82,7 @@ public partial class WardrobeDashboard
         var reference = _composer.Reference;
         var alternative = reference is null ? null : OutfitProposalSearch.Find(reference, _store.GetAll(), _composer.Occasion, null,
             OutfitComposer.Slots.Where(_composer.IsLocked).Select(_composer.Selected).OfType<ClothingItem>().ToArray(),
-            outfit.Items.Select(item => item.Id).ToHashSet(), _composer.Selected(CategoryGroup.Outerwear) is not null);
+            outfit.Items.Select(item => item.Id).ToHashSet(), _composer.Selected(OutfitSlot.Outerwear) is not null);
         ShufflePiecesButton.IsEnabled = alternative is not null && alternative.Outfit.MissingGroups.Count <= outfit.MissingGroups.Count &&
             OutfitStyleRules.Assess(_composer.Occasion, reference!, alternative.Outfit.Items).IsCompatible &&
             !alternative.Outfit.Items.Select(item => item.Id).ToHashSet().SetEquals(outfit.Items.Select(item => item.Id));
@@ -105,16 +105,16 @@ public partial class WardrobeDashboard
         return true;
     }
 
-    private void OpenGarmentPicker(CategoryGroup group, Button opener)
+    private void OpenGarmentPicker(OutfitSlot group, Button opener)
     {
         if (_composer is null || _composer.IsLocked(group) || PickerHost.Content is not null) return;
         // Read current availability without refreshing or mutating the outfit draft on preview/cancel.
         var current = _store.GetAll().ToDictionary(i => i.Id);
         var candidates = _composer.RecommendedCandidates(group).Where(candidate => current.TryGetValue(candidate.Item.Id, out var item) &&
-            item.Availability == Availability.Available && GarmentTaxonomy.GroupFor(item.Category) == group)
+            item.Availability == Availability.Available && OutfitSlots.Resolve(item.Category) == group)
             .Select(candidate => candidate with { Item = current[candidate.Item.Id] }).ToArray();
         var manual = _composer.EligibleCandidates(group).Where(item => current.TryGetValue(item.Id, out var latest) &&
-            latest.Availability == Availability.Available && GarmentTaxonomy.GroupFor(latest.Category) == group).Select(item => current[item.Id]).ToArray();
+            latest.Availability == Availability.Available && OutfitSlots.Resolve(latest.Category) == group).Select(item => current[item.Id]).ToArray();
         var picker = new GarmentPicker(candidates, _composer.Selected(group)?.Id, GroupLabel(group),
             item => PhotoStrip([item]), _store.GetFavoriteItemIds(), PickerHarmonyContext(group), manual);
         picker.CancelRequested += (_, _) => TryDismissGarmentPicker();
@@ -122,7 +122,7 @@ public partial class WardrobeDashboard
         {
             if (_composer.IsLocked(group)) return;
             var item = _store.GetById(id);
-            if (item is null || item.Availability != Availability.Available || GarmentTaxonomy.GroupFor(item.Category) != group)
+            if (item is null || item.Availability != Availability.Available || OutfitSlots.Resolve(item.Category) != group)
             {
                 picker.ShowError("Esta prenda ya no está disponible. Cancela y vuelve a abrir el selector.");
                 return;
@@ -138,7 +138,7 @@ public partial class WardrobeDashboard
         PickerOverlay.Visibility = Visibility.Visible;
     }
 
-    private string? PickerHarmonyContext(CategoryGroup targetGroup)
+    private string? PickerHarmonyContext(OutfitSlot targetGroup)
     {
         if (_composer is null) return null;
         var anchors = OutfitComposer.Slots.Where(group => group != targetGroup).Select(_composer.Selected)
@@ -160,7 +160,7 @@ public partial class WardrobeDashboard
         _pickerOpener = null;
     }
 
-    private void FocusBuilderPicker(CategoryGroup group)
+    private void FocusBuilderPicker(OutfitSlot group)
     {
         foreach (var card in BuilderSlots.Children.OfType<Border>())
             if (card.Child is Panel body)
@@ -196,7 +196,7 @@ public partial class WardrobeDashboard
             {
                 var current = _store.GetById(item.Id);
                 if (current is null || current.Availability != Availability.Available ||
-                    GarmentTaxonomy.GroupFor(current.Category) != GarmentTaxonomy.GroupFor(item.Category))
+                    OutfitSlots.Resolve(current.Category) != OutfitSlots.Resolve(item.Category))
                     throw new InvalidOperationException($"{item.Id} ya no está disponible para esa pieza. Cierra y vuelve a abrir Conjuntos para actualizar las opciones.");
             }
             _store.SaveOutfit(BuilderNameBox.Text, outfit.Items.Select(i => i.Id));

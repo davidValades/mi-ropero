@@ -9,8 +9,8 @@ public static class StyledOutfitEngine
     {
         var current = wardrobe.FirstOrDefault(i => i.Id == anchor.Id);
         if (current is null || current.Availability != Availability.Available || GarmentColor.For(current) == ColorFamily.Unknown) return [];
-        if (!includeSwimwear && GarmentTaxonomy.GroupFor(current.Category) == CategoryGroup.Swimwear) return [];
-        if (!OutfitEligibility.ActiveSlotsFor(current).Contains(GarmentTaxonomy.GroupFor(current.Category))) return [];
+        if (!includeSwimwear && OutfitSlots.Resolve(current.Category) == OutfitSlot.Swimwear) return [];
+        if (!OutfitEligibility.ActiveSlotsFor(current).Contains(OutfitSlots.Resolve(current.Category))) return [];
         return Enum.GetValues<PaletteIntent>().Select(intent =>
         {
             var result = OutfitProposalSearch.Find(current, wardrobe, occasion ?? OutfitStyleRules.DefaultOccasion(current.StyleProfile), intent, fixedItems);

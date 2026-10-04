@@ -11,7 +11,7 @@ public sealed class OutfitEditorSessionTests
     {
         var session = OutfitEditorSession.Open(WebFixtures.EditingWardrobe("W001", "LOST", "W003"), "O001", OutfitEditMode.Edit);
         Assert.True(session.CanEdit);
-        session.Choose(CategoryGroup.Bottoms, "W002");
+        session.Choose(OutfitSlot.Bottoms, "W002");
         Assert.DoesNotContain("LOST", session.IntendedIds);
         Assert.Empty(session.Issues);
     }
@@ -24,10 +24,10 @@ public sealed class OutfitEditorSessionTests
         session.Refresh(local);
         Assert.False(session.IsDirty);
         session.Name = "Borrador";
-        session.Choose(CategoryGroup.Outerwear, "W007");
+        session.Choose(OutfitSlot.Outerwear, "W007");
         session.Refresh(local);
         Assert.Equal("Borrador", session.Name);
-        Assert.Equal("W007", session.Composer!.Selected(CategoryGroup.Outerwear)!.Id);
+        Assert.Equal("W007", session.Composer!.Selected(OutfitSlot.Outerwear)!.Id);
     }
     [Fact]
     public void EditLoadsExactPiecesWithoutAutofill()
@@ -35,7 +35,7 @@ public sealed class OutfitEditorSessionTests
         var local = WebFixtures.EditingWardrobe("W001", "W003");
         var session = OutfitEditorSession.Open(local, "O001", OutfitEditMode.Edit);
         Assert.Equal(["W001", "W003"], session.Composer!.Build().Items.Select(item => item.Id).Order());
-        Assert.Equal([CategoryGroup.Bottoms], session.Composer.Build().MissingGroups);
+        Assert.Equal([OutfitSlot.Bottoms], session.Composer.Build().MissingGroups);
         Assert.Equal("Mi conjunto", session.Name);
         Assert.False(session.IsDirty);
         Assert.Null(session.ActiveStyle);
@@ -77,10 +77,10 @@ public sealed class OutfitEditorSessionTests
         var garments = new Dictionary<string, Wardrobe.Contracts.GarmentSnapshot>(local.Garments);
         garments["W005"] = garments["W005"] with { Availability = Availability.Laundry };
         var session = OutfitEditorSession.Open(local with { Garments = garments }, "O001", OutfitEditMode.Edit);
-        Assert.Equal(CategoryGroup.Swimwear, session.RequiredRepairGroup);
+        Assert.Equal(OutfitSlot.Swimwear, session.RequiredRepairGroup);
         Assert.Throws<ArgumentException>(() => session.RepairBase("W002"));
         session.RepairBase("W006");
-        Assert.Equal([CategoryGroup.Tops, CategoryGroup.Swimwear, CategoryGroup.Footwear], session.Composer!.ActiveSlots);
+        Assert.Equal([OutfitSlot.Base, OutfitSlot.Swimwear, OutfitSlot.Footwear], session.Composer!.ActiveSlots);
         Assert.Equal(["W003", "W004", "W006"], session.Composer.Build().Items.Select(item => item.Id).Order());
     }
 
@@ -90,13 +90,13 @@ public sealed class OutfitEditorSessionTests
         var local = WebFixtures.EditingWardrobe();
         var first = OutfitEditorSession.Create(local, "W002");
         first.Name = "Personalizado";
-        first.Choose(CategoryGroup.Tops, "W004");
+        first.Choose(OutfitSlot.Base, "W004");
         var copy = first.CopyDraft();
         Assert.Equal(OutfitEditMode.Duplicate, copy.Mode);
         Assert.Equal("Personalizado — copia", copy.Name);
-        Assert.Equal("W004", copy.Composer!.Selected(CategoryGroup.Tops)!.Id);
-        copy.Choose(CategoryGroup.Tops, "W001");
-        Assert.Equal("W004", first.Composer!.Selected(CategoryGroup.Tops)!.Id);
+        Assert.Equal("W004", copy.Composer!.Selected(OutfitSlot.Base)!.Id);
+        copy.Choose(OutfitSlot.Base, "W001");
+        Assert.Equal("W004", first.Composer!.Selected(OutfitSlot.Base)!.Id);
         Assert.True(first.IsDirty);
     }
 }

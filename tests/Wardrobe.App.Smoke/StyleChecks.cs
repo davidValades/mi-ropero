@@ -62,9 +62,9 @@ internal static partial class Program
                 dashboard.PhotoRequested += (_, row) => typeof(MainWindow).GetMethod("OpenPhotos", BindingFlags.NonPublic | BindingFlags.Instance)!
                     .Invoke(main, [row, row.PreviewPath]);
                 Pump();
-                var pin = Descendants<CheckBox>((Panel)dashboard.FindName("BuilderSlots")).Single(box => Equals(box.Tag, CategoryGroup.Tops));
+                var pin = Descendants<CheckBox>((Panel)dashboard.FindName("BuilderSlots")).Single(box => Equals(box.Tag, OutfitSlot.Base));
                 pin.IsChecked = false; pin.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
-                PickerChoose(dashboard, CategoryGroup.Bottoms, store.GetAll().First(item => GarmentTaxonomy.GroupFor(item.Category) == CategoryGroup.Bottoms && item.StyleProfile == GarmentStyleProfile.Casual).Id);
+                PickerChoose(dashboard, OutfitSlot.Bottoms, store.GetAll().First(item => OutfitSlots.Resolve(item.Category) == OutfitSlot.Bottoms && item.StyleProfile == GarmentStyleProfile.Casual).Id);
                 PickerChecks(main, dashboard, store, sandbox);
                 dashboard.TryDismissGarmentPicker();
                 ((ContentControl)main.FindName("PhotoModalContent")).Content = null;
@@ -105,18 +105,18 @@ internal static partial class Program
         Pump();
         var occasion = dashboard.FindName("OccasionBox") as ComboBox;
         Require(occasion is not null && Equals(occasion.SelectedValue, OutfitOccasion.Smart), "Chinos default to smart occasion");
-        var picker = OpenPicker(dashboard, CategoryGroup.Footwear);
+        var picker = OpenPicker(dashboard, OutfitSlot.Footwear);
         Require(!Descendants<Button>(picker).Any(b => Equals(b.Content, "Elegir") && Equals(b.Tag, "W003")), "Training shoes are not recommended with chinos");
         Require(Descendants<Button>(picker).Any(b => Equals(b.Content, "Elegir") && Equals(b.Tag, "W004")), "Reviewed dress footwear is recommended");
         var manual = picker.FindName("ManualCatalogButton") as RadioButton;
         Require(manual is not null, "Manual catalog is always reachable");
         manual!.IsChecked = true; Pump();
         Descendants<Button>(picker).Single(b => Equals(b.Content, "Elegir") && Equals(b.Tag, "W003")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
-        Require(PickerSelection(dashboard, CategoryGroup.Footwear) == "W003", "Manual training selection is preserved");
+        Require(PickerSelection(dashboard, OutfitSlot.Footwear) == "W003", "Manual training selection is preserved");
         Require(((TextBlock)dashboard.FindName("StyleWarningText")).Visibility == Visibility.Visible &&
             ((Button)dashboard.FindName("SaveBuiltOutfitButton")).IsEnabled, "Incompatible manual mixture has a nonblocking warning");
         occasion!.SelectedValue = OutfitOccasion.Daily; Pump();
-        Require(PickerSelection(dashboard, CategoryGroup.Footwear) == "W003", "Occasion changes do not replace manual selections");
+        Require(PickerSelection(dashboard, OutfitSlot.Footwear) == "W003", "Occasion changes do not replace manual selections");
         Render(main, Path.Combine(sandbox, "style-warning.png"));
         ((ContentControl)main.FindName("PhotoModalContent")).Content = null;
         ((Grid)main.FindName("PhotoOverlay")).Visibility = Visibility.Collapsed;
@@ -162,10 +162,10 @@ internal static partial class Program
             var shuffle = (Button)dashboard.FindName("ShufflePiecesButton");
             Require(shuffle.IsEnabled, "An unlocked alternative top is offered with " + anchorId + " base");
             shuffle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
-            Require(draft.Selected(CategoryGroup.Tops)?.Id != before.Items.Single(item => GarmentTaxonomy.GroupFor(item.Category) == CategoryGroup.Tops).Id,
+            Require(draft.Selected(OutfitSlot.Base)?.Id != before.Items.Single(item => OutfitSlots.Resolve(item.Category) == OutfitSlot.Base).Id,
                 "Shuffle changes the only alternative, the unlocked top");
-            Require(draft.Build().Items.Where(item => GarmentTaxonomy.GroupFor(item.Category) != CategoryGroup.Tops).Select(item => item.Id).Order()
-                .SequenceEqual(before.Items.Where(item => GarmentTaxonomy.GroupFor(item.Category) != CategoryGroup.Tops).Select(item => item.Id).Order()),
+            Require(draft.Build().Items.Where(item => OutfitSlots.Resolve(item.Category) != OutfitSlot.Base).Select(item => item.Id).Order()
+                .SequenceEqual(before.Items.Where(item => OutfitSlots.Resolve(item.Category) != OutfitSlot.Base).Select(item => item.Id).Order()),
                 "Shuffle preserves actual base and all other pieces");
             Require(draft.Build().IsComplete && draft.Occasion == OutfitOccasion.Daily, "Shuffle preserves completeness and occasion");
             ((ContentControl)main.FindName("PhotoModalContent")).Content = null;

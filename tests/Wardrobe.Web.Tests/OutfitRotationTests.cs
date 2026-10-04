@@ -24,9 +24,9 @@ public sealed class OutfitRotationTests
     private static OutfitEditorSession Start(LocalWardrobeState catalog, PaletteIntent mode = PaletteIntent.Balanced)
     {
         var session = OutfitEditorSession.Create(catalog, "P");
-        session.Choose(CategoryGroup.Tops, "T01");
+        session.Choose(OutfitSlot.Base, "T01");
         session.SelectVariationStyle(mode);
-        session.SetChangeSelected(CategoryGroup.Tops, true);
+        session.SetChangeSelected(OutfitSlot.Base, true);
         return session;
     }
 
@@ -41,16 +41,16 @@ public sealed class OutfitRotationTests
         for (var n = 0; n < 4; n++)
         {
             Assert.Equal(1, session.ChangeSelected());
-            Assert.True(seen.Add(session.Composer!.Selected(CategoryGroup.Tops)!.Id), "Repeated a top before all five were shown.");
-            Assert.Equal("P", session.Composer.Selected(CategoryGroup.Bottoms)!.Id);
-            Assert.Equal("S", session.Composer.Selected(CategoryGroup.Footwear)!.Id);
-            Assert.Null(session.Composer.Selected(CategoryGroup.Outerwear));
+            Assert.True(seen.Add(session.Composer!.Selected(OutfitSlot.Base)!.Id), "Repeated a top before all five were shown.");
+            Assert.Equal("P", session.Composer.Selected(OutfitSlot.Bottoms)!.Id);
+            Assert.Equal("S", session.Composer.Selected(OutfitSlot.Footwear)!.Id);
+            Assert.Null(session.Composer.Selected(OutfitSlot.Outerwear));
             Assert.Equal(mode, session.ActiveStyle);
         }
         Assert.Equal(new[] { "T01", "T02", "T03", "T04", "T05" }, seen.Order());
-        var last = session.Composer!.Selected(CategoryGroup.Tops)!.Id;
+        var last = session.Composer!.Selected(OutfitSlot.Base)!.Id;
         Assert.Equal(1, session.ChangeSelected());
-        Assert.NotEqual(last, session.Composer.Selected(CategoryGroup.Tops)!.Id);
+        Assert.NotEqual(last, session.Composer.Selected(OutfitSlot.Base)!.Id);
         Assert.Equal(mode, session.VariationStyle);
     }
 
@@ -63,7 +63,7 @@ public sealed class OutfitRotationTests
         for (var n = 0; n < 4; n++)
         {
             Assert.Equal(1, session.ChangeSelected());
-            Assert.True(seen.Add(session.Composer!.Selected(CategoryGroup.Tops)!.Id));
+            Assert.True(seen.Add(session.Composer!.Selected(OutfitSlot.Base)!.Id));
             session.Refresh(catalog);
         }
         Assert.Equal(5, seen.Count);
@@ -85,10 +85,10 @@ public sealed class OutfitRotationTests
         {
             Assert.Equal(1, session.ChangeSelected());
             Assert.True(session.StyleAssessment!.IsCompatible);
-            Assert.True(seen.Add(session.Composer!.Selected(CategoryGroup.Tops)!.Id));
+            Assert.True(seen.Add(session.Composer!.Selected(OutfitSlot.Base)!.Id));
         }
         Assert.Equal(new[] { "T01", "T02", "T03" }, seen.Order());
-        Assert.Equal("S", session.Composer!.Selected(CategoryGroup.Footwear)!.Id);
+        Assert.Equal("S", session.Composer!.Selected(OutfitSlot.Footwear)!.Id);
     }
 
     [Fact]
@@ -103,12 +103,12 @@ public sealed class OutfitRotationTests
             Item("C1", "Chaqueta", ColorFamily.LightBlue, GarmentStyleProfile.SmartCasual)
         }.ToDictionary(i => i.Id);
         var session = Start(LocalWardrobeState.Empty with { Garments = garments }, PaletteIntent.Related);
-        session.Choose(CategoryGroup.Outerwear, "C1");
+        session.Choose(OutfitSlot.Outerwear, "C1");
         session.SelectAllChanges();
         Assert.Equal(1, session.ChangeSelected());
-        Assert.Equal("T03", session.Composer!.Selected(CategoryGroup.Tops)!.Id);
-        Assert.Equal("S", session.Composer.Selected(CategoryGroup.Footwear)!.Id);
-        Assert.Equal("C1", session.Composer.Selected(CategoryGroup.Outerwear)!.Id);
+        Assert.Equal("T03", session.Composer!.Selected(OutfitSlot.Base)!.Id);
+        Assert.Equal("S", session.Composer.Selected(OutfitSlot.Footwear)!.Id);
+        Assert.Equal("C1", session.Composer.Selected(OutfitSlot.Outerwear)!.Id);
         Assert.True(session.StyleAssessment!.IsCompatible);
     }
 
@@ -122,17 +122,17 @@ public sealed class OutfitRotationTests
             Item("S3", "Zapatillas", ColorFamily.Cream)
         }.ToDictionary(i => i.Id);
         var session = Start(LocalWardrobeState.Empty with { Garments = garments });
-        session.Choose(CategoryGroup.Tops, null);
-        session.SetChangeSelected(CategoryGroup.Footwear, true);
+        session.Choose(OutfitSlot.Base, null);
+        session.SetChangeSelected(OutfitSlot.Footwear, true);
         for (var cycle = 0; cycle < 3; cycle++)
         {
             var seen = new HashSet<string>();
             for (var n = 0; n < 3; n++)
             {
-                Assert.True(seen.Add(session.Composer!.Selected(CategoryGroup.Footwear)!.Id),
-                    $"Cycle {cycle}, step {n}: {session.Composer.Selected(CategoryGroup.Footwear)!.Id}");
+                Assert.True(seen.Add(session.Composer!.Selected(OutfitSlot.Footwear)!.Id),
+                    $"Cycle {cycle}, step {n}: {session.Composer.Selected(OutfitSlot.Footwear)!.Id}");
                 Assert.Equal(1, session.ChangeSelected());
-                Assert.Null(session.Composer.Selected(CategoryGroup.Tops));
+                Assert.Null(session.Composer.Selected(OutfitSlot.Base));
             }
             Assert.Equal(new[] { "S", "S2", "S3" }, seen.Order());
         }
@@ -149,16 +149,16 @@ public sealed class OutfitRotationTests
         garments["S"] = garments["S"] with { StyleProfile = GarmentStyleProfile.SmartCasual };
         garments["S2"] = Item("S2", "Zapatillas", ColorFamily.Cream, GarmentStyleProfile.Training);
         var session = Start(catalog with { Garments = garments });
-        session.SetChangeSelected(CategoryGroup.Footwear, true);
+        session.SetChangeSelected(OutfitSlot.Footwear, true);
         var seen = new HashSet<string> { "T01" };
         for (var n = 0; n < 2; n++)
         {
             Assert.True(session.ChangeSelected() > 0);
             Assert.True(session.StyleAssessment!.IsCompatible);
-            Assert.True(seen.Add(session.Composer!.Selected(CategoryGroup.Tops)!.Id));
+            Assert.True(seen.Add(session.Composer!.Selected(OutfitSlot.Base)!.Id));
         }
         Assert.Equal(new[] { "T01", "T02", "T03" }, seen.Order());
-        Assert.Equal("S", session.Composer!.Selected(CategoryGroup.Footwear)!.Id);
+        Assert.Equal("S", session.Composer!.Selected(OutfitSlot.Footwear)!.Id);
     }
 
     [Fact]
@@ -170,15 +170,15 @@ public sealed class OutfitRotationTests
             ["S2"] = Item("S2", "Zapatillas", ColorFamily.Cream)
         };
         var session = Start(catalog with { Garments = garments });
-        session.SetChangeSelected(CategoryGroup.Footwear, true);
+        session.SetChangeSelected(OutfitSlot.Footwear, true);
         var seen = new HashSet<string> { "T01" };
         for (var n = 0; n < 4; n++)
         {
             Assert.True(session.ChangeSelected() > 0);
-            Assert.True(seen.Add(session.Composer!.Selected(CategoryGroup.Tops)!.Id),
-                $"Step {n}: top {session.Composer.Selected(CategoryGroup.Tops)!.Id}, footwear {session.Composer.Selected(CategoryGroup.Footwear)!.Id}");
-            Assert.Contains(session.Composer.Selected(CategoryGroup.Footwear)!.Id, new[] { "S", "S2" });
-            Assert.Equal("P", session.Composer.Selected(CategoryGroup.Bottoms)!.Id);
+            Assert.True(seen.Add(session.Composer!.Selected(OutfitSlot.Base)!.Id),
+                $"Step {n}: top {session.Composer.Selected(OutfitSlot.Base)!.Id}, footwear {session.Composer.Selected(OutfitSlot.Footwear)!.Id}");
+            Assert.Contains(session.Composer.Selected(OutfitSlot.Footwear)!.Id, new[] { "S", "S2" });
+            Assert.Equal("P", session.Composer.Selected(OutfitSlot.Bottoms)!.Id);
         }
         Assert.Equal(5, seen.Count);
     }

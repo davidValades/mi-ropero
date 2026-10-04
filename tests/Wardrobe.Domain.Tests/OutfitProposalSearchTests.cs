@@ -54,7 +54,7 @@ public sealed class OutfitProposalSearchTests(ITestOutputHelper output)
         var anchor = Item("A", "Camisa");
         var result = Search(anchor, [anchor, Item("P", "Chino", GarmentStyleProfile.Unknown), Item("S", "Zapatos")]);
         Assert.False(result.Outfit.IsComplete);
-        Assert.Contains(CategoryGroup.Bottoms, result.Outfit.MissingGroups);
+        Assert.Contains(OutfitSlot.Bottoms, result.Outfit.MissingGroups);
         Assert.DoesNotContain(result.Outfit.Items, i => i.Id == "P");
     }
 
@@ -97,10 +97,10 @@ public sealed class OutfitProposalSearchTests(ITestOutputHelper output)
         ClothingItem[] items = [anchor, Item("P1", "Chino", GarmentStyleProfile.Dress), Item("P2", "Vaquero", GarmentStyleProfile.Training),
             Item("S1", "Zapatos", GarmentStyleProfile.Dress), Item("S2", "Zapatillas", GarmentStyleProfile.Training)];
         var draft = new OutfitComposer(items, anchor.Id);
-        draft.Choose(CategoryGroup.Bottoms, "P1"); draft.Choose(CategoryGroup.Footwear, "S1");
+        draft.Choose(OutfitSlot.Bottoms, "P1"); draft.Choose(OutfitSlot.Footwear, "S1");
         Assert.Equal(2, draft.ChangeUnlocked());
-        Assert.Equal("P2", draft.Selected(CategoryGroup.Bottoms)!.Id);
-        Assert.Equal("S2", draft.Selected(CategoryGroup.Footwear)!.Id);
+        Assert.Equal("P2", draft.Selected(OutfitSlot.Bottoms)!.Id);
+        Assert.Equal("S2", draft.Selected(OutfitSlot.Footwear)!.Id);
     }
 
     [Fact]
@@ -109,10 +109,10 @@ public sealed class OutfitProposalSearchTests(ITestOutputHelper output)
         var anchor = Item("A", "Camisa");
         ClothingItem[] items = [anchor, Item("P", "Chino"), Item("S", "Zapatos"), Item("J1", "Chaqueta"), Item("J2", "Chaqueta")];
         var draft = new OutfitComposer(items, anchor.Id);
-        draft.ChangeUnlocked(); Assert.Null(draft.Selected(CategoryGroup.Outerwear));
-        draft.Choose(CategoryGroup.Outerwear, "J1");
+        draft.ChangeUnlocked(); Assert.Null(draft.Selected(OutfitSlot.Outerwear));
+        draft.Choose(OutfitSlot.Outerwear, "J1");
         Assert.True(draft.ChangeUnlocked() > 0);
-        Assert.NotNull(draft.Selected(CategoryGroup.Outerwear));
+        Assert.NotNull(draft.Selected(OutfitSlot.Outerwear));
     }
 
     [Fact]
@@ -140,16 +140,16 @@ public sealed class OutfitProposalSearchTests(ITestOutputHelper output)
         var anchor = Item("A", "Camisa", color: ColorFamily.Navy);
         ClothingItem[] items = [anchor, Item("P1", "Chino", color: color), Item("P2", "Chino", color: color), Item("S", "Zapatos", color: ColorFamily.Cream)];
         var draft = new OutfitComposer(items, anchor.Id);
-        draft.Choose(CategoryGroup.Bottoms, "P1");
+        draft.Choose(OutfitSlot.Bottoms, "P1");
         var method = typeof(OutfitComposer).GetMethod("ChangeUnlocked", [typeof(PaletteIntent?)]);
         Assert.NotNull(method);
         Assert.Equal(1, method.Invoke(draft, new object?[] { intent }));
-        Assert.Equal("P2", draft.Selected(CategoryGroup.Bottoms)!.Id);
-        Assert.Equal("S", draft.Selected(CategoryGroup.Footwear)!.Id);
-        Assert.Equal(anchor.Id, draft.Selected(CategoryGroup.Tops)!.Id);
+        Assert.Equal("P2", draft.Selected(OutfitSlot.Bottoms)!.Id);
+        Assert.Equal("S", draft.Selected(OutfitSlot.Footwear)!.Id);
+        Assert.Equal(anchor.Id, draft.Selected(OutfitSlot.Base)!.Id);
         Assert.True(Search(anchor, items, intent, fixedItems: draft.Build().Items.ToArray()).Available);
         Assert.Equal(1, method.Invoke(draft, new object?[] { intent }));
-        Assert.Equal("P1", draft.Selected(CategoryGroup.Bottoms)!.Id);
+        Assert.Equal("P1", draft.Selected(OutfitSlot.Bottoms)!.Id);
     }
 
     [Fact]
@@ -174,7 +174,7 @@ public sealed class OutfitProposalSearchTests(ITestOutputHelper output)
         var anchor = Item("A", "Camisa", color: ColorFamily.Navy);
         ClothingItem[] items = [anchor, Item("P1", "Chino", color: ColorFamily.LightBlue),
             Item("P2", "Chino", color: ColorFamily.Mustard), Item("S", "Zapatos", color: ColorFamily.Cream)];
-        var draft = new OutfitComposer(items, anchor.Id); draft.Choose(CategoryGroup.Bottoms, "P1");
+        var draft = new OutfitComposer(items, anchor.Id); draft.Choose(OutfitSlot.Bottoms, "P1");
         var before = draft.Build().Items.Select(i => i.Id).ToArray();
         var method = typeof(OutfitComposer).GetMethod("ChangeUnlocked", [typeof(PaletteIntent?)]);
         Assert.NotNull(method);

@@ -48,7 +48,7 @@ public sealed class PwaWardrobeState(ILocalWardrobeStore local, WebSyncClient sy
         return Task.CompletedTask;
     }
 
-    public void ChooseComposerItem(CategoryGroup group, string? garmentId)
+    public void ChooseComposerItem(OutfitSlot group, string? garmentId)
     {
         if (Composer is null)
             throw new InvalidOperationException("Elige primero una prenda base.");

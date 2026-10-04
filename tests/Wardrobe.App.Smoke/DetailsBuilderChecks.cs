@@ -68,33 +68,33 @@ internal static partial class Program
         Require(slots is not null, "Outfit dashboard exposes a piece-by-piece builder");
         Require(Descendants<Button>(slots!).Any(b => Equals(b.Content, "Elegir prenda")),
             "Builder opens a visual garment picker instead of long garment lists");
-        Button Pick(CategoryGroup group) => PickerButton(dashboard, group);
-        CheckBox Pin(CategoryGroup group) => Descendants<CheckBox>(slots!).Single(c => Equals(c.Tag, group));
-        void SetPin(CategoryGroup group, bool value)
+        Button Pick(OutfitSlot group) => PickerButton(dashboard, group);
+        CheckBox Pin(OutfitSlot group) => Descendants<CheckBox>(slots!).Single(c => Equals(c.Tag, group));
+        void SetPin(OutfitSlot group, bool value)
         { var pin = Pin(group); pin.IsChecked = value; pin.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump(); }
-        Require(PickerSelection(dashboard, CategoryGroup.Tops) == selected.Id && Pin(CategoryGroup.Tops).IsChecked == true,
+        Require(PickerSelection(dashboard, OutfitSlot.Base) == selected.Id && Pin(OutfitSlot.Base).IsChecked == true,
             "Builder keeps the selected garment as its initially fixed piece");
         Require(Descendants<System.Windows.Controls.Image>(slots!).Any(i => i.Source is not null), "Builder displays garment photos");
         ((TextBox)dashboard.FindName("BuilderNameBox")).Text = "Borrador sin perder";
-        Pick(CategoryGroup.Bottoms).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
+        Pick(OutfitSlot.Bottoms).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
         var visualPicker = (ContentControl)dashboard.FindName("PickerHost");
         ((UIElement)visualPicker.Content).RaiseEvent(new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,
             PresentationSource.FromVisual(main), 0, System.Windows.Input.Key.Escape) { RoutedEvent = System.Windows.Input.Keyboard.PreviewKeyDownEvent }); Pump();
         Require(ReferenceEquals(((ContentControl)main.FindName("PhotoModalContent")).Content, dashboard) && visualPicker.Content is null &&
             ((TextBox)dashboard.FindName("BuilderNameBox")).Text == "Borrador sin perder", "Escape dismisses open picker without losing outfit draft");
-        var pants = store.GetAll().First(i => GarmentTaxonomy.GroupFor(i.Category) == CategoryGroup.Bottoms && i.Availability == Availability.Available);
-        var shoes = store.GetAll().First(i => GarmentTaxonomy.GroupFor(i.Category) == CategoryGroup.Footwear && i.Availability == Availability.Available);
-        PickerChoose(dashboard, CategoryGroup.Bottoms, pants.Id); SetPin(CategoryGroup.Bottoms, true);
-        PickerChoose(dashboard, CategoryGroup.Footwear, shoes.Id); SetPin(CategoryGroup.Footwear, true);
-        Require(!Pick(CategoryGroup.Bottoms).IsEnabled && !Descendants<Button>(slots!).Single(b => Equals(b.Tag, CategoryGroup.Bottoms) && Equals(b.Content, "Cambiar esta pieza")).IsEnabled,
+        var pants = store.GetAll().First(i => OutfitSlots.Resolve(i.Category) == OutfitSlot.Bottoms && i.Availability == Availability.Available);
+        var shoes = store.GetAll().First(i => OutfitSlots.Resolve(i.Category) == OutfitSlot.Footwear && i.Availability == Availability.Available);
+        PickerChoose(dashboard, OutfitSlot.Bottoms, pants.Id); SetPin(OutfitSlot.Bottoms, true);
+        PickerChoose(dashboard, OutfitSlot.Footwear, shoes.Id); SetPin(OutfitSlot.Footwear, true);
+        Require(!Pick(OutfitSlot.Bottoms).IsEnabled && !Descendants<Button>(slots!).Single(b => Equals(b.Tag, OutfitSlot.Bottoms) && Equals(b.Content, "Cambiar esta pieza")).IsEnabled,
             "Locked slot disables visual choosing and changing");
-        SetPin(CategoryGroup.Tops, false);
+        SetPin(OutfitSlot.Base, false);
         ((Button)dashboard.FindName("ShufflePiecesButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
-        Require(PickerSelection(dashboard, CategoryGroup.Bottoms) == pants.Id && PickerSelection(dashboard, CategoryGroup.Footwear) == shoes.Id,
+        Require(PickerSelection(dashboard, OutfitSlot.Bottoms) == pants.Id && PickerSelection(dashboard, OutfitSlot.Footwear) == shoes.Id,
             "Changing unlocked pieces preserves fixed trousers and footwear");
-        Require(PickerSelection(dashboard, CategoryGroup.Tops) != selected.Id, "Changing unlocked pieces replaces the unfixed top");
-        Descendants<Button>(slots!).Single(b => Equals(b.Tag, CategoryGroup.Outerwear) && Equals(b.Content, "Sin chaqueta")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
-        var chosenTop = PickerSelection(dashboard, CategoryGroup.Tops)!;
+        Require(PickerSelection(dashboard, OutfitSlot.Base) != selected.Id, "Changing unlocked pieces replaces the unfixed top");
+        Descendants<Button>(slots!).Single(b => Equals(b.Tag, OutfitSlot.Outerwear) && Equals(b.Content, "Sin chaqueta")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
+        var chosenTop = PickerSelection(dashboard, OutfitSlot.Base)!;
         PickerChecks(main, dashboard, store, sandbox);
         ((TextBox)dashboard.FindName("BuilderNameBox")).Text = "Conjunto manual de prueba";
         ((Button)dashboard.FindName("SaveBuiltOutfitButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
@@ -105,7 +105,7 @@ internal static partial class Program
         photo.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
         var viewer = (PhotoViewer)((ContentControl)main.FindName("PhotoModalContent")).Content;
         ((Button)viewer.FindName("CloseButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
-        Require(ReferenceEquals(((ContentControl)main.FindName("PhotoModalContent")).Content, dashboard) && Pin(CategoryGroup.Bottoms).IsChecked == true,
+        Require(ReferenceEquals(((ContentControl)main.FindName("PhotoModalContent")).Content, dashboard) && Pin(OutfitSlot.Bottoms).IsChecked == true,
             "Closing builder photo preserves piece choices and fixed state");
         var before = store.GetOutfits().Count;
         var stale = store.GetById(shoes.Id)!; stale.Availability = Availability.Laundry; store.Save(stale);
@@ -128,9 +128,9 @@ internal static partial class Program
         var sections = (TabControl)dashboard.FindName("Sections"); sections.SelectedIndex = 0; Pump();
         ((TextBox)dashboard.FindName("BuilderNameBox")).Text = "Conservar al restaurar";
         var slots = (Panel)dashboard.FindName("BuilderSlots");
-        PickerChoose(dashboard, CategoryGroup.Footwear, store.GetAll().First(i => GarmentTaxonomy.GroupFor(i.Category) == CategoryGroup.Footwear && i.Availability == Availability.Available).Id);
+        PickerChoose(dashboard, OutfitSlot.Footwear, store.GetAll().First(i => OutfitSlots.Resolve(i.Category) == OutfitSlot.Footwear && i.Availability == Availability.Available).Id);
         var selected = OutfitComposer.Slots.ToDictionary(g => g, g => PickerSelection(dashboard, g));
-        var pin = Descendants<CheckBox>(slots).Single(c => Equals(c.Tag, CategoryGroup.Footwear));
+        var pin = Descendants<CheckBox>(slots).Single(c => Equals(c.Tag, OutfitSlot.Footwear));
         pin.IsChecked = true; pin.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
         sections.SelectedIndex = 3; Pump();
         var card = ((Panel)dashboard.FindName("TrashCards")).Children.OfType<Border>().Single(b => Descendants<TextBlock>(b).Any(t => t.Text.Contains("TB001")));
@@ -138,9 +138,9 @@ internal static partial class Program
         sections.SelectedIndex = 0; Pump();
         Require(((TextBox)dashboard.FindName("BuilderNameBox")).Text == "Conservar al restaurar" &&
             OutfitComposer.Slots.All(g => PickerSelection(dashboard, g) == selected[g]) &&
-            Descendants<CheckBox>(slots).Single(c => Equals(c.Tag, CategoryGroup.Footwear)).IsChecked == true,
+            Descendants<CheckBox>(slots).Single(c => Equals(c.Tag, OutfitSlot.Footwear)).IsChecked == true,
             "Restoring a garment preserves builder name, selected pieces and locks");
-        PickerButton(dashboard, CategoryGroup.Outerwear).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
+        PickerButton(dashboard, OutfitSlot.Outerwear).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
         var jackets = (UserControl)((ContentControl)dashboard.FindName("PickerHost")).Content;
         Require(Descendants<Button>(jackets).Any(c => Equals(c.Tag, "TB001")), "Restored garment becomes a builder option without replacing draft");
         ((Button)jackets.FindName("CancelButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
