@@ -60,7 +60,8 @@
                         <button type="button" class="text-button" @onclick="() => Edit(slot)">@(slot == OutfitSlot.Outerwear && item is null ? "Añadir abrigo opcional" : "Cambiar " + OutfitPiecePicker.Label(slot).ToLowerInvariant())</button>
                         @if (slot == OutfitSlot.Outerwear && _session.IntendedIds.Any(id => Wardrobe.Local.Garments.TryGetValue(id, out var g) && OutfitSlots.Resolve(g.Category) == slot))
                         { <button type="button" class="text-button" @onclick="() => Choose(slot, null)">Quitar abrigo</button> }
-                        @if (item is not null && (slot == OutfitSlot.MidLayer || slot == OutfitSlot.Base && composer.Selected(OutfitSlot.MidLayer) is not null))
+                        @if (_session.IntendedIds.Any(id => Wardrobe.Local.Garments.TryGetValue(id, out var g) && OutfitSlots.Resolve(g.Category) == slot) &&
+                            (slot == OutfitSlot.MidLayer || slot == OutfitSlot.Base && composer.Selected(OutfitSlot.MidLayer) is not null))
                         { <button type="button" class="text-button" @onclick="() => Choose(slot, null)">@(slot == OutfitSlot.MidLayer ? "Quitar jersey o sudadera" : "Quitar camisa o camiseta")</button> }
                     }
                 </div>

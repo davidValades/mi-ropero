@@ -8,7 +8,23 @@ public static class OutfitProposalSearch
     public static OutfitSearchResult Find(ClothingItem anchor, IReadOnlyCollection<ClothingItem> wardrobe,
         OutfitOccasion occasion, PaletteIntent? intent, IReadOnlyCollection<ClothingItem>? fixedItems = null,
         IReadOnlyCollection<string>? previousSelectionIds = null, bool includeOptionalOuterwear = false)
-        => FindCore(anchor, wardrobe, occasion, intent, fixedItems, previousSelectionIds, includeOptionalOuterwear, null, null, null);
+    {
+        var result = FindCore(anchor, wardrobe, occasion, intent, fixedItems, previousSelectionIds, includeOptionalOuterwear, null, null, null);
+        // Initial proposals may use a sweater alone when no complete shirt outfit
+        // satisfies the requested mode. Variation never takes this path: its empty
+        // optional slots and selected upper layers remain explicitly protected.
+        if ((!result.Outfit.IsComplete || intent.HasValue && !result.PaletteAvailable) &&
+            OutfitSlots.Resolve(anchor.Category) is not (OutfitSlot.Base or OutfitSlot.MidLayer or OutfitSlot.Swimwear) &&
+            !(fixedItems ?? []).Any(i => OutfitSlots.Resolve(i.Category) is OutfitSlot.Base or OutfitSlot.MidLayer))
+        {
+            var alternative = FindCore(anchor, wardrobe.Where(i => OutfitSlots.Resolve(i.Category) != OutfitSlot.Base).ToArray(),
+                occasion, intent, fixedItems, previousSelectionIds, includeOptionalOuterwear, null, null, null);
+            if (alternative.Outfit.MissingGroups.Count < result.Outfit.MissingGroups.Count ||
+                alternative.Outfit.MissingGroups.Count == result.Outfit.MissingGroups.Count && alternative.PaletteAvailable && !result.PaletteAvailable)
+                return alternative;
+        }
+        return result;
+    }
 
     internal static OutfitSearchResult FindVariation(ClothingItem anchor, IReadOnlyCollection<ClothingItem> wardrobe,
         OutfitOccasion occasion, PaletteIntent? intent, IReadOnlyCollection<ClothingItem> fixedItems,
@@ -27,10 +43,6 @@ public static class OutfitProposalSearch
         var slots = OutfitEligibility.ActiveSlotsFor(anchor);
         var fixedPieces = (fixedItems ?? []).Where(i => i.Id != anchor.Id).Prepend(anchor).DistinctBy(i => i.Id).ToArray();
         var required = slots.Where(g => !OutfitSlots.IsOptional(g, fixedPieces)).ToArray();
-        if (!slots.Contains(OutfitSlot.Swimwear) && !fixedPieces.Any(i => OutfitSlots.Resolve(i.Category) is OutfitSlot.Base or OutfitSlot.MidLayer) &&
-            !wardrobe.Any(i => OutfitEligibility.IsEligible(i, OutfitSlot.Base, slots) &&
-                OutfitStyleRules.Assess(occasion, anchor, [.. fixedPieces, i]).IsCompatible))
-            required = required.Select(g => g == OutfitSlot.Base ? OutfitSlot.MidLayer : g).ToArray();
         CompleteOutfit Build(IEnumerable<ClothingItem> items)
         {
             var pieces = items.OrderBy(i => OutfitSlots.Resolve(i.Category)).ThenBy(i => i.Id, StringComparer.Ordinal).ToArray();
@@ -62,6 +74,10 @@ public static class OutfitProposalSearch
                 _ => false
             };
         }
+        if (!slots.Contains(OutfitSlot.Swimwear) && !fixedPieces.Any(i => OutfitSlots.Resolve(i.Category) is OutfitSlot.Base or OutfitSlot.MidLayer) &&
+            !wardrobe.Any(i => OutfitEligibility.IsEligible(i, OutfitSlot.Base, slots) && PaletteAdmits(i) &&
+                OutfitStyleRules.Assess(occasion, anchor, [.. fixedPieces, i]).IsCompatible))
+            required = required.Select(g => g == OutfitSlot.Base ? OutfitSlot.MidLayer : g).ToArray();
         var previous = (previousSelectionIds ?? []).ToHashSet(StringComparer.Ordinal);
         var shown = (shownIds ?? []).ToHashSet(StringComparer.Ordinal);
         var occupied = (preserveOccupied ?? []).ToHashSet();

@@ -5,8 +5,10 @@ namespace Wardrobe.Web.Tests;
 
 public sealed partial class PublishedPwaOfflineTests
 {
-    [Fact]
-    public async Task OutfitDeletionRequiresConfirmationAndSurvivesOfflineReload()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OutfitDeletionRequiresConfirmationAndSurvivesOfflineReload(bool failDialogCleanup)
     {
         await WithEditorPage(async (page, context, host) =>
         {
@@ -29,6 +31,8 @@ public sealed partial class PublishedPwaOfflineTests
             await context.SetOfflineAsync(true);
             await dialog.GetByRole(AriaRole.Button, new() { Name = "Acciones del outfit", Exact = true }).ClickAsync();
             await dialog.GetByRole(AriaRole.Button, new() { Name = "Eliminar", Exact = true }).ClickAsync();
+            if (failDialogCleanup)
+                await page.EvaluateAsync("() => { window.wardrobeUi.deactivateDialog = () => { throw new Error('fixture cleanup failure'); }; }");
             await dialog.GetByRole(AriaRole.Button, new() { Name = "Eliminar outfit", Exact = true }).ClickAsync();
             await Assertions.Expect(dialog).ToHaveCountAsync(0);
             await Assertions.Expect(page.Locator("#outfit-" + outfit.Id)).ToHaveCountAsync(0);

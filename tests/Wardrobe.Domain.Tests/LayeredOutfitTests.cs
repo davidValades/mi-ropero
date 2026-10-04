@@ -71,6 +71,36 @@ public sealed class LayeredOutfitTests
     }
 
     [Fact]
+    public void PaletteRejectedBaseDoesNotBlockMatchingSweater()
+    {
+        var pants = Item("P", "Pantalón"); pants.Colors = "Azul marino";
+        var shirt = Item("S", "Camisa"); shirt.Colors = "Rojo";
+        var sweater = Item("J", "Jersey"); sweater.Colors = "Crema";
+        var shoes = Item("F", "Zapatillas"); shoes.Colors = "Gris";
+        var result = OutfitProposalSearch.Find(pants, [pants, shirt, sweater, shoes], OutfitStyleRules.DefaultOccasion(GarmentStyleProfile.Casual), PaletteIntent.Balanced);
+        Assert.True(result.Outfit.IsComplete);
+        Assert.Contains(result.Outfit.Items, i => i.Id == "J");
+        Assert.DoesNotContain(result.Outfit.Items, i => i.Id == "S");
+    }
+
+    [Fact]
+    public void NeutralShirtDoesNotBlockTonalOrContrastSweater()
+    {
+        var pants = Item("P", "Pantalón"); pants.Colors = "Azul marino";
+        var shirt = Item("S", "Camisa"); shirt.Colors = "Beige";
+        var sweater = Item("J", "Jersey");
+        var shoes = Item("F", "Zapatillas"); shoes.Colors = "Gris";
+        foreach (var (intent, color) in new[] { (PaletteIntent.Related, "Azul marino"), (PaletteIntent.Accent, "Burdeos") })
+        {
+            sweater.Colors = color;
+            var result = OutfitProposalSearch.Find(pants, [pants, shirt, sweater, shoes], OutfitStyleRules.DefaultOccasion(GarmentStyleProfile.Casual), intent);
+            Assert.True(result.Outfit.IsComplete);
+            Assert.True(result.PaletteAvailable);
+            Assert.Contains(result.Outfit.Items, i => i.Id == "J");
+        }
+    }
+
+    [Fact]
     public void PantsCanUseSweaterWhenNoBaseIsAvailable()
     {
         var composer = new OutfitComposer(Wardrobe().Where(i => i.Id != "S").ToArray(), "P");

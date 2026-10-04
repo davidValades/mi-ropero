@@ -44,4 +44,29 @@ public sealed partial class PublishedPwaOfflineTests
             await Assertions.Expect(page.Locator("[data-slot='MidLayer']")).ToHaveAttributeAsync("data-garment-id", "J1");
         });
     }
+
+    [Fact]
+    public async Task UnavailableOptionalSweaterCanBeRemovedFromSavedOutfit()
+    {
+        await WithEditorPage(async (page, context, host) =>
+        {
+            await page.GotoAsync(host.Url + "/armario");
+            await Assertions.Expect(page.GetByRole(AriaRole.Button, new() { Name = "Ver todo", Exact = true })).ToBeVisibleAsync();
+            await page.EvaluateAsync("""
+                async () => {
+                    const module = await import('/js/wardrobe-indexeddb.js');
+                    const envelope = JSON.parse(await module.read());
+                    envelope.state.garments.J1 = {...envelope.state.garments.W005, id:'J1', category:'Jersey', availability:1};
+                    envelope.state.outfits.layers = {id:'layers', name:'Jersey no disponible', itemIds:['W002','W005','W003','J1'], version:0, isDeleted:false};
+                    await module.saveSnapshot(JSON.stringify(envelope.state), JSON.stringify(envelope.outbox));
+                }
+                """);
+            await context.SetOfflineAsync(true);
+            await page.GotoAsync(host.Url + "/outfits");
+            await page.Locator("#outfit-layers").ClickAsync();
+            await page.GetByRole(AriaRole.Dialog).GetByRole(AriaRole.Button, new() { Name = "Editar", Exact = true }).ClickAsync();
+            await page.GetByRole(AriaRole.Button, new() { Name = "Quitar jersey o sudadera", Exact = true }).ClickAsync();
+            await Assertions.Expect(page.GetByRole(AriaRole.Button, new() { Name = "+ Añadir jersey o sudadera", Exact = true })).ToBeVisibleAsync();
+        });
+    }
 }

@@ -83,10 +83,17 @@
         {
             var id = Outfit.Id;
             await Wardrobe.DeleteOutfitAsync(Outfit, CancellationToken.None);
-            await Javascript.InvokeVoidAsync("wardrobeUi.deactivateDialog", "outfit-dialog");
+            try { await Javascript.InvokeVoidAsync("wardrobeUi.deactivateDialog", "outfit-dialog"); }
+            catch (JSException)
+            {
+                // Release inert siblings/focus trapping even if the regular bridge failed.
+                try { await Javascript.InvokeVoidAsync("wardrobeUi.recoverDialogCleanup", "outfit-dialog"); }
+                catch (JSException) { }
+            }
             _active = false;
             await OnDeleted.InvokeAsync(id);
-            await Javascript.InvokeVoidAsync("wardrobeUi.focusById", "outfits-heading");
+            try { await Javascript.InvokeVoidAsync("wardrobeUi.focusById", "outfits-heading"); }
+            catch (JSException) { }
         }
         catch (OutfitChangedException) { _deleteError = "Este outfit ha cambiado. Ciérralo y vuelve a abrir la versión actual antes de eliminarlo."; await Wardrobe.LoadAsync(CancellationToken.None); }
         catch (Exception) { _deleteError = "No se ha podido guardar la eliminación. El outfit se conserva; vuelve a intentarlo."; }

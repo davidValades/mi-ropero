@@ -292,4 +292,4 @@ body { color: var(--ink); }
 }
 
 .editor-layer-add { display: flex; align-items: center; justify-content: center; min-width: 0; padding: .65rem; border: 1px dashed var(--border, #dedbd2); border-radius: 1rem; }
-.editor-layer-add .button { white-space: normal; text-align: center; }
+.editor-layer-add .button { white-space: normal; text-align: center; min-width: 0; max-width: 100%; overflow-wrap: anywhere; }

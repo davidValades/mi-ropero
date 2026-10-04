@@ -2,6 +2,7 @@
     const dialogs = new Map();
     const modeMenus = new Map();
     const combinationBars = new Map();
+    const releaseDialog = id => { const cleanup = dialogs.get(id); dialogs.delete(id); cleanup?.(); };
     window.wardrobeUi = {
         focusById(id) {
             const target = document.getElementById(id);
@@ -141,6 +142,7 @@
             });
             (controls()[0] ?? dialog).focus();
         },
-        deactivateDialog(id) { const cleanup = dialogs.get(id); dialogs.delete(id); cleanup?.(); }
+        deactivateDialog: releaseDialog,
+        recoverDialogCleanup: releaseDialog
     };
 })();
