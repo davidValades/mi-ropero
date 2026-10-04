@@ -62,7 +62,13 @@ public sealed class PwaWardrobeState(ILocalWardrobeStore local, WebSyncClient sy
     public async Task SaveOutfitAsync(string name, OutfitComposer draft, CancellationToken cancellationToken)
         => await SaveCoreAsync(name, draft, null, null, cancellationToken);
 
-    public async Task<OutfitSnapshot> SaveOutfitAsync(OutfitEditorSession session, CancellationToken cancellationToken)
+    public Task<OutfitSnapshot> SaveOutfitAsync(OutfitEditorSession session, CancellationToken cancellationToken)
+        => SaveSessionAsync(session, cancellationToken, false);
+
+    public Task<OutfitSnapshot> SaveDraftAsync(OutfitEditorSession session, CancellationToken cancellationToken)
+        => SaveSessionAsync(session, cancellationToken, true);
+
+    private async Task<OutfitSnapshot> SaveSessionAsync(OutfitEditorSession session, CancellationToken cancellationToken, bool allowIncomplete)
     {
         ArgumentNullException.ThrowIfNull(session);
         if (!session.CanEdit || session.Composer is null) throw new InvalidOperationException("Repara las piezas del conjunto antes de guardar.");
@@ -71,7 +77,7 @@ public sealed class PwaWardrobeState(ILocalWardrobeStore local, WebSyncClient sy
         try
         {
             saved = await SaveCoreAsync(submitted.Name, submitted.Composer!,
-                submitted.Mode == OutfitEditMode.Edit ? submitted.Source : null, submitted.IntendedIds, cancellationToken);
+                submitted.Mode == OutfitEditMode.Edit ? submitted.Source : null, submitted.IntendedIds, cancellationToken, allowIncomplete);
         }
         catch (InvalidOperationException)
         {
@@ -85,7 +91,7 @@ public sealed class PwaWardrobeState(ILocalWardrobeStore local, WebSyncClient sy
     }
 
     private async Task<OutfitSnapshot> SaveCoreAsync(string name, OutfitComposer draft, OutfitSnapshot? expected,
-        IReadOnlyList<string>? intendedIds, CancellationToken cancellationToken)
+        IReadOnlyList<string>? intendedIds, CancellationToken cancellationToken, bool allowIncomplete = false)
     {
         if (string.IsNullOrWhiteSpace(name))
             throw new ArgumentException("El nombre del outfit es obligatorio.", nameof(name));
@@ -112,7 +118,7 @@ public sealed class PwaWardrobeState(ILocalWardrobeStore local, WebSyncClient sy
         var built = draft.Build();
         if (!submittedIds.Order(StringComparer.Ordinal).SequenceEqual(built.Items.Select(item => item.Id).Order(StringComparer.Ordinal)))
             throw new InvalidOperationException("Una pieza ha cambiado y ya no encaja en este conjunto. Reemplázala o quítala explícitamente antes de guardar.");
-        if (!built.IsComplete)
+        if (built.Items.Count == 0 || !allowIncomplete && !built.IsComplete)
             throw new InvalidOperationException("Completa las piezas necesarias con prendas disponibles antes de guardar el outfit.");
 
         if (current.DeviceId is not Guid deviceId || deviceId == Guid.Empty)

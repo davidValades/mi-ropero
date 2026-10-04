@@ -30,13 +30,21 @@
             {
                 var item = composer.Selected(slot);
                 var snapshot = item is null ? null : Wardrobe.FindGarmentSnapshot(item.Id);
-                <div class="editor-piece @(_session.ChangeSlots.Contains(slot) ? "is-selected-for-change" : "") @(_session.LastChangedSlots.Contains(slot) ? _session.VariationRevision % 2 == 0 ? "piece-changed-even" : "piece-changed-odd" : "")" data-slot="@slot" data-garment-id="@item?.Id">
+                if (item is null && (slot == OutfitSlot.MidLayer || slot == OutfitSlot.Base && composer.Selected(OutfitSlot.MidLayer) is not null) &&
+                    !_session.IntendedIds.Any(id => Wardrobe.Local.Garments.TryGetValue(id, out var g) && OutfitSlots.Resolve(g.Category) == slot))
+                {
+                    <div class="editor-layer-add" data-slot="@OutfitPiecePicker.Key(slot)">
+                        <button type="button" id="@($"{IdPrefix}-piece-{OutfitPiecePicker.Key(slot)}")" class="button button-quiet" disabled="@_saving" @onclick="() => Edit(slot)">@(slot == OutfitSlot.MidLayer ? "+ Añadir jersey o sudadera" : "+ Añadir camisa o camiseta")</button>
+                    </div>
+                    continue;
+                }
+                <div class="editor-piece @(_session.ChangeSlots.Contains(slot) ? "is-selected-for-change" : "") @(_session.LastChangedSlots.Contains(slot) ? _session.VariationRevision % 2 == 0 ? "piece-changed-even" : "piece-changed-odd" : "")" data-slot="@OutfitPiecePicker.Key(slot)" data-garment-id="@item?.Id">
                     <h4>@OutfitPiecePicker.Label(slot)</h4>
                     @if (composer.IsLocked(slot))
                     { <StudioPhoto Photo="@(snapshot?.Photos.FirstOrDefault(p => p.Role == PhotoRole.Front))" Alt="@(snapshot?.Model ?? OutfitPiecePicker.Label(slot))" /> }
                     else
                     {
-                        <button type="button" id="@($"{IdPrefix}-piece-{slot}")" class="piece-photo-button" aria-label="@("Elegir " + OutfitPiecePicker.Label(slot).ToLowerInvariant())" @onclick="() => Edit(slot)">
+                        <button type="button" id="@($"{IdPrefix}-piece-{OutfitPiecePicker.Key(slot)}")" class="piece-photo-button" aria-label="@("Elegir " + OutfitPiecePicker.Label(slot).ToLowerInvariant())" @onclick="() => Edit(slot)">
                             <StudioPhoto Photo="@(snapshot?.Photos.FirstOrDefault(p => p.Role == PhotoRole.Front))" Alt="@(snapshot?.Model ?? OutfitPiecePicker.Label(slot))" />
                         </button>
                     }
@@ -52,6 +60,8 @@
                         <button type="button" class="text-button" @onclick="() => Edit(slot)">@(slot == OutfitSlot.Outerwear && item is null ? "Añadir abrigo opcional" : "Cambiar " + OutfitPiecePicker.Label(slot).ToLowerInvariant())</button>
                         @if (slot == OutfitSlot.Outerwear && _session.IntendedIds.Any(id => Wardrobe.Local.Garments.TryGetValue(id, out var g) && OutfitSlots.Resolve(g.Category) == slot))
                         { <button type="button" class="text-button" @onclick="() => Choose(slot, null)">Quitar abrigo</button> }
+                        @if (item is not null && (slot == OutfitSlot.MidLayer || slot == OutfitSlot.Base && composer.Selected(OutfitSlot.MidLayer) is not null))
+                        { <button type="button" class="text-button" @onclick="() => Choose(slot, null)">@(slot == OutfitSlot.MidLayer ? "Quitar jersey o sudadera" : "Quitar camisa o camiseta")</button> }
                     }
                 </div>
             }
@@ -64,6 +74,8 @@
             <label for="@(IdPrefix + "-outfit-name")">Nombre del outfit</label>
             <input id="@(IdPrefix + "-outfit-name")" @bind="_session.Name" @bind:event="oninput" placeholder="Ponle un nombre" required disabled="@_saving" />
             <button type="submit" class="button button-primary" disabled="@(_saving || string.IsNullOrWhiteSpace(_session.Name) || !composer.Build().IsComplete || _session.Issues.Count > 0)">@(_saving ? "Guardando…" : _session.Mode == OutfitEditMode.Edit ? "Guardar cambios" : "Guardar outfit")</button>
+            @if (!composer.Build().IsComplete)
+            { <button type="button" class="button button-quiet" disabled="@(_saving || string.IsNullOrWhiteSpace(_session.Name) || composer.Build().Items.Count == 0 || _session.Issues.Count > 0)" @onclick="SaveDraftAsync">Guardar borrador</button> }
             @if (_changed)
             { <button type="button" class="button button-quiet" @onclick="ReloadAsync">Recargar conjunto</button><button type="button" class="button button-quiet" @onclick="SaveCopyAsync">Guardar como copia</button> }
         </form>
@@ -129,8 +141,8 @@
         ? slot == OutfitSlot.Outerwear ? "Sin abrigo" : "Elige una pieza"
         : !string.IsNullOrWhiteSpace(item.Model) ? item.Model : string.Join(" · ", new[] { item.Category, item.Brand }.Where(s => !string.IsNullOrWhiteSpace(s)));
     private void Edit(OutfitSlot slot) { _editing = slot; _message = null; _pendingFocus = IdPrefix + "-picker"; }
-    private void ClosePicker() { if (_editing is { } slot) _pendingFocus = $"{IdPrefix}-piece-{slot}"; _editing = null; }
-    private void Choose(OutfitSlot slot, string? id) { _session.Choose(slot, id); _editing = null; _message = null; _pendingFocus = $"{IdPrefix}-piece-{slot}"; }
+    private void ClosePicker() { if (_editing is { } slot) _pendingFocus = $"{IdPrefix}-piece-{OutfitPiecePicker.Key(slot)}"; _editing = null; }
+    private void Choose(OutfitSlot slot, string? id) { _session.Choose(slot, id); _editing = null; _message = null; _pendingFocus = $"{IdPrefix}-piece-{OutfitPiecePicker.Key(slot)}"; }
     private void Shuffle()
     {
         _editing = null; _error = false;
@@ -145,11 +157,13 @@
         _pendingFocus = IdPrefix + "-mode";
     }
     private void Repair(GarmentSnapshot item) { _session.RepairBase(item.Id); _pendingFocus = IdPrefix + "-editor"; }
-    private async Task SaveAsync()
+    private Task SaveAsync() => SaveCoreAsync(false);
+    private Task SaveDraftAsync() => SaveCoreAsync(true);
+    private async Task SaveCoreAsync(bool draft)
     {
         if (_saving) return;
         _saving = true; _message = null; _error = false; _changed = false;
-        try { var saved = await Wardrobe.SaveOutfitAsync(_session, CancellationToken.None); _message = "Outfit guardado en este dispositivo. Pendiente de sincronización."; await OnSaved.InvokeAsync(saved); }
+        try { var saved = draft ? await Wardrobe.SaveDraftAsync(_session, CancellationToken.None) : await Wardrobe.SaveOutfitAsync(_session, CancellationToken.None); _message = (draft ? "Borrador guardado" : "Outfit guardado") + " en este dispositivo. Pendiente de sincronización."; await OnSaved.InvokeAsync(saved); }
         catch (OutfitChangedException error) { _changed = true; _error = true; _message = error.Message; }
         catch (Exception error) { _error = true; _message = error.Message; }
         finally { _saving = false; }

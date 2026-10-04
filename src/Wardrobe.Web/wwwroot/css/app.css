@@ -290,3 +290,6 @@ body { color: var(--ink); }
   .sync-pill { align-self: flex-start; }
   .device-row { align-items: flex-start; flex-direction: column; }
 }
+
+.editor-layer-add { display: flex; align-items: center; justify-content: center; min-width: 0; padding: .65rem; border: 1px dashed var(--border, #dedbd2); border-radius: 1rem; }
+.editor-layer-add .button { white-space: normal; text-align: center; }

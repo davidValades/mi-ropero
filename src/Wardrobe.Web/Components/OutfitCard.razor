@@ -9,10 +9,19 @@
         @if (Outfit.ItemIds.Count == 0) { <span class="lost-piece">Sin prendas</span> }
     </span>
     <strong>@Outfit.Name</strong>
-    <small>@Outfit.ItemIds.Count piezas</small>
+    <small>@(IsDraft ? "Borrador · " : "")@Outfit.ItemIds.Count piezas</small>
 </button>
 @code {
     [Parameter, EditorRequired] public OutfitSnapshot Outfit { get; set; } = default!;
     [Parameter] public IReadOnlyDictionary<string, GarmentSnapshot> Garments { get; set; } = new Dictionary<string, GarmentSnapshot>();
     [Parameter] public EventCallback<OutfitSnapshot> OnOpen { get; set; }
+    private bool IsDraft
+    {
+        get
+        {
+            var items = Outfit.ItemIds.Where(Garments.ContainsKey).Select(id => WebCatalogMapper.ToDomain(Garments[id])).ToArray();
+            var anchor = items.FirstOrDefault(i => OutfitSlots.Resolve(i.Category) == OutfitSlot.Swimwear) ?? items.FirstOrDefault();
+            return OutfitSlots.Missing(OutfitEligibility.ActiveSlotsFor(anchor), items).Count > 0;
+        }
+    }
 }

@@ -37,7 +37,7 @@ internal static partial class Program
         Click(main,"ItemFavoriteButton");
         Click(main,"OutfitsButton");
         var dashboard=(WardrobeDashboard)((ContentControl)main.FindName("PhotoModalContent")).Content;
-        var group=GarmentTaxonomy.GroupFor(row.Item.Category);
+        var group=OutfitSlots.Resolve(row.Item.Category);
         var pin=Descendants<CheckBox>((Panel)dashboard.FindName("BuilderSlots")).Single(c=>Equals(c.Tag,group));
         pin.IsChecked=false; pin.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
         var picker=OpenPicker(dashboard,group);
