@@ -150,6 +150,39 @@ public sealed class PwaWardrobeState(ILocalWardrobeStore local, WebSyncClient sy
         throw new LocalStoreContentionException();
     }
 
+    public async Task DeleteOutfitAsync(OutfitSnapshot expected, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(expected);
+        var operationId = Guid.NewGuid();
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            var current = await local.ReadAsync(cancellationToken);
+            if (!current.Outfits.TryGetValue(expected.Id, out var existing)) throw new OutfitChangedException();
+            if (existing.IsDeleted) { Replace(current); return; }
+            if (existing.Version != expected.Version || existing.Name != expected.Name ||
+                !existing.ItemIds.Order(StringComparer.Ordinal).SequenceEqual(expected.ItemIds.Order(StringComparer.Ordinal)))
+                throw new OutfitChangedException();
+            if (current.DeviceId is not Guid deviceId || deviceId == Guid.Empty)
+                throw new InvalidOperationException("Necesitas iniciar sesión antes de eliminar un outfit.");
+            var deleted = existing with { IsDeleted = true };
+            var changedAt = _timeProvider.GetUtcNow();
+            var previousTime = current.Outbox.Where(o => o.EntityKind == SyncEntityKind.Outfit && o.EntityId == expected.Id)
+                .Select(o => o.ClientChangedAtUtc).DefaultIfEmpty(DateTimeOffset.MinValue).Max();
+            if (changedAt <= previousTime) changedAt = previousTime.AddMilliseconds(1);
+            var operation = new SyncOperation(operationId, deviceId, SyncEntityKind.Outfit, expected.Id,
+                SyncOperationKind.Delete, existing.Version, changedAt, JsonSerializer.Serialize(deleted, Json));
+            var next = current with
+            {
+                Outfits = new Dictionary<string, OutfitSnapshot>(current.Outfits, StringComparer.Ordinal) { [expected.Id] = deleted },
+                Outbox = [.. current.Outbox, operation]
+            };
+            if (!await local.TrySaveSnapshotAsync(current, next, cancellationToken)) continue;
+            Replace(next);
+            return;
+        }
+        throw new LocalStoreContentionException();
+    }
+
     public GarmentSnapshot? FindGarmentSnapshot(string garmentId) =>
         Local.Garments.GetValueOrDefault(garmentId) is { IsDeleted: false } garment ? garment : null;
 

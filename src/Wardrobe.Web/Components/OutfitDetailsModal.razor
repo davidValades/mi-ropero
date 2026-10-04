@@ -22,6 +22,23 @@
                 </div>
                 @if (Outfit.ItemIds.Count == 0) { <p>Este outfit no tiene prendas.</p> }
                 <div class="hero-actions"><button type="button" class="button button-primary" @onclick="() => Edit(OutfitEditMode.Edit)">Editar</button><button type="button" class="button button-quiet" @onclick="() => Edit(OutfitEditMode.Duplicate)">Duplicar</button></div>
+                <button type="button" class="text-button" aria-expanded="@_actionsOpen" disabled="@_deleting" @onclick="() => _actionsOpen = !_actionsOpen">Acciones del outfit</button>
+                @if (_actionsOpen && !_confirmDelete)
+                {
+                    <button type="button" class="button button-quiet" @onclick="() => { _confirmDelete = true; _actionsOpen = false; _deleteError = null; }">Eliminar</button>
+                }
+                @if (_confirmDelete)
+                {
+                    <section class="notice" aria-label="Confirmar eliminación">
+                        <h3>¿Eliminar «@Outfit.Name»?</h3>
+                        <p>Las prendas y sus fotos se conservarán</p>
+                        <div class="hero-actions">
+                            <button type="button" class="button button-quiet" disabled="@_deleting" @onclick="() => { _confirmDelete = false; _deleteError = null; }">Cancelar</button>
+                            <button type="button" class="button button-primary" disabled="@_deleting" @onclick="DeleteAsync">@(_deleting ? "Eliminando…" : "Eliminar outfit")</button>
+                        </div>
+                        @if (_deleteError is not null) { <p role="alert">@_deleteError</p> }
+                    </section>
+                }
             }
             else
             {
@@ -37,11 +54,13 @@
     [Parameter] public string? ReturnFocusId { get; set; }
     [Parameter] public EventCallback OnClose { get; set; }
     [Parameter] public EventCallback<OutfitSnapshot> OnSaved { get; set; }
+    [Parameter] public EventCallback<string> OnDeleted { get; set; }
     private OutfitEditorSession? _session;
     private OutfitEditor? _editor;
     private string? _id;
-    private bool _active, _closing;
-    protected override void OnParametersSet() { var id = IsOpen ? Outfit?.Id : null; if (id != _id) { _id = id; _session = null; _editor = null; } }
+    private bool _active, _closing, _actionsOpen, _confirmDelete, _deleting;
+    private string? _deleteError;
+    protected override void OnParametersSet() { var id = IsOpen ? Outfit?.Id : null; if (id != _id) { _id = id; _session = null; _editor = null; _actionsOpen = false; _confirmDelete = false; _deleteError = null; } }
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (IsOpen && Outfit is not null && !_active) { _active = true; await Javascript.InvokeVoidAsync("wardrobeUi.activateDialog", "outfit-dialog", ReturnFocusId); }
@@ -52,9 +71,26 @@
     private async Task BackAsync() { if (_editor is null || await _editor.RequestLeaveAsync()) { _session = null; _editor = null; } }
     private async Task CloseAsync()
     {
-        if (_closing) return; _closing = true;
+        if (_closing || _deleting) return; _closing = true;
         try { if (_editor is not null && !await _editor.RequestLeaveAsync()) return; await Javascript.InvokeVoidAsync("wardrobeUi.deactivateDialog", "outfit-dialog"); _active = false; await OnClose.InvokeAsync(); }
         finally { _closing = false; }
+    }
+    private async Task DeleteAsync()
+    {
+        if (_deleting || !_confirmDelete || Outfit is null) return;
+        _deleting = true; _deleteError = null;
+        try
+        {
+            var id = Outfit.Id;
+            await Wardrobe.DeleteOutfitAsync(Outfit, CancellationToken.None);
+            await Javascript.InvokeVoidAsync("wardrobeUi.deactivateDialog", "outfit-dialog");
+            _active = false;
+            await OnDeleted.InvokeAsync(id);
+            await Javascript.InvokeVoidAsync("wardrobeUi.focusById", "outfits-heading");
+        }
+        catch (OutfitChangedException) { _deleteError = "Este outfit ha cambiado. Ciérralo y vuelve a abrir la versión actual antes de eliminarlo."; await Wardrobe.LoadAsync(CancellationToken.None); }
+        catch (Exception) { _deleteError = "No se ha podido guardar la eliminación. El outfit se conserva; vuelve a intentarlo."; }
+        finally { _deleting = false; }
     }
     private Task KeyAsync(KeyboardEventArgs args) => args.Key == "Escape" ? CloseAsync() : Task.CompletedTask;
     public async ValueTask DisposeAsync() { if (_active) await Javascript.InvokeVoidAsync("wardrobeUi.deactivateDialog", "outfit-dialog"); }

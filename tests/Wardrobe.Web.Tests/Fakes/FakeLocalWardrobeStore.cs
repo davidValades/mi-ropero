@@ -7,6 +7,7 @@ namespace Wardrobe.Web.Tests.Fakes;
 internal sealed class FakeLocalWardrobeStore : ILocalWardrobeStore
 {
     private LocalWardrobeState _state = LocalWardrobeState.Empty;
+    public bool FailWrites { get; set; }
 
     public string RawJson => JsonSerializer.Serialize(_state, new JsonSerializerOptions(JsonSerializerDefaults.Web));
 
@@ -33,6 +34,7 @@ internal sealed class FakeLocalWardrobeStore : ILocalWardrobeStore
     public Task<bool> TrySaveSnapshotAsync(LocalWardrobeState expected, LocalWardrobeState next, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        if (FailWrites) throw new IOException("Storage unavailable");
         if (!JsonElement.DeepEquals(JsonSerializer.SerializeToElement(_state.Normalize()), JsonSerializer.SerializeToElement(expected.Normalize())))
             return Task.FromResult(false);
         _state = next.Normalize();

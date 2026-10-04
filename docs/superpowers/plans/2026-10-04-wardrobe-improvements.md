@@ -27,7 +27,7 @@
 
 ## Plan A — Eliminar outfits
 
-### A1. Persistencia atómica y acción confirmada
+### Task 1: A1. Persistencia atómica y acción confirmada
 
 **Files:** Modify `src/Wardrobe.Web/State/PwaWardrobeState.cs`, `src/Wardrobe.Web/Components/OutfitDetailsModal.razor`, `src/Wardrobe.Web/Pages/Outfits.razor`; create `tests/Wardrobe.Web.Tests/OutfitDeletionTests.cs`; extend `tests/Wardrobe.Domain.Tests/WardrobeStoreTests.cs` and `tests/Wardrobe.Api.Tests/SyncApplicationServiceTests.cs`.
 
@@ -42,7 +42,7 @@
 
 ## Plan B — Outfits por capas
 
-### B1. Posiciones y compositor compartido
+### Task 2: B1. Posiciones y compositor compartido
 
 **Files:** Create `src/Wardrobe.Domain/OutfitSlot.cs`; modify `OutfitComposer.cs`, `OutfitProposalSearch.cs`, `OutfitEligibility.cs` in that directory. Extend `tests/Wardrobe.Domain.Tests/OutfitComposerTests.cs`, `OutfitProposalSearchTests.cs`, `OutfitRotationTests.cs`.
 
@@ -54,7 +54,7 @@
 - [ ] Run domain tests; expected pass, including many-compatible-candidate rotation regression cases.
 - [ ] Commit the tested shared layer changes and compiling adapters as `feat: model separate outfit layers`.
 
-### B2. Editor, UX y compatibilidad
+### Task 3: B2. Editor, UX y compatibilidad
 
 **Files:** Modify `src/Wardrobe.Web/State/OutfitEditorSession.cs`, `Components/OutfitEditor.razor`, `OutfitPiecePicker.razor`, `GarmentOutfitPanel.razor`; update slot consumers in `src/Wardrobe.App/WardrobeDashboard.xaml.cs`. Extend `tests/Wardrobe.Web.Tests/OutfitEditorSessionTests.cs`, `OutfitEditingTests.cs`, `OutfitRotationTests.cs` and `tests/Wardrobe.App.Smoke/OutfitCreationChecks.cs`.
 
@@ -68,7 +68,7 @@
 
 ## Plan C — Portadas rotatorias
 
-### C1. Rotación local estable y presentación
+### Task 4: C1. Rotación local estable y presentación
 
 **Files:** Create `src/Wardrobe.Web/State/CatalogCoverRotation.cs`, `tests/Wardrobe.Web.Tests/CatalogCoverRotationTests.cs`; modify `State/CatalogBrowseState.cs`, `Components/CatalogBrowser.razor`, `wwwroot/js/wardrobe-indexeddb.js`, `wwwroot/css/app.css` as needed.
 
