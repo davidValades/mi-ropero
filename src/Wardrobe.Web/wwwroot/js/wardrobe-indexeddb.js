@@ -105,10 +105,13 @@ export async function trySaveSnapshot(expectedEnvelopeJson, nextEnvelopeJson) {
             await done;
             return false;
         }
+        const identityChanged = changedTodayIdentity(stored?.value, next.state);
+        if (identityChanged) await invalidateToday(stateStore);
         stateStore.put({ id: stateKey, value: next.state });
         outboxStore.clear();
         for (const operation of next.outbox ?? []) outboxStore.put(operation);
         await done;
+        if (identityChanged) notifyToday();
         return true;
     } finally { database.close(); }
 }
@@ -118,11 +121,18 @@ export async function saveSnapshot(snapshotJson, outboxJson) {
     const outbox = JSON.parse(outboxJson);
     const database = await openDatabase();
     const transaction = database.transaction(['state', 'outbox'], 'readwrite');
-    transaction.objectStore('state').put({ id: stateKey, value: snapshot });
+    const done = transactionDone(transaction);
+    const stateStore = transaction.objectStore('state');
+    const old = await requestResult(stateStore.get(stateKey));
+    const identityChanged = changedTodayIdentity(old?.value, snapshot);
+    if (identityChanged) await invalidateToday(stateStore);
+    stateStore.put({ id: stateKey, value: snapshot });
     const outboxStore = transaction.objectStore('outbox');
     outboxStore.clear();
     for (const operation of outbox) outboxStore.put(operation);
-    await transactionDone(transaction);
+    await done;
+    database.close();
+    if (identityChanged) notifyToday();
 }
 
 export async function enqueue(operationJson) {
@@ -170,8 +180,92 @@ export async function saveCoverPreference(value) {
 export async function clearForSignOut() {
     const database = await openDatabase();
     const transaction = database.transaction(['state', 'outbox', 'media-index'], 'readwrite');
-    transaction.objectStore('state').clear();
+    const done = transactionDone(transaction);
+    const store = transaction.objectStore('state');
+    const old = await requestResult(store.get(todayKey));
+    const generation = nextTodayGeneration(old?.value);
+    store.clear();
+    store.put({ id: todayKey, value: emptyToday(null, generation) });
     transaction.objectStore('outbox').clear();
     transaction.objectStore('media-index').clear();
-    await transactionDone(transaction);
+    await done;
+    database.close();
+    notifyToday();
 }
+
+const todayKey = 'today-weather';
+const emptyToday = (deviceId, generation = 0) => ({ schemaVersion: 1, deviceId, generation, selection: { mode: 0, area: null }, forecast: null });
+function nextTodayGeneration(record) {
+    const generation = record?.generation ?? 0;
+    if (!Number.isSafeInteger(generation) || generation < 0 || generation >= Number.MAX_SAFE_INTEGER) throw new Error('No se pudo invalidar Hoy.');
+    return generation + 1;
+}
+function changedTodayIdentity(before, after) { return (before?.deviceId ?? null) !== (after?.deviceId ?? null) || !!before?.isOfflineEligible !== !!after?.isOfflineEligible; }
+async function invalidateToday(store) {
+    const record = await requestResult(store.get(todayKey));
+    store.put({ id: todayKey, value: emptyToday(null, nextTodayGeneration(record?.value)) });
+}
+function validTodayCell(cell) {
+    return cell && Number.isFinite(cell.latitude) && Number.isFinite(cell.longitude) && Math.abs(cell.latitude) <= 90 && Math.abs(cell.longitude) <= 180 &&
+        Math.abs(cell.latitude * 10 - Math.round(cell.latitude * 10)) < 0.000001 && Math.abs(cell.longitude * 10 - Math.round(cell.longitude * 10)) < 0.000001;
+}
+function validTodaySelection(selection) {
+    return selection && [0, 1, 2].includes(selection.mode) && (selection.mode === 0 ? selection.area === null : validTodayCell(selection.area?.cell) && typeof selection.area.label === 'string');
+}
+function todayRecord(value, deviceId, allowed) {
+    if (!value) return emptyToday(allowed ? deviceId : null);
+    if (value.schemaVersion !== 1 || !Number.isSafeInteger(value.generation) || value.generation < 0 || !validTodaySelection(value.selection)) throw new Error('La configuración de Hoy no es válida.');
+    return allowed && value.deviceId === deviceId ? value : emptyToday(allowed ? deviceId : null, value.generation);
+}
+async function todayTransaction(deviceId, update) {
+    const database = await openDatabase();
+    try {
+        const transaction = database.transaction('state', update ? 'readwrite' : 'readonly');
+        const done = transactionDone(transaction); const store = transaction.objectStore('state');
+        const [root, raw] = await Promise.all([requestResult(store.get(stateKey)), requestResult(store.get(todayKey))]);
+        const allowed = root?.value?.isOfflineEligible === true && root.value.deviceId === deviceId;
+        const record = todayRecord(raw?.value, deviceId, allowed);
+        const result = update ? update(store, record, allowed) : JSON.stringify(record);
+        await done;
+        return result;
+    } finally { database.close(); }
+}
+export async function readToday(deviceId) { return todayTransaction(deviceId, null); }
+export async function changeTodaySelection(deviceId, generation, selectionJson) {
+    const selection = JSON.parse(selectionJson); if (!validTodaySelection(selection)) throw new Error('Zona no válida.');
+    const result = await todayTransaction(deviceId, (store, record, allowed) => {
+        if (!allowed || record.generation !== generation) return null;
+        const sameCell = JSON.stringify(canonical(record.selection.area?.cell)) === JSON.stringify(canonical(selection.area?.cell));
+        const next = { ...record, deviceId, generation: nextTodayGeneration(record), selection, forecast: sameCell ? record.forecast : null };
+        store.put({ id: todayKey, value: next }); return JSON.stringify(next);
+    });
+    if (result) notifyToday(); return result;
+}
+export async function saveTodayForecast(deviceId, generation, selectionJson, forecastJson) {
+    const selection = JSON.parse(selectionJson); const forecast = JSON.parse(forecastJson);
+    if (!validTodaySelection(selection) || selection.mode === 0 || !validTodayCell(forecast.area?.cell) || typeof forecast.timeZone !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(forecast.day) || !Number.isFinite(Date.parse(forecast.downloadedAtUtc))) return false;
+    return todayTransaction(deviceId, (store, record, allowed) => {
+        if (!allowed || record.generation !== generation || JSON.stringify(canonical(record.selection)) !== JSON.stringify(canonical(selection)) ||
+            JSON.stringify(canonical(selection.area.cell)) !== JSON.stringify(canonical(forecast.area.cell))) return false;
+        store.put({ id: todayKey, value: { ...record, forecast } }); return true;
+    });
+}
+export async function forgetToday(deviceId, generation) {
+    const result = await todayTransaction(deviceId, (store, record, allowed) => {
+        if (!allowed || record.generation !== generation) return null;
+        const next = emptyToday(deviceId, nextTodayGeneration(record)); store.put({ id: todayKey, value: next }); return JSON.stringify(next);
+    });
+    if (result) notifyToday(); return result;
+}
+let todayChannel;
+const todayWatchers = new Map(); let todayHandle = 0;
+function ensureTodayChannel() {
+    if (!todayChannel && typeof BroadcastChannel !== 'undefined') {
+        todayChannel = new BroadcastChannel('mi-ropero-today-invalidation');
+        todayChannel.onmessage = () => { for (const watcher of todayWatchers.values()) watcher.invokeMethodAsync('TodayInvalidated').catch(() => {}); };
+    }
+}
+function notifyToday() { ensureTodayChannel(); todayChannel?.postMessage('invalidated'); }
+function todayFocused() { for (const watcher of todayWatchers.values()) watcher.invokeMethodAsync('TodayInvalidated').catch(() => {}); }
+export function watchTodayInvalidation(dotNetRef) { ensureTodayChannel(); if (!todayWatchers.size) globalThis.addEventListener('focus', todayFocused); const handle = ++todayHandle; todayWatchers.set(handle, dotNetRef); return handle; }
+export function releaseTodayInvalidation(handle) { todayWatchers.delete(handle); if (!todayWatchers.size) globalThis.removeEventListener('focus', todayFocused); }
