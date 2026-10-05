@@ -3,6 +3,29 @@ using Xunit;
 namespace Wardrobe.Web.Tests;
 public sealed partial class PublishedPwaOfflineTests
 {
+    [Fact] public async Task HoyGapNavigationAndReadonlyModalRemainUsable()
+    {
+        await WithGapPage(async (page, context, host, requests) => {
+            var errors = new List<string>(); page.PageError += (_, error) => errors.Add(error);
+            foreach (var size in new[] { (360,800), (390,844), (768,1024), (844,390) })
+            {
+                await page.SetViewportSizeAsync(size.Item1,size.Item2);
+                Assert.True(await page.EvaluateAsync<bool>("document.documentElement.scrollWidth <= document.documentElement.clientWidth"));
+                await page.GetByRole(AriaRole.Button,new() { Name="Ver por qué",Exact=true }).First.ClickAsync();
+                var dialog = page.Locator("#gap-idea-dialog"); await dialog.WaitForAsync();
+                Assert.True(await dialog.Locator("button").EvaluateAllAsync<bool>("els=>els.every(e=>e.getBoundingClientRect().height>=44)"));
+                await CaptureToday(page,$"hoy-gap-{size.Item1}-{size.Item2}");
+                await page.Keyboard.PressAsync("Escape");
+            }
+            await page.SetViewportSizeAsync(390,400);
+            await page.EvaluateAsync("document.documentElement.style.fontSize='200%'");
+            await page.GetByRole(AriaRole.Button,new() { Name="Ver por qué",Exact=true }).First.ClickAsync();
+            await page.Locator("#gap-idea-dialog [data-real-garment-id]").Last.ScrollIntoViewIfNeededAsync();
+            Assert.True(await page.EvaluateAsync<bool>("document.documentElement.scrollWidth <= document.documentElement.clientWidth"));
+            await CaptureToday(page,"hoy-gap-large-text");
+            await page.Keyboard.PressAsync("Escape"); Assert.Empty(errors);
+        });
+    }
     [Fact] public async Task HoyMobileNavigationAndModalRemainUsable()
     {
         await WithHoyPage(async (page, context, host, requests) => {

@@ -21,6 +21,7 @@
             </div>
         }
         <div class="today-shortcuts"><a href="/armario"><span aria-hidden="true">◇</span><strong>Tu armario</strong><small>Elige una prenda</small></a><a href="/crear-outfit"><span aria-hidden="true">＋</span><strong>Crear outfit</strong><small>A tu manera</small></a></div>
+        <WardrobeGapIdeas Catalog="Wardrobe.Local" Occasion="_occasion" OnOpenGarment="OpenGarmentAsync" />
         @if (_notice is not null) { <p class="notice" role="status">@_notice</p> }
     }
 </section>

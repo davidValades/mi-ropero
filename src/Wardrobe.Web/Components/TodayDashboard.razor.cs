@@ -14,6 +14,7 @@ public partial class TodayDashboard
     [Inject] private ITodayWeatherStore WeatherStore { get; set; } = default!;
     [Inject] private IWeatherBrowser Browser { get; set; } = default!;
     [Inject] private TodayOutfitService Ideas { get; set; } = default!;
+    [Inject] private WardrobeGapState Gaps { get; set; } = default!;
     [Inject] private TimeProvider Clock { get; set; } = default!;
     [Parameter] public EventCallback OnAccessLost { get; set; }
     private readonly CancellationTokenSource _lifetime = new();
@@ -71,7 +72,7 @@ public partial class TodayDashboard
         _hasAccess = Wardrobe.Local.IsOfflineEligible && Wardrobe.Local.DeviceId is { } id && id == _device;
         if (!_hasAccess)
         {
-            _proposals = []; _session = null; _garment = null; Weather.ResetForSignOut();
+            _proposals = []; _session = null; _garment = null; Weather.ResetForSignOut(); Gaps.Reset();
             await OnAccessLost.InvokeAsync();
         }
         return _hasAccess;
@@ -88,7 +89,7 @@ public partial class TodayDashboard
     {
         try { await InvokeAsync(async () => { if (_disposed) return; await Wardrobe.LoadAsync(_lifetime.Token); if (await CheckAccessAsync()) { RefreshCatalog(); StateHasChanged(); } }); }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
-        catch { if (!_disposed) await InvokeAsync(async () => { _hasAccess = false; _session = null; _garment = null; await OnAccessLost.InvokeAsync(); }); }
+        catch { if (!_disposed) await InvokeAsync(async () => { _hasAccess = false; _session = null; _garment = null; Gaps.Reset(); await OnAccessLost.InvokeAsync(); }); }
     }
     private void SetOccasion(OutfitOccasion occasion) { _occasion = occasion; Recompute(); }
     private async Task OpenOutfitAsync(TodayOutfitProposal proposal, string returnId)
@@ -111,6 +112,6 @@ public partial class TodayDashboard
     public void Dispose()
     {
         _disposed = true; Weather.Changed -= WeatherChanged; WeatherStore.Invalidated -= Invalidated;
-        Weather.Leave(); _lifetime.Cancel(); _lifetime.Dispose();
+        Weather.Leave(); Gaps.Reset(); _lifetime.Cancel(); _lifetime.Dispose();
     }
 }

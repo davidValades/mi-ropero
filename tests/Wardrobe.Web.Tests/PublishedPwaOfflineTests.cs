@@ -431,7 +431,7 @@ public sealed partial class PublishedPwaOfflineTests
                 var nav = page.GetByRole(AriaRole.Navigation, new() { Name = "Navegación principal" });
                 await Assertions.Expect(nav).ToBeVisibleAsync();
                 Assert.Equal(1, await nav.CountAsync());
-                Assert.Equal(new[] { "Armario", "Mis outfits", "Ajustes" }, (await nav.GetByRole(AriaRole.Link).AllTextContentsAsync()).Select(s => s.Trim()));
+                Assert.Equal(new[] { "Inicio", "Armario", "Mis outfits", "Ajustes" }, (await nav.GetByRole(AriaRole.Link).AllTextContentsAsync()).Select(s => s.Trim()));
                 Assert.Equal(0, await page.Locator(".section-navigation").CountAsync());
                 await page.GotoAsync(host.Url + "/crear-outfit");
                 await Assertions.Expect(nav.GetByRole(AriaRole.Link, new() { Name = "Mis outfits", Exact = true })).ToHaveAttributeAsync("aria-current", "page");
