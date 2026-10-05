@@ -34,6 +34,8 @@ internal sealed class PublishedPwaHost : IAsyncDisposable
     public string Url { get; }
     public string SessionToken { get; }
     public Guid DeviceId { get; }
+    public Guid SecondDeviceId => Guid.Parse("cccccccc-cccc-cccc-cccc-cccccccccccc");
+    public string SecondSessionToken => "test-second-session-only-token";
     public string ServerDiagnostics => string.Join(Environment.NewLine, _serverLog);
 
     public static async Task<PublishedPwaHost> StartAsync(Dictionary<string, GarmentStyleProfile>? profiles = null)
@@ -131,12 +133,21 @@ internal sealed class PublishedPwaHost : IAsyncDisposable
                 ExpiresAtUtc = now.AddHours(1)
             });
             db.MediaObjects.Add(new MediaObjectEntity { OwnerId = ownerId, Sha256 = sha256, ContentType = "image/png", Bytes = image.Length, CreatedAtUtc = now });
+            db.Sessions.Add(new SessionEntity { Id = Guid.NewGuid(), OwnerId = ownerId,
+                DeviceId = Guid.Parse("cccccccc-cccc-cccc-cccc-cccccccccccc"),
+                TokenHash = HashToken("test-second-session-only-token"), ExpiresAtUtc = now.AddHours(1) });
 
             var garments = LoadFixtureGarments(sha256, image.Length).Select(garment => profiles is not null && profiles.TryGetValue(garment.Id, out var profile)
                 ? garment with { StyleProfile = profile } : garment).ToArray();
             for (var index = 0; index < garments.Length; index++)
             {
                 var garment = garments[index];
+                db.EntityStates.Add(new EntityStateEntity
+                {
+                    OwnerId = ownerId, EntityKind = SyncEntityKind.Garment, EntityId = garment.Id,
+                    Version = 1, IsDeleted = false, LastServerRevision = index + 1,
+                    ClientChangedAtUtc = now, PayloadJson = JsonSerializer.Serialize(garment, Json)
+                });
                 db.SyncRevisions.Add(new SyncRevisionEntity
                 {
                     Revision = index + 1,

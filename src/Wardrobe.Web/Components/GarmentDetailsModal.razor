@@ -1,36 +1,36 @@
 @using Microsoft.JSInterop
 @inject IJSRuntime Javascript
-@inject IMediaCache MediaCache
+@inject PwaWardrobeState Wardrobe
 @implements IAsyncDisposable
 @if (IsOpen && Garment is not null)
 {
     <div class="modal-backdrop" role="presentation" @onclick="CloseAsync">
-        <section id="garment-dialog" class="garment-modal" role="dialog" aria-modal="true" aria-labelledby="garment-modal-title" @onclick:stopPropagation="true" @onkeydown="HandleKeyDownAsync" tabindex="-1">
-            <header class="modal-header"><div><p class="eyebrow">@Garment.Category</p><h2 id="garment-modal-title">@Title</h2></div><button class="icon-button" type="button" aria-label="Cerrar detalle" @onclick="CloseAsync">×</button></header>
-            <div hidden="@_combining">
-                <div class="detail-studio"><StudioPhoto Photo="@(Garment.Photos.FirstOrDefault(p => p.Role == PhotoRole.Front))" Alt="@Title" /></div>
-                <button class="button button-primary" type="button" @onclick="() => _combining = _opened = true">Crear outfit con esta prenda</button>
-                <details class="garment-data"><summary>Datos y otras fotos</summary>
-                    <dl class="garment-details">
-                        <div><dt>Color</dt><dd>@(Garment.Colors ?? Garment.PrimaryColor?.ToString() ?? "Sin registrar")</dd></div>
-                        <div><dt>Talla</dt><dd>@(Garment.Size ?? "Sin registrar")</dd></div>
-                        <div><dt>Tejido</dt><dd>@(Garment.Materials ?? "Sin registrar")</dd></div>
-                        <div><dt>Estilo</dt><dd>@GarmentStyle.Label(Garment.StyleProfile)</dd></div>
-                        <div><dt>Estado</dt><dd>@Garment.Condition</dd></div>
-                        <div><dt>Año de compra</dt><dd>@(Garment.PurchaseYear?.ToString() ?? "Sin registrar")</dd></div>
-                    </dl>
-                    @foreach (var photo in Garment.Photos.Where(p => p.Role != PhotoRole.Front)) { <button type="button" class="text-button" @onclick="() => LoadDetailAsync(photo)">@photo.Role</button> }
-                    @if (_detailUrl is not null) { <img class="detail-secondary-photo" src="@_detailUrl" alt="Foto adicional de @Title" /> }
-                    @if (_mediaError is not null) { <p role="status">@_mediaError</p> }
-                </details>
-            </div>
-            @if (_opened)
-            {
-                <div hidden="@(!_combining)">
-                    <button type="button" class="text-button" @onclick="() => _combining = false">Fotos y datos</button>
-                    <GarmentOutfitPanel @ref="_panel" @key="Garment.Id" Garment="Garment" OnSaved="OnOutfitSaved" OnLeavePrompted="() => _combining = true" />
+        <section id="garment-dialog" class="garment-modal garment-detail-modal" role="dialog" aria-modal="true" aria-labelledby="garment-modal-title" @onclick:stopPropagation="true" @onkeydown="HandleKeyDownAsync" tabindex="-1">
+            <header class="garment-modal-head">
+                <div class="modal-header"><div><p class="eyebrow">@Current.Category</p><h2 id="garment-modal-title">@Title</h2></div><button class="icon-button" type="button" aria-label="Cerrar detalle" disabled="@_busy" @onclick="CloseAsync">×</button></div>
+                <div class="garment-tabs" role="tablist" aria-label="Detalle de la prenda">
+                    <button type="button" role="tab" id="garment-tab-information" aria-controls="garment-information-panel" aria-selected="@(_tab == DetailTab.Information ? "true" : "false")" tabindex="@(_tab == DetailTab.Information ? 0 : -1)" @onclick="() => SwitchAsync(DetailTab.Information)" @onkeydown="TabKeyAsync">Información</button>
+                    <button type="button" role="tab" id="garment-tab-outfit" aria-controls="garment-outfit-panel" aria-selected="@(_tab == DetailTab.Outfit ? "true" : "false")" tabindex="@(_tab == DetailTab.Outfit ? 0 : -1)" @onclick="() => SwitchAsync(DetailTab.Outfit)" @onkeydown="TabKeyAsync">Conjunto</button>
                 </div>
-            }
+            </header>
+            @if (_message is not null) { <p class="notice @(_error ? "notice-error" : "")" role="status" aria-live="polite">@_message</p> }
+            <div id="garment-information-panel" role="tabpanel" aria-labelledby="garment-tab-information" hidden="@(_tab != DetailTab.Information)">
+                @if (Reviews.Count > 0)
+                {
+                    <section class="garment-reviews"><p class="notice">Hay cambios de esta prenda que necesitan revisión.</p>
+                        @foreach (var review in Reviews) { <button type="button" class="text-button" disabled="@_busy" @onclick="() => OpenReviewAsync(review.OperationId)">Revisar @(review.Attempted.EntityKind == SyncEntityKind.Wear ? "uso" : "información") pendiente</button> }
+                    </section>
+                }
+                @if (ActiveReview is { } activeReview)
+                { <GarmentChangeReview @ref="_reviewPanel" @key="activeReview.OperationId" Review="activeReview" IsBusy="_busy" OnDiscard="DiscardReviewAsync" OnResend="ResendReviewAsync" /> }
+                else if (_editing is not null)
+                { <GarmentMetadataEditor @ref="_metadataEditor" Session="_editing" IsBusy="_busy" OnSave="SaveAsync" OnCancel="CancelEditing" /> }
+                else
+                { <GarmentInformation @key="Current.Id" Garment="Current" Stats="@(GarmentUsage.For(Current, Wardrobe.Local.WearHistory))" Today="_today" IsBusy="_busy" OnEdit="EditAsync" OnWearChanged="WearAsync" /> }
+            </div>
+            <div id="garment-outfit-panel" role="tabpanel" aria-labelledby="garment-tab-outfit" hidden="@(_tab != DetailTab.Outfit)">
+                @if (_outfitOpened) { <GarmentOutfitPanel @ref="_panel" @key="(Current.Id, _outfitEpoch)" Garment="Current" OnSaved="OnOutfitSaved" OnLeavePrompted="RevealOutfit" /> }
+            </div>
         </section>
     </div>
 }
@@ -40,31 +40,134 @@
     [Parameter] public string? ReturnFocusId { get; set; }
     [Parameter] public EventCallback OnClose { get; set; }
     [Parameter] public EventCallback OnOutfitSaved { get; set; }
+    [Parameter] public EventCallback<GarmentSnapshot> OnGarmentSaved { get; set; }
+    private enum DetailTab { Information, Outfit }
+    private DetailTab _tab;
     private GarmentOutfitPanel? _panel;
-    private string? _id, _detailUrl, _mediaError;
-    private bool _combining, _opened, _active, _closing;
-    private int _generation;
-    private string Title => string.Join(" ", new[] { Garment?.Brand, Garment?.Model }.Where(s => !string.IsNullOrWhiteSpace(s)));
-    protected override void OnParametersSet() {
+    private GarmentMetadataEditor? _metadataEditor;
+    private GarmentChangeReview? _reviewPanel;
+    private GarmentEditorSession? _editing;
+    private Guid? _reviewId;
+    private string? _id, _message;
+    private bool _outfitOpened, _active, _closing, _busy, _error, _switching;
+    private int _outfitEpoch;
+    private DateOnly _today;
+    private DotNetObjectReference<GarmentDetailsModal>? _dateReference;
+    private GarmentSnapshot Current => Wardrobe.Local.Garments.GetValueOrDefault(Garment!.Id) ?? Garment!;
+    private string Title => string.Join(" ", new[] { Current.Brand, Current.Model }.Where(s => !string.IsNullOrWhiteSpace(s))) is { Length: > 0 } title ? title : Current.Category;
+    private IReadOnlyList<LocalChangeReview> Reviews => Wardrobe.Local.ChangeReviews.Where(r =>
+        r.Attempted.EntityKind == SyncEntityKind.Garment && r.Attempted.EntityId == Current.Id ||
+        r.Attempted.EntityKind == SyncEntityKind.Wear && r.Attempted.EntityId.StartsWith(Current.Id + "|", StringComparison.Ordinal)).ToArray();
+    private LocalChangeReview? ActiveReview => Reviews.FirstOrDefault(r => r.OperationId == _reviewId);
+    protected override async Task OnParametersSetAsync()
+    {
         var id = IsOpen ? Garment?.Id : null;
-        if (id != _id) { _id = id; _combining = _opened = false; _panel = null; _detailUrl = _mediaError = null; _generation++; }
+        if (id == _id) return;
+        _id = id; _tab = DetailTab.Information; _outfitOpened = false; _panel = null; _editing = null; _metadataEditor = null; _reviewId = null; _reviewPanel = null; _message = null;
+        if (id is not null) { try { _today = await Wardrobe.GetTodayAsync(CancellationToken.None); } catch (Exception) { _today = default; _message = "No se pudo consultar el día local. Vuelve a abrir la ficha."; _error = true; } }
     }
-    protected override async Task OnAfterRenderAsync(bool firstRender) {
-        if (IsOpen && Garment is not null && !_active) { _active = true; await Javascript.InvokeVoidAsync("wardrobeUi.activateDialog", "garment-dialog", ReturnFocusId); }
-        else if ((!IsOpen || Garment is null) && _active) { _active = false; await Javascript.InvokeVoidAsync("wardrobeUi.deactivateDialog", "garment-dialog"); }
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (IsOpen && Garment is not null)
+        {
+            if (!_active) { _active = true; await Javascript.InvokeVoidAsync("wardrobeUi.activateDialog", "garment-dialog", ReturnFocusId); _dateReference ??= DotNetObjectReference.Create(this); await Javascript.InvokeVoidAsync("wardrobeUi.watchGarmentDate", _dateReference); }
+            await Javascript.InvokeVoidAsync("wardrobeUi.prepareGarmentTabs");
+        }
+        else if (_active) { _active = false; await Javascript.InvokeVoidAsync("wardrobeUi.releaseGarmentDate"); await Javascript.InvokeVoidAsync("wardrobeUi.deactivateDialog", "garment-dialog"); }
     }
-    private async Task LoadDetailAsync(PhotoSnapshot photo) {
-        _detailUrl = null; _mediaError = null; var generation = ++_generation;
-        var availability = await MediaCache.EnsureAsync(photo, MediaDemand.OpenDetail, CancellationToken.None);
-        var url = availability.IsAvailableOffline ? await MediaCache.GetCachedObjectUrlAsync(photo, MediaDemand.OpenDetail, CancellationToken.None) : null;
-        if (generation == _generation) { _detailUrl = url; _mediaError = availability.Error; }
+    [JSInvokable] public async Task RefreshGarmentDate()
+    {
+        if (!IsOpen || Garment is null || _busy) return;
+        var id = _id;
+        try { var today = await Wardrobe.GetTodayAsync(CancellationToken.None); if (id == _id && today != _today) { _today = today; await InvokeAsync(StateHasChanged); } }
+        catch (JSException) { /* Keep the last known day; writing always rechecks the actual day. */ }
     }
-    private async Task CloseAsync() {
-        if (_closing) return;
-        _closing = true;
-        try { if (_panel is not null && !await _panel.RequestLeaveAsync()) { _combining = true; return; } await Javascript.InvokeVoidAsync("wardrobeUi.deactivateDialog", "garment-dialog"); _active = false; await OnClose.InvokeAsync(); }
+    private void RevealOutfit() { _tab = DetailTab.Outfit; StateHasChanged(); }
+    private async Task<bool> ResolveInformationAsync()
+    {
+        if (_busy) return false;
+        if (_metadataEditor is not null && _editing?.IsDirty == true || _reviewPanel?.HasPendingChanges == true)
+        { _tab = DetailTab.Information; StateHasChanged(); }
+        if (_metadataEditor is not null && !await _metadataEditor.RequestLeaveAsync()) return false;
+        if (_reviewPanel is not null && !await _reviewPanel.RequestLeaveAsync()) return false;
+        _editing = null; _metadataEditor = null; _reviewId = null; _reviewPanel = null;
+        return true;
+    }
+    private async Task<bool> ResolveOutfitAsync()
+    {
+        if (_panel is null || !_panel.HasPendingChanges) return true;
+        RevealOutfit();
+        if (!await _panel.RequestLeaveAsync()) return false;
+        InvalidateOutfit(); return true;
+    }
+    private void InvalidateOutfit() { _outfitOpened = false; _panel = null; _outfitEpoch++; }
+    private async Task SwitchAsync(DetailTab tab)
+    {
+        if (_busy || _switching || tab == _tab) return;
+        _switching = true;
+        try
+        {
+            if (tab == DetailTab.Outfit && !await ResolveInformationAsync()) return;
+            _tab = tab; if (tab == DetailTab.Outfit) _outfitOpened = true;
+            else await RefreshGarmentDate();
+        }
+        finally { _switching = false; }
+    }
+    private async Task TabKeyAsync(KeyboardEventArgs e)
+    {
+        if (e.Key is not ("ArrowLeft" or "ArrowRight" or "Home" or "End")) return;
+        var tab = e.Key == "Home" ? DetailTab.Information : e.Key == "End" ? DetailTab.Outfit : _tab == DetailTab.Information ? DetailTab.Outfit : DetailTab.Information;
+        await SwitchAsync(tab); await Javascript.InvokeVoidAsync("wardrobeUi.focusWithinDialogById", _tab == DetailTab.Information ? "garment-tab-information" : "garment-tab-outfit");
+    }
+    private async Task EditAsync()
+    {
+        if (_busy || _switching) return;
+        _switching = true;
+        try
+        {
+            if (!await ResolveOutfitAsync()) return;
+            _tab = DetailTab.Information;
+            if (Reviews.Any(r => r.Attempted.EntityKind == SyncEntityKind.Garment)) { _message = "Revisa primero el cambio de información pendiente."; _error = true; return; }
+            _message = null; _editing = GarmentEditorSession.Open(Current);
+        }
+        finally { _switching = false; }
+    }
+    private void CancelEditing() { _editing = null; _metadataEditor = null; _message = null; }
+    private async Task SaveAsync(GarmentEditorSession session)
+    {
+        await PersistAsync(async () => { var saved = await Wardrobe.SaveGarmentAsync(session, CancellationToken.None); CancelEditing(); InvalidateOutfit(); await OnGarmentSaved.InvokeAsync(saved); });
+    }
+    private async Task WearAsync(bool worn)
+    {
+        await PersistAsync(async () => { var result = await Wardrobe.RecordWearTodayAsync(Current.Id, worn, CancellationToken.None); _today = result.Date; }, worn ? "Uso guardado en este dispositivo." : "Uso de hoy deshecho en este dispositivo.");
+    }
+    private async Task OpenReviewAsync(Guid id)
+    {
+        if (_busy || _switching || id == _reviewId) return;
+        _switching = true;
+        try { if (!await ResolveInformationAsync() || !await ResolveOutfitAsync()) return; _tab = DetailTab.Information; _reviewId = id; _message = null; }
+        finally { _switching = false; }
+    }
+    private async Task DiscardReviewAsync(Guid id) => await PersistAsync(async () => { await Wardrobe.DiscardReviewAsync(id, CancellationToken.None); _reviewId = null; _reviewPanel = null; }, "Intento descartado; se conserva la información actual.");
+    private async Task ResendReviewAsync(GarmentEditorSession? session)
+    {
+        if (_reviewId is not { } id) return;
+        await PersistAsync(async () => { await Wardrobe.ResendReviewAsync(id, session, CancellationToken.None); _reviewId = null; _reviewPanel = null; InvalidateOutfit(); await OnGarmentSaved.InvokeAsync(Current); });
+    }
+    private async Task PersistAsync(Func<Task> action, string success = "Información guardada en este dispositivo.")
+    {
+        if (_busy) return; _busy = true; _message = null; _error = false;
+        try { await action(); _message = success + (Wardrobe.Local.Outbox.Count > 0 ? " Pendiente de sincronización." : ""); }
+        catch (Exception e) when (e is InvalidOperationException or IOException or ArgumentException or JSException) { _message = "No se guardó el cambio. " + e.Message; _error = true; }
+        finally { _busy = false; }
+    }
+    public async Task<bool> RequestLeaveAsync() => !_busy && await ResolveInformationAsync() && await ResolveOutfitAsync();
+    private async Task CloseAsync()
+    {
+        if (_closing || _switching) return; _closing = true;
+        try { if (!await RequestLeaveAsync()) return; await Javascript.InvokeVoidAsync("wardrobeUi.releaseGarmentDate"); await Javascript.InvokeVoidAsync("wardrobeUi.deactivateDialog", "garment-dialog"); _active = false; await OnClose.InvokeAsync(); }
         finally { _closing = false; }
     }
     private Task HandleKeyDownAsync(KeyboardEventArgs args) => args.Key == "Escape" ? CloseAsync() : Task.CompletedTask;
-    public async ValueTask DisposeAsync() { _generation++; if (_active) await Javascript.InvokeVoidAsync("wardrobeUi.deactivateDialog", "garment-dialog"); }
+    public async ValueTask DisposeAsync() { if (_active) { await Javascript.InvokeVoidAsync("wardrobeUi.releaseGarmentDate"); await Javascript.InvokeVoidAsync("wardrobeUi.deactivateDialog", "garment-dialog"); } _dateReference?.Dispose(); }
 }

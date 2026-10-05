@@ -6,7 +6,8 @@
 else if (_availability != AuthenticationAvailability.Authenticated) { <section class="empty-state"><h1>Inicia sesión para ver tus outfits.</h1><a class="button button-primary" href="/signin">Entrar con passkey</a></section> }
 else
 {
-    <section class="page-heading"><div><p class="eyebrow">Mis outfits</p><h1 id="outfits-heading" tabindex="-1">Listos para llevar.</h1></div><SyncStatusPill Status="Wardrobe.LastSyncStatus" PendingCount="Wardrobe.Local.Outbox.Count" /></section>
+    <section class="page-heading"><div><p class="eyebrow">Mis outfits</p><h1 id="outfits-heading" tabindex="-1">Listos para llevar.</h1></div><SyncStatusPill Status="Wardrobe.LastSyncStatus" PendingCount="@(Wardrobe.Local.Outbox.Count + Wardrobe.Local.ChangeReviews.Count)" /></section>
+    <OtherChangeReviews OnChanged="() => StateHasChanged()" />
     <div class="gallery-controls"><label class="search-field"><span>Buscar outfits</span><input type="search" placeholder="Nombre del conjunto…" @bind="_query" @bind:event="oninput" /></label><a class="button button-primary" href="/crear-outfit">Crear outfit</a></div>
     @if (Wardrobe.FilterOutfits(_query).Count == 0) { <section class="catalog-empty"><h2>@(string.IsNullOrWhiteSpace(_query) ? "Tu primer outfit empieza con una prenda." : "No hay outfits con este nombre.")</h2></section> }
     <div class="outfit-gallery">

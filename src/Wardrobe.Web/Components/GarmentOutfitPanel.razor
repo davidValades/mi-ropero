@@ -1,5 +1,5 @@
 @inject PwaWardrobeState Wardrobe
-@if (_session is not null) { <OutfitEditor @ref="_editor" Session="_session" IdPrefix="modal" OnSaved="_ => OnSaved.InvokeAsync()" OnLeavePrompted="OnLeavePrompted" /> }
+@if (_session is not null) { <OutfitEditor @ref="_editor" Session="_session" IdPrefix="modal" AutoFocus="false" OnSaved="_ => OnSaved.InvokeAsync()" OnLeavePrompted="OnLeavePrompted" /> }
 else { <p class="notice">Esta prenda no está disponible para crear un outfit. Elige arriba, pantalón, baño, calzado o abrigo.</p> }
 @code {
     [Parameter, EditorRequired] public GarmentSnapshot Garment { get; set; } = default!;
@@ -8,6 +8,7 @@ else { <p class="notice">Esta prenda no está disponible para crear un outfit. E
     private string? _id;
     private OutfitEditorSession? _session;
     private OutfitEditor? _editor;
+    public bool HasPendingChanges => _session?.IsDirty == true;
     protected override void OnParametersSet() {
         if (_id == Garment.Id) return;
         _id = Garment.Id;

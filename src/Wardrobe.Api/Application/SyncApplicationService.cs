@@ -6,9 +6,10 @@ using Wardrobe.Contracts;
 
 namespace Wardrobe.Api.Application;
 
-public sealed class SyncApplicationService(WardrobeDbContext db, IClock clock, IBlobStore blobs)
+public sealed class SyncApplicationService(WardrobeDbContext db, IClock clock, IBlobStore blobs, WardrobeCalendarSettings? calendarSettings = null)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    private readonly WardrobeCalendarSettings _calendar = calendarSettings ?? new();
 
     public async Task<IReadOnlyList<SyncOperationReceipt>> PushAsync(
         Guid ownerId,
@@ -97,6 +98,8 @@ public sealed class SyncApplicationService(WardrobeDbContext db, IClock clock, I
             throw new OperationRejectedException("entity_not_found");
 
         var hasConflict = state is not null && state.Version != operation.BaseVersion;
+        if (state is not null)
+            await ValidateGarmentUpdateAgainstCurrentAsync(ownerId, state, operation, hasConflict, cancellationToken);
         if (hasConflict && state is not null)
         {
             if (!await IsIncomingWinnerAsync(state, operation, cancellationToken))
@@ -196,6 +199,49 @@ public sealed class SyncApplicationService(WardrobeDbContext db, IClock clock, I
         return new SyncOperationReceipt(operation.OperationId, SyncApplyStatus.Applied, revision, null);
     }
 
+    private async Task ValidateGarmentUpdateAgainstCurrentAsync(
+        Guid ownerId,
+        EntityStateEntity state,
+        SyncOperation operation,
+        bool hasConflict,
+        CancellationToken cancellationToken)
+    {
+        if (operation.EntityKind != SyncEntityKind.Garment || operation.Kind != SyncOperationKind.Upsert)
+            return;
+
+        // Restoring a tombstone is an explicit operation, never a side effect of a
+        // newer metadata edit. Keep the existing Restore workflow intact.
+        if (state.IsDeleted)
+            throw new OperationRejectedException("conflict_lost");
+
+        // Base zero is the existing initial-import contract. Without a prior
+        // version it cannot be classified as an unchanged metadata snapshot.
+        if (!hasConflict || operation.BaseVersion == 0)
+            return;
+
+        var incoming = JsonSerializer.Deserialize<GarmentSnapshot>(operation.PayloadJson, Json)!;
+        var current = JsonSerializer.Deserialize<GarmentSnapshot>(state.PayloadJson, Json)!;
+        if ((incoming.Photos ?? []).SequenceEqual(current.Photos ?? []))
+            return;
+
+        // Only conflicting photo changes need history. Read one accepted payload,
+        // scoped to this owner and exact entity/version, not a rejected attempt.
+        var basePayload = await db.SyncRevisions.AsNoTracking()
+            .Where(revision => revision.OwnerId == ownerId &&
+                revision.EntityKind == operation.EntityKind && revision.EntityId == operation.EntityId &&
+                revision.EntityVersion == operation.BaseVersion)
+            .OrderByDescending(revision => revision.Revision)
+            .Select(revision => revision.PayloadJson)
+            .FirstOrDefaultAsync(cancellationToken);
+        var baseline = basePayload is null ? null : JsonSerializer.Deserialize<GarmentSnapshot>(basePayload, Json);
+
+        // A metadata-only edit carries its old photos unchanged. Reject rather
+        // than overwriting remote media. A deliberate new photo keeps normal LWW.
+        // Missing accepted history cannot establish that intent safely either.
+        if (baseline is null || (incoming.Photos ?? []).SequenceEqual(baseline.Photos ?? []))
+            throw new OperationRejectedException("conflict_lost");
+    }
+
     private async Task<bool> IsIncomingWinnerAsync(EntityStateEntity state, SyncOperation operation, CancellationToken cancellationToken)
     {
         var timestampComparison = operation.ClientChangedAtUtc.CompareTo(state.ClientChangedAtUtc);
@@ -239,7 +285,8 @@ public sealed class SyncApplicationService(WardrobeDbContext db, IClock clock, I
 
     private static void ValidateOperationIdentity(Guid deviceId, SyncOperation operation)
     {
-        if (operation.OperationId == Guid.Empty || operation.DeviceId != deviceId || string.IsNullOrWhiteSpace(operation.EntityId) || operation.BaseVersion < 0)
+        if (operation.OperationId == Guid.Empty || operation.DeviceId != deviceId || string.IsNullOrWhiteSpace(operation.EntityId) || operation.BaseVersion < 0 ||
+            !Enum.IsDefined(operation.EntityKind) || !Enum.IsDefined(operation.Kind))
             throw new OperationRejectedException("invalid_operation");
     }
 
@@ -254,6 +301,7 @@ public sealed class SyncApplicationService(WardrobeDbContext db, IClock clock, I
                     var garment = JsonSerializer.Deserialize<GarmentSnapshot>(operation.PayloadJson, Json);
                     if (garment is null || !string.Equals(garment.Id, operation.EntityId, StringComparison.Ordinal))
                         throw new OperationRejectedException("invalid_payload");
+                    GarmentSyncValidation.ValidateGarment(garment, _calendar.Today(clock.UtcNow).Year);
                     foreach (var photo in garment.Photos ?? [])
                     {
                         if (string.IsNullOrWhiteSpace(photo.Sha256) || !await blobs.ExistsAsync(ownerId, photo.Sha256, cancellationToken))
@@ -274,7 +322,15 @@ public sealed class SyncApplicationService(WardrobeDbContext db, IClock clock, I
                         throw new OperationRejectedException("invalid_payload");
                     break;
                 case SyncEntityKind.Wear:
-                    if (JsonSerializer.Deserialize<WearSnapshot>(operation.PayloadJson, Json) is null)
+                    var wear = JsonSerializer.Deserialize<WearSnapshot>(operation.PayloadJson, Json);
+                    if (wear is null)
+                        throw new OperationRejectedException("invalid_payload");
+                    GarmentSyncValidation.ValidateWearIdentity(operation, wear);
+                    var owned = await db.EntityStates.SingleOrDefaultAsync(e => e.EntityKind == SyncEntityKind.Garment && e.EntityId == wear.ItemId && e.OwnerId == ownerId, cancellationToken);
+                    if (owned is null) throw new OperationRejectedException("entity_not_found");
+                    if (wear.Date > _calendar.Today(clock.UtcNow)) throw new OperationRejectedException("invalid_payload");
+                    var ownedGarment = JsonSerializer.Deserialize<GarmentSnapshot>(owned.PayloadJson, Json);
+                    if (operation.Kind != SyncOperationKind.Delete && (owned.IsDeleted || ownedGarment is null || ownedGarment.Availability != Wardrobe.Domain.Availability.Available))
                         throw new OperationRejectedException("invalid_payload");
                     break;
                 default:
@@ -282,6 +338,10 @@ public sealed class SyncApplicationService(WardrobeDbContext db, IClock clock, I
             }
         }
         catch (JsonException)
+        {
+            throw new OperationRejectedException("invalid_payload");
+        }
+        catch (ArgumentException)
         {
             throw new OperationRejectedException("invalid_payload");
         }

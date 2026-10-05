@@ -1,0 +1,73 @@
+@using System.Globalization
+@using System.Text.Json
+<section class="garment-change-review" aria-label="Revisión de cambio">
+    <h3>Revisar antes de sincronizar</h3>
+    <p>El cambio no se aceptó. Tu intento sigue guardado aquí; no se reenviará automáticamente.</p>
+    <p class="field-help">@Reason</p>
+    @if (Review.RemotePayloadJson is null && !Review.RemoteAbsenceConfirmed)
+    { <p class="notice">Necesitas sincronizar para obtener la versión remota. No se puede reenviar ni descartar todavía.</p> }
+    else if (_attempt is not null && _remote is not null)
+    {
+        @foreach (var line in Lines)
+        { <div class="review-field"><h4>@line.Label</h4><dl><div><dt>Antes</dt><dd>@line.Base</dd></div><div><dt>Tu intento</dt><dd>@line.Attempt</dd></div><div><dt>En el armario remoto</dt><dd>@line.Remote</dd></div></dl></div> }
+        <p class="field-help">Se mantienen las fotos de la versión remota. Revisa los campos que quieras conservar antes de reenviar.</p>
+        @if (_remote.IsDeleted) { <p class="notice">Esta prenda se ha eliminado en el armario remoto. No se puede reenviar esta edición.</p> }
+        else if (_session is not null)
+        { <GarmentMetadataEditor @ref="_editor" Session="_session" IsBusy="IsBusy" SaveLabel="Reenviar información revisada" OnSave="s => OnResend.InvokeAsync(s)" OnCancel="StopEditing" /> }
+        else { <button type="button" class="button button-primary" disabled="@IsBusy" @onclick="StartEditing">Revisar información para reenviar</button> }
+    }
+    else if (_wear is not null)
+    {
+        <dl class="garment-details"><div><dt>Día del intento</dt><dd>@_wear.Date.ToString("d MMM yyyy", Spanish)</dd></div><div><dt>Tu intento</dt><dd>@(_wear.IsDeleted ? "Deshacer uso" : "Registrar uso")</dd></div><div><dt>En el armario remoto</dt><dd>@(Review.RemoteAbsenceConfirmed || _remoteWear?.IsDeleted == true ? "Sin uso registrado" : "Uso registrado")</dd></div></dl>
+        <button type="button" class="button button-primary" disabled="@(IsBusy || Review.RemotePayloadJson is null && !Review.RemoteAbsenceConfirmed)" @onclick="() => OnResend.InvokeAsync(null)">Reenviar uso revisado</button>
+    }
+    @if (_session is null) { <button type="button" class="text-button" disabled="@(IsBusy || Review.RemotePayloadJson is null && !Review.RemoteAbsenceConfirmed)" @onclick="() => OnDiscard.InvokeAsync(Review.OperationId)">Descartar mi intento</button> }
+</section>
+@code {
+    [Parameter, EditorRequired] public LocalChangeReview Review { get; set; } = default!;
+    [Parameter] public bool IsBusy { get; set; }
+    [Parameter] public EventCallback<Guid> OnDiscard { get; set; }
+    [Parameter] public EventCallback<GarmentEditorSession?> OnResend { get; set; }
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    private static readonly CultureInfo Spanish = CultureInfo.GetCultureInfo("es-ES");
+    private GarmentSnapshot? _attempt, _base, _remote;
+    private WearSnapshot? _wear, _remoteWear;
+    private Guid _id;
+    private GarmentEditorSession? _session;
+    private GarmentMetadataEditor? _editor;
+    public bool HasPendingChanges => _session?.IsDirty == true;
+    public Task<bool> RequestLeaveAsync() => _editor?.RequestLeaveAsync() ?? Task.FromResult(!IsBusy);
+    private string Reason => Review.Detail switch { "conflict_lost" => "Otro cambio más reciente se ha conservado.", "invalid_payload" => "Hay datos que necesitan corregirse.", "media_not_found" => "Faltan fotos en la copia remota.", _ => "La sincronización necesita que revises este cambio." };
+    protected override void OnParametersSet()
+    {
+        if (_id != Review.OperationId) { _id = Review.OperationId; _session = null; _editor = null; }
+        if (Review.Attempted.EntityKind == SyncEntityKind.Garment)
+        {
+            _attempt = Read<GarmentSnapshot>(Review.Attempted.PayloadJson); _base = Read<GarmentSnapshot>(Review.BasePayloadJson);
+            _remote = Read<GarmentSnapshot>(Review.RemotePayloadJson) is { } remote ? remote with { Version = Review.RemoteVersion } : null;
+        }
+        else if (Review.Attempted.EntityKind == SyncEntityKind.Wear) { _wear = Read<WearSnapshot>(Review.Attempted.PayloadJson); _remoteWear = Read<WearSnapshot>(Review.RemotePayloadJson); }
+    }
+    private static T? Read<T>(string? raw) => raw is null ? default : JsonSerializer.Deserialize<T>(raw, Json);
+    private void StartEditing() { if (_remote is { IsDeleted: false }) _session = GarmentEditorSession.Open(_remote); }
+    private void StopEditing() { _session = null; _editor = null; }
+    private IEnumerable<(string Label, string Base, string Attempt, string Remote)> Lines
+    {
+        get
+        {
+            var before = Fields(_base); var attempted = Fields(_attempt); var remote = Fields(_remote);
+            foreach (var key in attempted.Keys)
+                if (_base is null || before.GetValueOrDefault(key) != attempted[key] || remote.GetValueOrDefault(key) != attempted[key])
+                    yield return (key, before.GetValueOrDefault(key) ?? "No disponible", attempted[key], remote.GetValueOrDefault(key) ?? "No disponible");
+        }
+    }
+    private static Dictionary<string, string> Fields(GarmentSnapshot? g) => g is null ? [] : new()
+    {
+        ["Marca"] = Text(g.Brand), ["Modelo"] = Text(g.Model), ["Tipo"] = g.Category, ["Subcategoría"] = Text(g.Subcategory), ["Talla"] = Text(g.Size),
+        ["Colores"] = Text(g.Colors), ["Secundarios"] = Text(g.SecondaryColors), ["Tejido"] = Text(g.Materials), ["Corte"] = Text(g.Fit),
+        ["Estación"] = Text(g.Season), ["Ocasión"] = Text(g.Uses), ["Precio"] = g.Price is { } price ? price.ToString("N2", Spanish) + " €" : "Sin registrar",
+        ["Año de compra"] = g.PurchaseYear?.ToString() ?? "Sin registrar", ["Estado"] = GarmentLabels.Condition(g.Condition), ["Disponibilidad"] = GarmentLabels.Availability(g.Availability),
+        ["Mangas"] = GarmentLabels.Sleeve(g.SleeveLength), ["Estilo"] = GarmentStyle.Label(g.StyleProfile), ["Notas"] = Text(g.Notes)
+    };
+    private static string Text(string? value) => string.IsNullOrWhiteSpace(value) ? "Sin registrar" : value;
+}

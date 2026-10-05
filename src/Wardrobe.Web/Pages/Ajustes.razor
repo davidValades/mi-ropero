@@ -7,12 +7,13 @@ else if (_availability != AuthenticationAvailability.Authenticated) { <section c
 else
 {
     <section class="page-heading"><div><p class="eyebrow">Ajustes</p><h1>A tu manera.</h1></div></section>
-    <section class="security-card"><h2>Tu copia privada</h2><SyncStatusPill Status="Wardrobe.LastSyncStatus" PendingCount="Wardrobe.Local.Outbox.Count" />
+    <section class="security-card"><h2>Tu copia privada</h2><SyncStatusPill Status="Wardrobe.LastSyncStatus" PendingCount="@(Wardrobe.Local.Outbox.Count + Wardrobe.Local.ChangeReviews.Count)" />
         <p>Guardar conserva el outfit aquí. Sincronizar lo lleva a tus otros dispositivos; los cambios pendientes no se borran si falla.</p>
         <button type="button" class="button button-primary" disabled="@_syncing" @onclick="SyncAsync">@(_syncing ? "Sincronizando…" : "Sincronizar ahora")</button>
         @if (Wardrobe.LastSyncStatus == SyncStatus.AuthenticationRequired) { <a class="text-link" href="/signin">Volver a iniciar sesión</a> }
     </section>
     <LibraryDownloadPanel />
+    <OtherChangeReviews IsBusy="_syncing" OnChanged="() => StateHasChanged()" />
     <section class="security-card"><h2>Acceso a tu armario</h2><p>Empareja dispositivos o retira un acceso.</p><a class="button button-quiet" href="/seguridad">Seguridad y dispositivos</a></section>
 }
 @code {

@@ -1,0 +1,47 @@
+@using System.Text.Json
+@inject PwaWardrobeState Wardrobe
+@if (Reviews.Count > 0)
+{
+    <section class="security-card other-change-reviews"><h2>Cambios que necesitan revisión</h2>
+        <p>Estos intentos no se aceptaron y no se reenviarán automáticamente. Puedes consultar lo que intentaste guardar antes de descartarlo.</p>
+        @foreach (var review in Reviews)
+        {
+            <details @key="review.OperationId"><summary>@(review.Attempted.EntityKind == SyncEntityKind.Outfit ? "Conjunto" : "Favorito") · @review.Attempted.EntityId</summary>
+                @if (AttemptedOutfit(review) is { } outfit)
+                {
+                    <h3>@outfit.Name</h3><p>@(review.Attempted.Kind == SyncOperationKind.Delete ? "Intentaste eliminar este conjunto." : "Intentaste guardar este conjunto.")</p>
+                    <div class="review-outfit-pieces">@foreach (var id in outfit.ItemIds)
+                    { var garment = Wardrobe.Local.Garments.GetValueOrDefault(id); <div><StudioPhoto Photo="@(garment?.Photos.FirstOrDefault(p => p.Role == PhotoRole.Front))" Alt="@(garment?.Model ?? id)" /><span>@id · @(garment?.Model ?? garment?.Category)</span></div> }</div>
+                    @if (RemoteOutfit(review) is { } remote) { <p>Versión remota: @remote.Name · @(remote.IsDeleted ? "eliminada" : "conservada").</p> }
+                    <a class="text-link" href="/outfits">Abrir mis conjuntos para editar la versión actual</a>
+                }
+                else { <p>Tu intento: @(review.Attempted.Kind == SyncOperationKind.Delete ? "Quitar de favoritos" : "Añadir a favoritos").</p> }
+                @if (review.RemoteAbsenceConfirmed) { <p>No existe este registro en la copia remota. El intento local sigue conservado aquí.</p> }
+                else if (review.RemotePayloadJson is null) { <p>Sincroniza para obtener la información remota antes de resolverlo.</p> }
+                @if (_confirm == review.OperationId)
+                { <div class="inline-confirmation" role="alert"><p>¿Descartar este intento? No se borrará la versión remota ni un guardado posterior.</p><button type="button" class="button button-quiet" disabled="@Busy" @onclick="() => _confirm = null">Conservar mi intento</button><button type="button" class="button button-primary" disabled="@Busy" @onclick="() => DiscardAsync(review.OperationId)">Sí, descartar mi intento</button></div> }
+                else { <button type="button" class="text-button" disabled="@(Busy || review.RemotePayloadJson is null && !review.RemoteAbsenceConfirmed)" @onclick="() => _confirm = review.OperationId">Descartar intento rechazado</button> }
+            </details>
+        }
+        @if (_message is not null) { <p role="status">@_message</p> }
+    </section>
+}
+@code {
+    [Parameter] public bool IsBusy { get; set; }
+    [Parameter] public EventCallback OnChanged { get; set; }
+    private bool _saving;
+    private Guid? _confirm;
+    private string? _message;
+    private bool Busy => IsBusy || _saving;
+    private IReadOnlyList<LocalChangeReview> Reviews => Wardrobe.Local.ChangeReviews.Where(r => r.Attempted.EntityKind is SyncEntityKind.Outfit or SyncEntityKind.Favorite).ToArray();
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    private static OutfitSnapshot? AttemptedOutfit(LocalChangeReview r) => r.Attempted.EntityKind == SyncEntityKind.Outfit ? JsonSerializer.Deserialize<OutfitSnapshot>(r.Attempted.PayloadJson, Json) : null;
+    private static OutfitSnapshot? RemoteOutfit(LocalChangeReview r) => r.RemotePayloadJson is null ? null : JsonSerializer.Deserialize<OutfitSnapshot>(r.RemotePayloadJson, Json);
+    private async Task DiscardAsync(Guid id)
+    {
+        if (Busy) return; _saving = true; _message = null;
+        try { await Wardrobe.DiscardReviewAsync(id, CancellationToken.None); _confirm = null; await OnChanged.InvokeAsync(); }
+        catch (Exception e) when (e is InvalidOperationException or IOException or Microsoft.JSInterop.JSException) { _message = "No se descartó el intento. " + e.Message; }
+        finally { _saving = false; }
+    }
+}

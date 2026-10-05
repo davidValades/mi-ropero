@@ -1,0 +1,39 @@
+<section class="garment-colors" aria-label="Colores de la prenda">
+    @if (ReadOnly)
+    {
+        @if (Selection.PrimaryId is { } primary)
+        {
+            var tone = GarmentColorCatalog.Get(primary);
+            <p class="color-role">Principal</p><span class="color-chip"><i style="--swatch:@tone.Hex" aria-hidden="true"></i>@tone.Label</span>
+        }
+        @if (Selection.SecondaryIds.Count > 0)
+        {
+            <p class="color-role">Secundarios</p><div class="color-palette">
+                @foreach (var id in Selection.SecondaryIds) { var tone = GarmentColorCatalog.Get(id); <span class="color-chip"><i style="--swatch:@tone.Hex" aria-hidden="true"></i>@tone.Label</span> }
+            </div>
+        }
+        @if (Selection.LegacyText is { } legacy) { <p class="color-legacy">@legacy</p> }
+        @if (Selection.PrimaryId is null && Selection.SecondaryIds.Count == 0 && Selection.LegacyText is null) { <p>Sin registrar</p> }
+    }
+    else
+    {
+        <p class="field-help">Elige un principal y, si los hay, colores secundarios. Las muestras son orientativas.</p>
+        @if (Selection.LegacyText is { } legacy && !Selection.HasChanges) { <p class="notice">Registrado: @legacy. Se conservará mientras no cambies la selección.</p> }
+        <fieldset><legend>Color principal</legend><div class="color-palette">
+            <button type="button" class="color-chip" aria-pressed="@(Selection.PrimaryId is null ? "true" : "false")" @onclick="() => PrimaryAsync(null)">Sin registrar</button>
+            @foreach (var tone in GarmentColorCatalog.All)
+            { <button type="button" class="color-chip" aria-label="@($"Principal: {tone.Label}")" aria-pressed="@(Selection.PrimaryId == tone.Id ? "true" : "false")" @onclick="() => PrimaryAsync(tone.Id)"><i style="--swatch:@tone.Hex" aria-hidden="true"></i>@tone.Label</button> }
+        </div></fieldset>
+        <details><summary>Colores secundarios (@Selection.SecondaryIds.Count)</summary><div class="color-palette">
+            @foreach (var tone in GarmentColorCatalog.All)
+            { <button type="button" class="color-chip" aria-label="@($"Secundario: {tone.Label}")" aria-pressed="@(Selection.SecondaryIds.Contains(tone.Id) ? "true" : "false")" disabled="@(Selection.PrimaryId == tone.Id)" @onclick="() => SecondaryAsync(tone.Id)"><i style="--swatch:@tone.Hex" aria-hidden="true"></i>@tone.Label</button> }
+        </div></details>
+    }
+</section>
+@code {
+    [Parameter, EditorRequired] public GarmentColorSelection Selection { get; set; } = default!;
+    [Parameter] public bool ReadOnly { get; set; }
+    [Parameter] public EventCallback OnChanged { get; set; }
+    private async Task PrimaryAsync(string? id) { Selection.SelectPrimary(id); await OnChanged.InvokeAsync(); }
+    private async Task SecondaryAsync(string id) { Selection.ToggleSecondary(id); await OnChanged.InvokeAsync(); }
+}

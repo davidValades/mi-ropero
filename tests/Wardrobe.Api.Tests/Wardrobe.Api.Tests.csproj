@@ -17,5 +17,6 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Wardrobe.Api\Wardrobe.Api.csproj" />
     <ProjectReference Include="..\..\src\Wardrobe.Contracts\Wardrobe.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\Wardrobe.Persistence\Wardrobe.Persistence.csproj" />
   </ItemGroup>
 </Project>

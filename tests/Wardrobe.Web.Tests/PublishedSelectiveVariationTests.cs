@@ -99,7 +99,7 @@ public sealed partial class PublishedPwaOfflineTests
             {
                 await page.GetByRole(AriaRole.Button, new() { Name = "Ver todo", Exact = true }).ClickAsync();
                 await page.Locator("#garment-W002").ClickAsync();
-                await page.GetByRole(AriaRole.Button, new() { Name = "Crear outfit con esta prenda" }).ClickAsync();
+                await page.GetByRole(AriaRole.Tab, new() { Name = "Conjunto", Exact = true }).ClickAsync();
             }
             else await OpenStyleCreator(page, host);
             if (largeText) await page.EvaluateAsync("document.documentElement.style.fontSize = '200%'");
@@ -144,7 +144,7 @@ public sealed partial class PublishedPwaOfflineTests
         {
             await page.GetByRole(AriaRole.Button, new() { Name = "Ver todo", Exact = true }).ClickAsync();
             await page.Locator("#garment-W001").ClickAsync();
-            await page.GetByRole(AriaRole.Button, new() { Name = "Crear outfit con esta prenda" }).ClickAsync();
+            await page.GetByRole(AriaRole.Tab, new() { Name = "Conjunto", Exact = true }).ClickAsync();
             await CompleteSlot(page, "modal", "Bottoms", "W002", "Cambiar pantalón");
             await PickVariationMode(page, "Tonal");
             await page.Locator("[data-slot='Bottoms'] [data-select-change]").ClickAsync();
@@ -167,7 +167,7 @@ public sealed partial class PublishedPwaOfflineTests
         {
             await page.GetByRole(AriaRole.Button, new() { Name = "Ver todo", Exact = true }).ClickAsync();
             await page.Locator("#garment-W001").ClickAsync();
-            await page.GetByRole(AriaRole.Button, new() { Name = "Crear outfit con esta prenda" }).ClickAsync();
+            await page.GetByRole(AriaRole.Tab, new() { Name = "Conjunto", Exact = true }).ClickAsync();
             await CompleteSlot(page, "modal", "Bottoms", "W002", "Cambiar pantalón");
             await PickVariationMode(page, "Tonal");
             await page.Locator("[data-slot='Bottoms'] [data-select-change]").ClickAsync();
@@ -202,7 +202,7 @@ public sealed partial class PublishedPwaOfflineTests
             await page.SetViewportSizeAsync(390, 844);
             await page.GetByRole(AriaRole.Button, new() { Name = "Ver todo", Exact = true }).ClickAsync();
             await page.Locator("#garment-W002").ClickAsync();
-            await page.GetByRole(AriaRole.Button, new() { Name = "Crear outfit con esta prenda" }).ClickAsync();
+            await page.GetByRole(AriaRole.Tab, new() { Name = "Conjunto", Exact = true }).ClickAsync();
             if (withNotice)
             {
                 await VariationBar(page).GetByRole(AriaRole.Button, new() { Name = "Seleccionar todas", Exact = true }).ClickAsync();

@@ -1,0 +1,57 @@
+name: Verify Wardrobe before release
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wardrobe-verification-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Build the real solution
+        run: dotnet build Wardrobe.sln --configuration Release -m:1
+
+      - name: Install the test browser
+        shell: pwsh
+        run: ./tests/Wardrobe.Web.Tests/bin/Release/net10.0/playwright.ps1 install chromium
+
+      - name: Run all .NET tests including published browser fixtures
+        run: dotnet test Wardrobe.sln --configuration Release --no-build --logger trx --results-directory TestResults -- RunConfiguration.TestSessionTimeout=2700000
+
+      - name: Check the desktop integration against a temporary inventory
+        run: dotnet run --project tests/Wardrobe.App.Smoke/Wardrobe.App.Smoke.csproj --configuration Release --no-build -- "$env:RUNNER_TEMP" --style-check
+
+      - name: Check the Vercel packaging and JavaScript
+        run: |
+          node --test deploy/vercel/build.test.mjs
+          node --check src/Wardrobe.Web/wwwroot/js/ui.js
+          node --check src/Wardrobe.Web/wwwroot/js/wardrobe-indexeddb.js
+
+      - name: Retain verification results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wardrobe-verification-results
+          path: TestResults
+          if-no-files-found: ignore

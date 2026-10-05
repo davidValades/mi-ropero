@@ -1,0 +1,89 @@
+@inject PwaWardrobeState Wardrobe
+<NavigationLock ConfirmExternalNavigation="@Session.IsDirty" OnBeforeInternalNavigation="BeforeNavigationAsync" />
+<form class="garment-metadata-editor" @onsubmit="SaveAsync" @onsubmit:preventDefault="true">
+    <DiscardChangesGuard @ref="_guard" HasChanges="@Session.IsDirty" />
+    <p class="field-help">Solo cambia lo que conozcas. Las fotos de estudio se conservan.</p>
+    <fieldset disabled="@IsBusy">
+        <legend>Identidad</legend>
+        <div class="metadata-fields">
+            <label>Tipo de prenda<input value="@Session.Values.Category" @oninput="e => Set(Session.Values with { Category = Text(e) })" aria-describedby="category-error" required /><span id="category-error" class="field-error">@ErrorFor("Category")</span></label>
+            <label>Subcategoría<input value="@Session.Values.Subcategory" @oninput="e => Set(Session.Values with { Subcategory = Text(e) })" /></label>
+            <label>Marca<input value="@Session.Values.Brand" @oninput="e => Set(Session.Values with { Brand = Text(e) })" /></label>
+            <label>Modelo<input value="@Session.Values.Model" @oninput="e => Set(Session.Values with { Model = Text(e) })" /></label>
+            <label>Talla<input value="@Session.Values.Size" @oninput="e => Set(Session.Values with { Size = Text(e) })" /></label>
+        </div>
+    </fieldset>
+    <fieldset disabled="@IsBusy"><legend>Color</legend><GarmentColorPicker Selection="Session.Colors" OnChanged="Changed" /></fieldset>
+    <fieldset disabled="@IsBusy"><legend>Características</legend>
+        <div class="metadata-fields">
+            <label>Tejido<input value="@Session.Values.Materials" @oninput="e => Set(Session.Values with { Materials = Text(e) })" /></label>
+            <label>Corte<input value="@Session.Values.Fit" @oninput="e => Set(Session.Values with { Fit = Text(e) })" /></label>
+        </div>
+        <p class="control-caption">Mangas</p><div class="choice-chips" role="group" aria-label="Mangas">
+            @foreach (var value in Enum.GetValues<SleeveLength>()) { <button type="button" class="filter-chip" aria-pressed="@(Session.Values.SleeveLength == value ? "true" : "false")" @onclick="() => Set(Session.Values with { SleeveLength = value })">@GarmentLabels.Sleeve(value)</button> }
+        </div>
+        <p class="control-caption">Estilo</p><div class="choice-chips" role="group" aria-label="Estilo">
+            @foreach (var value in Enum.GetValues<GarmentStyleProfile>()) { <button type="button" class="filter-chip" aria-pressed="@(Session.Values.StyleProfile == value ? "true" : "false")" @onclick="() => Set(Session.Values with { StyleProfile = value })">@GarmentStyle.Label(value)</button> }
+        </div>
+    </fieldset>
+    <fieldset disabled="@IsBusy"><legend>Cuándo usarla</legend>
+        <p class="control-caption">Estación</p><div class="choice-chips" role="group" aria-label="Estación">
+            @foreach (var label in GarmentEditValues.SeasonOptions) { <button type="button" class="filter-chip" aria-pressed="@(_seasons!.IsSelected(label) ? "true" : "false")" @onclick="() => Season(label)">@label</button> }
+        </div>
+        <label>Otra estación<input value="@_seasons!.AdditionalText" @oninput="ExtraSeason" /></label>
+        <p class="control-caption">Ocasión</p><div class="choice-chips" role="group" aria-label="Ocasión de la prenda">
+            @foreach (var label in GarmentEditValues.OccasionOptions) { <button type="button" class="filter-chip" aria-pressed="@(_occasions!.IsSelected(label) ? "true" : "false")" @onclick="() => Occasion(label)">@label</button> }
+        </div>
+        <label>Otra ocasión<input value="@_occasions!.AdditionalText" @oninput="ExtraOccasion" /></label>
+    </fieldset>
+    <fieldset disabled="@IsBusy"><legend>Compra y conservación</legend>
+        <div class="metadata-fields">
+            <div class="metadata-input"><label for="garment-price">Precio (€)</label><input id="garment-price" inputmode="decimal" value="@Session.Values.PriceText" @oninput="e => Set(Session.Values with { PriceText = Text(e) })" aria-describedby="price-help price-error" /><span id="price-help" class="field-help">Ejemplo: 29,95. Vacío si no lo sabes.</span><span id="price-error" class="field-error">@ErrorFor("PriceText")</span></div>
+            <div class="metadata-input"><label for="garment-year">Año de compra</label><input id="garment-year" inputmode="numeric" value="@Session.Values.PurchaseYearText" @oninput="e => Set(Session.Values with { PurchaseYearText = Text(e) })" aria-describedby="year-error" /><span id="year-error" class="field-error">@ErrorFor("PurchaseYearText")</span></div>
+        </div>
+        <p class="control-caption">Estado</p><div class="choice-chips" role="group" aria-label="Estado">
+            @foreach (var value in Enum.GetValues<Condition>()) { <button type="button" class="filter-chip" aria-pressed="@(Session.Values.Condition == value ? "true" : "false")" @onclick="() => Set(Session.Values with { Condition = value })">@GarmentLabels.Condition(value)</button> }
+        </div>
+        <p class="control-caption">Disponibilidad</p><div class="choice-chips" role="group" aria-label="Disponibilidad">
+            @foreach (var value in Enum.GetValues<Availability>()) { <button type="button" class="filter-chip" aria-pressed="@(Session.Values.Availability == value ? "true" : "false")" @onclick="() => Set(Session.Values with { Availability = value })">@GarmentLabels.Availability(value)</button> }
+        </div>
+    </fieldset>
+    <fieldset disabled="@IsBusy"><legend>Notas</legend><label>Detalles de la prenda<textarea rows="3" value="@Session.Values.Notes" @oninput="e => Set(Session.Values with { Notes = Text(e) })"></textarea></label></fieldset>
+    @if (_error is not null) { <p class="notice notice-error" role="alert">@_error</p> }
+    <div class="metadata-actions"><button type="submit" class="button button-primary" disabled="@IsBusy">@(IsBusy ? "Guardando…" : SaveLabel)</button><button type="button" class="button button-quiet" disabled="@IsBusy" @onclick="CancelAsync">Cancelar</button></div>
+</form>
+@code {
+    [Parameter, EditorRequired] public GarmentEditorSession Session { get; set; } = default!;
+    [Parameter] public bool IsBusy { get; set; }
+    [Parameter] public string SaveLabel { get; set; } = "Guardar información";
+    [Parameter] public EventCallback<GarmentEditorSession> OnSave { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+    private GarmentEditorSession? _initialized;
+    private GarmentTagSelection? _seasons, _occasions;
+    private DiscardChangesGuard? _guard;
+    private string? _error, _field;
+    protected override void OnParametersSet()
+    {
+        if (ReferenceEquals(Session, _initialized)) return;
+        _initialized = Session; _seasons = GarmentTagSelection.From(Session.Values.Season, GarmentEditValues.SeasonOptions);
+        _occasions = GarmentTagSelection.From(Session.Values.Uses, GarmentEditValues.OccasionOptions); _error = _field = null;
+    }
+    private static string Text(ChangeEventArgs e) => e.Value?.ToString() ?? "";
+    private void Set(GarmentEditValues values) { Session.Update(values); _error = _field = null; }
+    private void Changed() { _error = _field = null; }
+    private string? ErrorFor(string field) => _field == field ? _error : null;
+    private void Season(string value) { _seasons!.Select(value, !_seasons.IsSelected(value)); Set(Session.Values with { Season = _seasons.ToText() }); }
+    private void Occasion(string value) { _occasions!.Select(value, !_occasions.IsSelected(value)); Set(Session.Values with { Uses = _occasions.ToText() }); }
+    private void ExtraSeason(ChangeEventArgs e) { _seasons!.SetAdditional(Text(e)); Set(Session.Values with { Season = _seasons.ToText() }); }
+    private void ExtraOccasion(ChangeEventArgs e) { _occasions!.SetAdditional(Text(e)); Set(Session.Values with { Uses = _occasions.ToText() }); }
+    private async Task SaveAsync()
+    {
+        if (IsBusy) return;
+        try { Session.CaptureForSave((await Wardrobe.GetTodayAsync(CancellationToken.None)).Year); }
+        catch (ArgumentException e) { _error = e.Message; _field = e.ParamName; return; }
+        await OnSave.InvokeAsync(Session);
+    }
+    public Task<bool> RequestLeaveAsync() => IsBusy ? Task.FromResult(false) : _guard?.ConfirmLeaveAsync() ?? Task.FromResult(!Session.IsDirty);
+    private async Task CancelAsync() { if (await RequestLeaveAsync()) await OnCancel.InvokeAsync(); }
+    private async Task BeforeNavigationAsync(LocationChangingContext context) { if (!await RequestLeaveAsync()) context.PreventNavigation(); }
+}

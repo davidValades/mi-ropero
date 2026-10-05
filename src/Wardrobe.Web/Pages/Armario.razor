@@ -24,12 +24,18 @@ else
             <p class="eyebrow">Tu armario</p>
             <h1>Elige con calma.</h1>
         </div>
-        <SyncStatusPill Status="Wardrobe.LastSyncStatus" PendingCount="Wardrobe.Local.Outbox.Count" />
+        <SyncStatusPill Status="Wardrobe.LastSyncStatus" PendingCount="@(Wardrobe.Local.Outbox.Count + Wardrobe.Local.ChangeReviews.Count)" />
     </section>
 
+    @if (ReviewGarments.Any())
+    {
+        <details class="pending-garment-reviews"><summary>Revisar cambios pendientes</summary>
+            @foreach (var garment in ReviewGarments) { <button type="button" class="text-button" @onclick="() => OpenGarment(garment)">@garment.Id · @(garment.Brand ?? garment.Category)</button> }
+        </details>
+    }
     <CatalogBrowser Garments="@(Wardrobe.Local.Garments.Values.ToArray())" RotateCovers="true" IdPrefix="garment" OnSelect="OpenGarment" />
 
-    <GarmentDetailsModal Garment="_selectedGarment" IsOpen="@(_selectedGarment is not null)" ReturnFocusId="@_returnFocusId" OnClose="CloseModalAsync" OnOutfitSaved="OutfitSavedAsync" />
+    <GarmentDetailsModal @ref="_modal" Garment="_selectedGarment" IsOpen="@(_selectedGarment is not null)" ReturnFocusId="@_returnFocusId" OnClose="CloseModalAsync" OnOutfitSaved="OutfitSavedAsync" OnGarmentSaved="GarmentSavedAsync" />
 }
 
 @code {
@@ -37,6 +43,11 @@ else
     private bool _loading = true;
     private GarmentSnapshot? _selectedGarment;
     private string? _returnFocusId;
+    private GarmentDetailsModal? _modal;
+    private IEnumerable<GarmentSnapshot> ReviewGarments => Wardrobe.Local.ChangeReviews
+        .Where(r => r.Attempted.EntityKind is SyncEntityKind.Garment or SyncEntityKind.Wear)
+        .Select(r => r.Attempted.EntityKind == SyncEntityKind.Garment ? r.Attempted.EntityId : r.Attempted.EntityId.Split('|')[0])
+        .Distinct().Select(id => Wardrobe.Local.Garments.GetValueOrDefault(id)).OfType<GarmentSnapshot>();
 
 
     protected override async Task OnInitializedAsync()
@@ -50,11 +61,11 @@ else
         _loading = false;
     }
 
-    private Task OpenGarment(GarmentSnapshot garment)
+    private async Task OpenGarment(GarmentSnapshot garment)
     {
+        if (_selectedGarment is not null && _modal is not null && !await _modal.RequestLeaveAsync()) return;
         _selectedGarment = garment;
         _returnFocusId = "garment-" + garment.Id;
-        return Task.CompletedTask;
     }
 
     private Task CloseModalAsync()
@@ -64,4 +75,5 @@ else
     }
 
     private Task OutfitSavedAsync() => Task.CompletedTask;
+    private Task GarmentSavedAsync(GarmentSnapshot garment) { _selectedGarment = garment; return Task.CompletedTask; }
 }

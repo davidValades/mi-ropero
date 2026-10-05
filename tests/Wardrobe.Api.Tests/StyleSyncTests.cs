@@ -125,7 +125,8 @@ public sealed partial class SyncApplicationServiceTests
         await StylePush(harness, deletion);
         Assert.True(Assert.Single(harness.Db.EntityStates).IsDeleted);
         Assert.Equal(GarmentStyleProfile.SmartCasual, StyleState(harness).StyleProfile);
-        await StylePush(harness, StyleOperation(harness, null, 2, 2));
+        var restore = StyleOperation(harness, null, 2, 2) with { Kind = SyncOperationKind.Restore };
+        Assert.Equal(SyncApplyStatus.Applied, Assert.Single(await StylePush(harness, restore)).Status);
         Assert.False(Assert.Single(harness.Db.EntityStates).IsDeleted);
         Assert.Equal(GarmentStyleProfile.SmartCasual, StyleState(harness).StyleProfile);
     }

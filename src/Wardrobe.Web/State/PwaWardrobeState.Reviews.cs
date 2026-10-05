@@ -1,0 +1,77 @@
+using System.Text.Json;
+using Wardrobe.Contracts;
+using Wardrobe.Domain;
+using Wardrobe.Web.Offline;
+using Wardrobe.Web.Sync;
+
+namespace Wardrobe.Web.State;
+
+public sealed partial class PwaWardrobeState
+{
+    public async Task DiscardReviewAsync(Guid operationId, CancellationToken cancellationToken)
+    {
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            var current = await local.ReadAsync(cancellationToken);
+            var review = current.ChangeReviews.FirstOrDefault(r => r.OperationId == operationId);
+            if (review is null) { Replace(current); return; }
+            if (review.RemotePayloadJson is null && !review.RemoteAbsenceConfirmed) throw new InvalidOperationException("Sincroniza para obtener la versión remota antes de descartar.");
+            var next = current with { ChangeReviews = current.ChangeReviews.Where(r => r.OperationId != operationId).ToArray() };
+            // ApplyRemote has already restored the authoritative entity; do not overwrite a later local save.
+            if (!await local.TrySaveSnapshotAsync(current, next, cancellationToken)) continue;
+            Replace(next); LastSyncStatus = SyncStatus.PendingChanges; return;
+        }
+        throw new LocalStoreContentionException();
+    }
+
+    public async Task ResendReviewAsync(Guid operationId, GarmentEditorSession? reviewedGarment, CancellationToken cancellationToken)
+    {
+        var newId = Guid.NewGuid();
+        var today = await GetTodayAsync(cancellationToken);
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            var current = await local.ReadAsync(cancellationToken);
+            var review = current.ChangeReviews.FirstOrDefault(r => r.OperationId == operationId)
+                ?? throw new InvalidOperationException("Este cambio ya se ha resuelto.");
+            var remoteJson = review.RemotePayloadJson;
+            if (remoteJson is null && !(review.RemoteAbsenceConfirmed && review.Attempted.EntityKind == SyncEntityKind.Wear))
+                throw new InvalidOperationException("Sincroniza para obtener la versión remota antes de reenviar.");
+            var device = RequireDevice(current);
+            if (current.Outbox.Any(o => o.EntityKind == review.Attempted.EntityKind && o.EntityId == review.Attempted.EntityId))
+                throw new InvalidOperationException("Hay otro cambio de esta prenda pendiente de sincronizar.");
+            object payload;
+            if (review.Attempted.EntityKind == SyncEntityKind.Garment)
+            {
+                var remote = JsonSerializer.Deserialize<GarmentSnapshot>(remoteJson!, Json)! with { Version = review.RemoteVersion };
+                if (remote.IsDeleted || reviewedGarment is null || !reviewedGarment.MatchesSource(remote) ||
+                    !current.Garments.TryGetValue(remote.Id, out var actual) || !reviewedGarment.MatchesSource(actual)) throw new GarmentChangedException();
+                payload = reviewedGarment.CaptureForSave(today.Year) with { Photos = remote.Photos };
+            }
+            else if (review.Attempted.EntityKind == SyncEntityKind.Wear)
+            {
+                var wear = JsonSerializer.Deserialize<WearSnapshot>(review.Attempted.PayloadJson, Json)!;
+                if (wear.Date > today || !current.Garments.TryGetValue(wear.ItemId, out var garment) ||
+                    review.Attempted.Kind != SyncOperationKind.Delete && (garment.IsDeleted || garment.Availability != Availability.Available))
+                    throw new InvalidOperationException("Este uso ya no se puede registrar. Revisa el día y la prenda.");
+                if (current.WearVersions.GetValueOrDefault(review.Attempted.EntityId) != review.RemoteVersion)
+                    throw new InvalidOperationException("El uso remoto ha cambiado. Sincroniza y revísalo de nuevo.");
+                payload = wear with { Version = review.RemoteVersion };
+                remoteJson ??= JsonSerializer.Serialize(wear with { IsDeleted = true, Version = 0 }, Json);
+            }
+            else throw new InvalidOperationException("Este tipo de cambio necesita revisión fuera de esta ficha.");
+            var op = NewOperation(current, newId, device, review.Attempted.EntityKind, review.Attempted.EntityId,
+                review.Attempted.Kind, review.RemoteVersion, payload);
+            var next = LocalWardrobeState.ApplyRemote(current with
+            {
+                ChangeReviews = current.ChangeReviews.Where(r => r.OperationId != operationId).ToArray(),
+                Outbox = [.. current.Outbox, op],
+                PendingBasePayloads = new Dictionary<Guid, string>(current.PendingBasePayloads) { [newId] = remoteJson! }
+            }, [], new(current.Cursor, []));
+            if (!await local.TrySaveSnapshotAsync(current, next, cancellationToken)) continue;
+            Replace(next); LastSyncStatus = SyncStatus.PendingChanges;
+            if (payload is GarmentSnapshot saved) reviewedGarment!.MarkSaved(saved);
+            return;
+        }
+        throw new LocalStoreContentionException();
+    }
+}

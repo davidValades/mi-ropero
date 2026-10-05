@@ -26,15 +26,21 @@ public sealed class WebSyncClient(IWardrobeApiClient api, ILocalWardrobeStore lo
                 receipts = await api.PushAsync(new SyncPushRequest(current.Outbox), cancellationToken);
 
             var pull = await api.PullAsync(current.Cursor, cancellationToken);
-            await local.ApplyRemoteAsync(receipts, pull, cancellationToken);
+            var authoritative = current.Cursor == 0;
+            // Rejections need an authoritative entity snapshot, including revisions already consumed.
+            // If recovery fails no receipt is acknowledged, so the same idempotent operations can recover later.
+            if (receipts.Any(r => r.Status == SyncApplyStatus.Rejected) || current.ChangeReviews.Any(r => r.RemotePayloadJson is null && !r.RemoteAbsenceConfirmed))
+            { pull = await api.PullAsync(0, cancellationToken); authoritative = true; }
+            if (authoritative) await local.ApplyAuthoritativeRemoteAsync(receipts, pull, cancellationToken);
+            else await local.ApplyRemoteAsync(receipts, pull, cancellationToken);
 
-            if (receipts.Any(receipt => receipt.Status == SyncApplyStatus.Rejected)) return SyncStatus.Failed;
-            return (await local.ReadAsync(cancellationToken)).Outbox.Count > 0
+            var saved = await local.ReadAsync(cancellationToken);
+            return saved.Outbox.Count > 0 || saved.ChangeReviews.Count > 0
                 ? SyncStatus.PendingChanges : SyncStatus.Synchronized;
         }
         catch (HttpRequestException)
         {
-            return current.Outbox.Count == 0 ? SyncStatus.Offline : SyncStatus.OfflineWithPendingChanges;
+            return current.Outbox.Count == 0 && current.ChangeReviews.Count == 0 ? SyncStatus.Offline : SyncStatus.OfflineWithPendingChanges;
         }
         catch (SyncApiException error) when (IsAuthenticationFailure(error.Code))
         {

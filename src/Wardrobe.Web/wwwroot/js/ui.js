@@ -2,8 +2,36 @@
     const dialogs = new Map();
     const modeMenus = new Map();
     const combinationBars = new Map();
+    let garmentDateCleanup;
     const releaseDialog = id => { const cleanup = dialogs.get(id); dialogs.delete(id); cleanup?.(); };
     window.wardrobeUi = {
+        watchGarmentDate(reference) {
+            garmentDateCleanup?.();
+            const refresh = () => reference.invokeMethodAsync('RefreshGarmentDate').catch(() => {});
+            const visible = () => { if (!document.hidden) refresh(); };
+            const timer = setInterval(visible, 60000);
+            window.addEventListener('focus', refresh);
+            document.addEventListener('visibilitychange', visible);
+            garmentDateCleanup = () => { clearInterval(timer); window.removeEventListener('focus', refresh); document.removeEventListener('visibilitychange', visible); };
+        },
+        releaseGarmentDate() { garmentDateCleanup?.(); garmentDateCleanup = null; },
+        prepareGarmentTabs() {
+            const tabs = document.querySelector('#garment-dialog [role="tablist"]');
+            if (!tabs || tabs.dataset.keysReady) return;
+            tabs.dataset.keysReady = 'true';
+            tabs.addEventListener('keydown', e => {
+                if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) e.preventDefault();
+            });
+        },
+        revealDiscardGuard() {
+            const guard = [...document.querySelectorAll('.discard-guard')].find(e => e.getClientRects().length);
+            guard?.scrollIntoView({block:'center'});
+            guard?.focus();
+        },
+        localDate() {
+            const now = new Date();
+            return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+        },
         focusById(id) {
             const target = document.getElementById(id);
             target?.focus();
@@ -35,13 +63,14 @@
                 const gap = parseFloat(getComputedStyle(document.documentElement).fontSize) * .5;
                 const port = scrollport?.getBoundingClientRect();
                 const top = Math.max(0, port?.top ?? 0);
-                const availableAbove = trigger.getBoundingClientRect().top - gap - top - 8;
+                const bottom = Math.min(innerHeight, port?.bottom ?? innerHeight);
+                const anchor = trigger.getBoundingClientRect();
+                const availableAbove = anchor.top - gap - top - 8;
                 const padding = parseFloat(getComputedStyle(menu).paddingTop) * 2 + 2;
                 const optionHeight = Math.max(44, ...[...menu.children].map(option => option.getBoundingClientRect().height));
                 // In a short viewport, an enlarged notice can leave too little room above the trigger.
                 // Keep a complete option reachable using the dialog's available viewport instead.
-                if (availableAbove < optionHeight + padding) {
-                    const bottom = Math.min(innerHeight, port?.bottom ?? innerHeight);
+                if (anchor.top < top || anchor.bottom > bottom || availableAbove < optionHeight + padding) {
                     const left = Math.max(8, port?.left + 8 || 8);
                     const right = Math.min(innerWidth - 8, port ? port.right - 8 : innerWidth - 8);
                     menu.style.position = 'fixed'; menu.style.bottom = 'auto';
@@ -80,6 +109,8 @@
             existing?.cleanup(); combinationBars.delete(id);
             if (!editor || !bar) return;
             const navigation = document.querySelector('.app-navigation');
+            const dialog = editor.closest('.garment-detail-modal');
+            const heading = dialog?.querySelector('.garment-modal-head');
             const update = () => {
                 if (!editor.isConnected) return;
                 const gap = parseFloat(getComputedStyle(document.documentElement).fontSize) * .5;
@@ -88,16 +119,28 @@
                     ? navigation.getBoundingClientRect().height : 0;
                 const offset = editor.closest('.garment-modal') ? 0 : height + gap;
                 editor.style.setProperty('--editor-navigation-gap', `${offset}px`);
-                editor.style.setProperty('--editor-obstruction-height', `${bar.getBoundingClientRect().height + offset + gap}px`);
+                const barHeight = bar.getBoundingClientRect().height;
+                editor.style.setProperty('--editor-obstruction-height', `${barHeight + offset + gap}px`);
+                if (heading) {
+                    // At large text sizes two sticky regions must still leave room for a garment.
+                    const headingHeight = heading.getBoundingClientRect().height;
+                    dialog.classList.toggle('detail-header-scrolls', headingHeight + barHeight + 128 > dialog.clientHeight);
+                    const sticky = getComputedStyle(heading).position === 'sticky';
+                    dialog.style.setProperty('--detail-scroll-padding', `${sticky ? headingHeight + gap : gap}px`);
+                }
             };
             const observer = new ResizeObserver(update);
             if (navigation) observer.observe(navigation);
             observer.observe(bar);
+            if (heading) observer.observe(heading);
+            if (dialog) observer.observe(dialog);
             window.addEventListener('resize', update);
             combinationBars.set(id, { bar, update, cleanup() {
                 observer.disconnect(); window.removeEventListener('resize', update);
                 editor.style.removeProperty('--editor-navigation-gap');
                 editor.style.removeProperty('--editor-obstruction-height');
+                dialog?.classList.remove('detail-header-scrolls');
+                dialog?.style.removeProperty('--detail-scroll-padding');
             } });
             update();
         },

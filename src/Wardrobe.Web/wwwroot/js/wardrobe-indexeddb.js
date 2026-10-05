@@ -36,7 +36,10 @@ function emptyState() {
         garments: {},
         outfits: {},
         favoriteItemIds: [],
-        wearHistory: []
+        wearHistory: [],
+        pendingBasePayloads: {},
+        wearVersions: {},
+        changeReviews: []
     };
 }
 
@@ -72,6 +75,11 @@ function comparableEnvelope(envelope) {
     const defaults = emptyState();
     const upgraded = upgradeLegacyStyleSnapshot(envelope.state);
     const state = Object.fromEntries(Object.keys(defaults).map(key => [key, upgraded?.[key] ?? defaults[key]]));
+    state.wearVersions = { ...state.wearVersions };
+    for (const wear of state.wearHistory) {
+        const id = `${wear.itemId}|${wear.date}`;
+        state.wearVersions[id] = Math.max(state.wearVersions[id] ?? 0, wear.version ?? 0);
+    }
     state.favoriteItemIds = [...new Set(state.favoriteItemIds)].sort();
     const outbox = (envelope.outbox ?? []).map(operation => {
         const fraction = operation.clientChangedAtUtc.match(/\.(\d+)/)?.[1] ?? '';

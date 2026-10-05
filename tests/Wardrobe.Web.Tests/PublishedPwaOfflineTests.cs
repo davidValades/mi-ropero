@@ -52,7 +52,7 @@ public sealed partial class PublishedPwaOfflineTests
         await page.GetByRole(AriaRole.Button, new() { Name = "Ver todo", Exact = true }).ClickAsync();
         await page.Locator("#garment-W002").ClickAsync();
         await page.EvaluateAsync("window.testDelayPhotos = true");
-        await page.GetByRole(AriaRole.Button, new() { Name = "Crear outfit con esta prenda" }).ClickAsync();
+        await page.GetByRole(AriaRole.Tab, new() { Name = "Conjunto", Exact = true }).ClickAsync();
         await page.WaitForFunctionAsync("window.testPhotoStarts > 0");
         await page.GetByRole(AriaRole.Button, new() { Name = "Cambiar parte de arriba", Exact = true }).ClickAsync();
         await page.GetByRole(AriaRole.Button, new() { Name = "Sin guía de color", Exact = true }).ClickAsync();
@@ -148,7 +148,7 @@ public sealed partial class PublishedPwaOfflineTests
             await page.GetByRole(AriaRole.Button, new() { Name = "Ver todo", Exact = true }).ClickAsync();
             await page.Locator("#garment-W002").ClickAsync();
             var dialog = page.GetByRole(AriaRole.Dialog);
-            await dialog.GetByRole(AriaRole.Button, new() { Name = "Crear outfit con esta prenda" }).ClickAsync();
+            await dialog.GetByRole(AriaRole.Tab, new() { Name = "Conjunto", Exact = true }).ClickAsync();
             Assert.Equal(1, await dialog.Locator("[data-outfit-preview]").CountAsync());
             await dialog.GetByRole(AriaRole.Button, new() { Name = "Añadir abrigo opcional" }).ClickAsync();
             await dialog.GetByRole(AriaRole.Button, new() { Name = "Todas las armonías", Exact = true }).ClickAsync();
@@ -164,7 +164,7 @@ public sealed partial class PublishedPwaOfflineTests
             await dialog.GetByRole(AriaRole.Status).GetByText("Outfit guardado", new() { Exact = false }).WaitForAsync();
             await dialog.GetByRole(AriaRole.Button, new() { Name = "Cerrar detalle" }).ClickAsync();
             await page.Locator("#garment-W004").ClickAsync();
-            await dialog.GetByRole(AriaRole.Button, new() { Name = "Crear outfit con esta prenda" }).ClickAsync();
+            await dialog.GetByRole(AriaRole.Tab, new() { Name = "Conjunto", Exact = true }).ClickAsync();
             Assert.Equal(0, await dialog.Locator("[data-slot='Bottoms']").CountAsync());
             Assert.Equal(0, await dialog.Locator("[data-slot='Outerwear']").CountAsync());
             await CompleteSlot(page, "modal", "Tops", "W005", "Cambiar parte de arriba");
@@ -235,7 +235,7 @@ public sealed partial class PublishedPwaOfflineTests
             await page.GetByRole(AriaRole.Button, new() { Name = "Ver todo", Exact = true }).ClickAsync();
             await page.Locator("#garment-W002").ClickAsync();
             var dialog = page.GetByRole(AriaRole.Dialog);
-            await dialog.GetByRole(AriaRole.Button, new() { Name = "Crear outfit con esta prenda" }).ClickAsync();
+            await dialog.GetByRole(AriaRole.Tab, new() { Name = "Conjunto", Exact = true }).ClickAsync();
             await dialog.GetByLabel("Nombre del outfit").FillAsync("No perder");
             await page.Keyboard.PressAsync("Escape");
             await dialog.GetByRole(AriaRole.Button, new() { Name = "Seguir editando", Exact = true }).ClickAsync();
@@ -378,14 +378,24 @@ public sealed partial class PublishedPwaOfflineTests
             await dialog.GetByRole(AriaRole.Status).GetByText("Outfit guardado", new() { Exact = false }).WaitForAsync();
             Assert.Equal(2, (await ReadOutfits(page)).Length);
             var operationIds = await page.EvaluateAsync<string[]>("async () => JSON.parse(await (await import('/js/wardrobe-indexeddb.js')).read()).outbox.map(o => o.operationId)");
-            Assert.Contains("eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee", operationIds);
-            Assert.Equal(2, operationIds.Length);
+            // Rejected intent is durable in review, not retried indefinitely in the outbox.
+            Assert.DoesNotContain("eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee", operationIds);
+            Assert.Single(operationIds);
+            var rejected = await page.EvaluateAsync<string[]>("""
+                async () => JSON.parse(await (await import('/js/wardrobe-indexeddb.js')).read()).state.changeReviews
+                    .map(r => `${r.operationId}:${JSON.parse(r.attempted.payloadJson).name}`)
+                """);
+            Assert.Equal(["eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee:Conservar"], rejected);
             await dialog.GetByRole(AriaRole.Button, new() { Name = "Cerrar outfit", Exact = true }).ClickAsync();
             await page.EvaluateAsync("""
                 async () => { const m = await import('/js/wardrobe-indexeddb.js'); const e = JSON.parse(await m.read()); e.state.garments.W001.availability = 1;
                     await m.saveSnapshot(JSON.stringify(e.state), JSON.stringify(e.outbox)); }
                 """);
             await context.SetOfflineAsync(true); await page.ReloadAsync();
+            Assert.Equal(rejected, await page.EvaluateAsync<string[]>("""
+                async () => JSON.parse(await (await import('/js/wardrobe-indexeddb.js')).read()).state.changeReviews
+                    .map(r => `${r.operationId}:${JSON.parse(r.attempted.payloadJson).name}`)
+                """));
             await page.Locator("#outfit-OCONFLICT").ClickAsync();
             await Assertions.Expect(dialog.GetByText("Prenda no disponible · W001", new() { Exact = true })).ToBeVisibleAsync();
             await dialog.GetByRole(AriaRole.Button, new() { Name = "Editar", Exact = true }).ClickAsync();
@@ -482,7 +492,7 @@ public sealed partial class PublishedPwaOfflineTests
             await page.GetByRole(AriaRole.Button, new() { Name = "Ver todo", Exact = true }).ClickAsync();
             await page.Locator("#garment-W002").ClickAsync();
             await Capture(page, "visual-garment-modal");
-            await page.GetByRole(AriaRole.Button, new() { Name = "Crear outfit con esta prenda" }).ClickAsync();
+            await page.GetByRole(AriaRole.Tab, new() { Name = "Conjunto", Exact = true }).ClickAsync();
             await page.GetByRole(AriaRole.Button, new() { Name = "Cambiar parte de arriba", Exact = true }).ClickAsync();
             await page.GetByRole(AriaRole.Button, new() { Name = "Todas las armonías", Exact = true }).ClickAsync();
             await Capture(page, "visual-piece-picker");

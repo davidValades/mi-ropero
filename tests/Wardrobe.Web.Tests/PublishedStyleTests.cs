@@ -102,7 +102,7 @@ public sealed partial class PublishedPwaOfflineTests
         {
             await page.GetByRole(AriaRole.Button, new() { Name = "Ver todo", Exact = true }).ClickAsync();
             await page.Locator("#garment-W002").ClickAsync();
-            await page.GetByText("Datos y otras fotos", new() { Exact = true }).ClickAsync();
+            await page.GetByRole(AriaRole.Tab, new() { Name = "Información", Exact = true }).ClickAsync();
             await Assertions.Expect(page.GetByRole(AriaRole.Dialog).GetByText("Casual arreglado", new() { Exact = true })).ToBeVisibleAsync();
         });
     }

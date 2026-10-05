@@ -1,6 +1,6 @@
 @inject IMediaCache MediaCache
 @implements IDisposable
-<span class="garment-image-frame">
+<span class="garment-image-frame" aria-busy="@(_loading ? "true" : "false")">
     @if (_url is not null) { <img src="@_url" alt="@(Decorative ? "" : Alt)" /> }
     else { <span class="garment-image-placeholder" aria-label="@(Decorative ? null : "Foto de estudio no disponible")" aria-hidden="@Decorative">◇</span> }
 </span>
@@ -10,18 +10,24 @@
     [Parameter] public bool Decorative { get; set; }
     private string? _key;
     private string? _url;
+    private bool _loading;
     private int _generation;
     protected override async Task OnParametersSetAsync()
     {
         var photo = Photo;
         var key = photo?.Sha256;
         if (string.Equals(key, _key, StringComparison.Ordinal)) return;
-        _key = key; _url = null;
+        _key = key; _url = null; _loading = false;
         var generation = ++_generation;
         if (string.IsNullOrWhiteSpace(key) || photo is null) return;
-        var availability = await MediaCache.EnsureAsync(photo, MediaDemand.StudioOnly, CancellationToken.None);
-        var url = availability.IsAvailableOffline ? await MediaCache.GetCachedObjectUrlAsync(photo, MediaDemand.StudioOnly, CancellationToken.None) : null;
-        if (generation == _generation && key == _key) _url = url;
+        _loading = true;
+        try
+        {
+            var availability = await MediaCache.EnsureAsync(photo, MediaDemand.StudioOnly, CancellationToken.None);
+            var url = availability.IsAvailableOffline ? await MediaCache.GetCachedObjectUrlAsync(photo, MediaDemand.StudioOnly, CancellationToken.None) : null;
+            if (generation == _generation && key == _key) _url = url;
+        }
+        finally { if (generation == _generation && key == _key) _loading = false; }
     }
     public void Dispose() => _generation++;
 }

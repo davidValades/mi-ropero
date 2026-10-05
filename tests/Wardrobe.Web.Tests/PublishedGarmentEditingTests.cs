@@ -1,0 +1,153 @@
+using System.Text.Json;
+using Microsoft.Playwright;
+using Xunit;
+
+namespace Wardrobe.Web.Tests;
+
+public sealed partial class PublishedPwaOfflineTests
+{
+    [Fact]
+    public async Task OutfitRejectionHasVisibleExplicitResolution()
+    {
+        await WithStylePage(new(), async (page,context,host)=>
+        {
+            await page.EvaluateAsync("""
+                async deviceId=>{
+                    const m=await import('/js/wardrobe-indexeddb.js'); const e=JSON.parse(await m.read());
+                    const outfit={id:'LOOK',name:'Remoto',itemIds:['W001','W002','W003'],isDeleted:false,version:2};
+                    const operationId='aaaaaaaa-1111-1111-1111-111111111111';
+                    e.state.outfits.LOOK=outfit;
+                    e.state.changeReviews=[{operationId,detail:'conflict_lost',basePayloadJson:null,remoteAbsenceConfirmed:false,remoteVersion:2,remotePayloadJson:JSON.stringify(outfit),
+                        attempted:{operationId,deviceId,entityKind:2,entityId:'LOOK',kind:0,baseVersion:1,clientChangedAtUtc:'2026-10-05T10:00:00+00:00',payloadJson:JSON.stringify({...outfit,name:'Mi intento'})}}];
+                    await m.saveSnapshot(JSON.stringify(e.state),JSON.stringify(e.outbox));
+                }
+                """,host.DeviceId.ToString("D"));
+            await page.GotoAsync(host.Url+"/ajustes");
+            await page.GetByText("Conjunto · LOOK",new(){Exact=true}).ClickAsync();
+            await Assertions.Expect(page.Locator(".other-change-reviews")).ToContainTextAsync("Mi intento");
+            await page.GetByRole(AriaRole.Button,new(){Name="Descartar intento rechazado",Exact=true}).ClickAsync();
+            await page.GetByRole(AriaRole.Button,new(){Name="Sí, descartar mi intento",Exact=true}).ClickAsync();
+            await Assertions.Expect(page.Locator(".other-change-reviews")).ToHaveCountAsync(0);
+            var valid=await page.EvaluateAsync<bool>("async()=>{const s=JSON.parse(await(await import('/js/wardrobe-indexeddb.js')).read()).state;return s.changeReviews.length===0&&s.outfits.LOOK.name==='Remoto';}");
+            Assert.True(valid);
+        });
+    }
+    [Fact]
+    public async Task EditWithinModalPersistsAndSurvivesOfflineReload()
+    {
+        await WithStylePage(new(), async (page, context, host) =>
+        {
+            await EnsureGarmentCardsAsync(page); await page.Locator("#garment-W002").ClickAsync();
+            var before = await page.EvaluateAsync<string>("async () => { const m=await import('/js/wardrobe-indexeddb.js'); return JSON.stringify(JSON.parse(await m.read()).state.garments.W002.photos); }");
+            await page.GetByRole(AriaRole.Button, new() { Name = "Completar datos", Exact = true }).ClickAsync();
+            await page.GetByLabel("Talla", new() { Exact = true }).FillAsync("XL");
+            await page.GetByLabel("Precio (€)", new() { Exact = true }).FillAsync("29,95");
+            await page.GetByRole(AriaRole.Button, new() { Name = "Principal: Azul cielo", Exact = true }).ClickAsync();
+            await page.Locator(".garment-colors details summary").ClickAsync();
+            await page.GetByRole(AriaRole.Button, new() { Name = "Secundario: Blanco", Exact = true }).ClickAsync();
+            await page.GetByRole(AriaRole.Button, new() { Name = "Guardar información", Exact = true }).ClickAsync();
+            await Assertions.Expect(page.Locator(".garment-information")).ToContainTextAsync("XL");
+            await Assertions.Expect(page.GetByRole(AriaRole.Dialog)).ToHaveCountAsync(1);
+            await page.ReloadAsync();
+            var raw = await page.EvaluateAsync<string>("async () => { const m=await import('/js/wardrobe-indexeddb.js'); return await m.read(); }");
+            using var json = JsonDocument.Parse(raw);
+            var garment = json.RootElement.GetProperty("state").GetProperty("garments").GetProperty("W002");
+            Assert.Equal("XL", garment.GetProperty("size").GetString());
+            Assert.Equal("Azul cielo, Blanco", garment.GetProperty("colors").GetString());
+            Assert.Equal("Blanco", garment.GetProperty("secondaryColors").GetString());
+            Assert.Equal(before, garment.GetProperty("photos").GetRawText());
+            Assert.Contains(json.RootElement.GetProperty("outbox").EnumerateArray(), o => o.GetProperty("entityId").GetString() == "W002");
+        });
+    }
+
+    [Fact]
+    public async Task CancelAndDiscardDoNotApplyMetadata()
+    {
+        await WithStylePage(new(), async (page, context, host) =>
+        {
+            await EnsureGarmentCardsAsync(page); await page.Locator("#garment-W002").ClickAsync();
+            await page.GetByRole(AriaRole.Button, new() { Name = "Completar datos", Exact = true }).ClickAsync();
+            await page.GetByLabel("Talla", new() { Exact = true }).FillAsync("XXXL");
+            await page.GetByRole(AriaRole.Button, new() { Name = "Cancelar", Exact = true }).ClickAsync();
+            await page.GetByRole(AriaRole.Button, new() { Name = "Seguir editando", Exact = true }).ClickAsync();
+            await Assertions.Expect(page.GetByLabel("Talla", new() { Exact = true })).ToHaveValueAsync("XXXL");
+            await page.GetByRole(AriaRole.Button, new() { Name = "Cancelar", Exact = true }).ClickAsync();
+            await page.GetByRole(AriaRole.Button, new() { Name = "Descartar cambios", Exact = true }).ClickAsync();
+            await Assertions.Expect(page.Locator(".garment-information")).Not.ToContainTextAsync("XXXL");
+        });
+    }
+
+    [Fact]
+    public async Task StorageErrorPreservesDirtyForm()
+    {
+        await WithStylePage(new(), async (page, context, host) =>
+        {
+            await EnsureGarmentCardsAsync(page); await page.Locator("#garment-W002").ClickAsync();
+            await page.GetByRole(AriaRole.Button, new() { Name = "Completar datos", Exact = true }).ClickAsync();
+            await page.GetByLabel("Talla", new() { Exact = true }).FillAsync("XL");
+            await page.EvaluateAsync("""
+                () => {
+                    const original=IDBObjectStore.prototype.put;
+                    IDBObjectStore.prototype.put=function(value,...args) {
+                        if(this.name==='state' && value.id==='snapshot') throw new DOMException('Storage unavailable','QuotaExceededError');
+                        return original.call(this,value,...args);
+                    };
+                }
+                """);
+            await page.GetByRole(AriaRole.Button, new() { Name = "Guardar información", Exact = true }).ClickAsync();
+            await Assertions.Expect(page.GetByLabel("Talla", new() { Exact = true })).ToHaveValueAsync("XL");
+            await Assertions.Expect(page.GetByRole(AriaRole.Status).GetByText("No se guardó el cambio.", new() { Exact = false })).ToBeVisibleAsync();
+            var size = await page.EvaluateAsync<string>("async () => JSON.parse(await (await import('/js/wardrobe-indexeddb.js')).read()).state.garments.W002.size");
+            Assert.Equal("L",size);
+        });
+    }
+
+    [Fact]
+    public async Task EditingMetadataRequiresResolvingOutfitDraft()
+    {
+        await WithStylePage(new(), async (page, context, host) =>
+        {
+            await EnsureGarmentCardsAsync(page); await page.Locator("#garment-W002").ClickAsync(); await page.Locator("#garment-tab-outfit").ClickAsync();
+            await page.GetByLabel("Nombre del outfit").FillAsync("No perder mi conjunto");
+            await page.Locator("#garment-tab-information").ClickAsync();
+            await page.GetByRole(AriaRole.Button, new() { Name = "Completar datos", Exact = true }).ClickAsync();
+            await page.GetByRole(AriaRole.Button, new() { Name = "Seguir editando", Exact = true }).ClickAsync();
+            await Assertions.Expect(page.GetByLabel("Nombre del outfit")).ToHaveValueAsync("No perder mi conjunto");
+            await page.Locator("#garment-tab-information").ClickAsync();
+            await page.GetByRole(AriaRole.Button, new() { Name = "Completar datos", Exact = true }).ClickAsync();
+            await page.GetByRole(AriaRole.Button, new() { Name = "Descartar cambios", Exact = true }).ClickAsync();
+            await Assertions.Expect(page.GetByLabel("Talla", new() { Exact = true })).ToBeVisibleAsync();
+            await page.GetByRole(AriaRole.Button, new() { Name = "Cancelar", Exact = true }).ClickAsync();
+            await page.Locator("#garment-tab-outfit").ClickAsync();
+            await Assertions.Expect(page.GetByLabel("Nombre del outfit")).Not.ToHaveValueAsync("No perder mi conjunto");
+        });
+    }
+
+    [Fact]
+    public async Task RejectedEditCanBeReviewedAfterReload()
+    {
+        await WithStylePage(new(), async (page, context, host) =>
+        {
+            await page.EvaluateAsync("""
+                async deviceId => {
+                    const m=await import('/js/wardrobe-indexeddb.js'); const e=JSON.parse(await m.read());
+                    const source=e.state.garments.W002;
+                    const attempted={...source,size:'XL'}; const remote={...source,size:'M',version:2};
+                    const operationId='dddddddd-dddd-dddd-dddd-dddddddddddd';
+                    e.state.garments.W002=remote;
+                    e.state.changeReviews=[{operationId,detail:'conflict_lost',basePayloadJson:JSON.stringify(source),remotePayloadJson:JSON.stringify(remote),remoteVersion:2,remoteAbsenceConfirmed:false,
+                        attempted:{operationId,deviceId,entityKind:0,entityId:'W002',kind:0,baseVersion:1,clientChangedAtUtc:'2026-10-05T10:00:00+00:00',payloadJson:JSON.stringify(attempted)}}];
+                    await m.saveSnapshot(JSON.stringify(e.state),JSON.stringify(e.outbox));
+                }
+                """, host.DeviceId.ToString("D"));
+            await page.ReloadAsync(); await EnsureGarmentCardsAsync(page); await page.Locator("#garment-W002").ClickAsync();
+            await page.GetByRole(AriaRole.Button,new() {Name="Revisar información pendiente",Exact=true}).ClickAsync();
+            await Assertions.Expect(page.Locator(".garment-change-review")).ToContainTextAsync("XL");
+            await Assertions.Expect(page.Locator(".garment-change-review")).ToContainTextAsync("M");
+            await page.GetByRole(AriaRole.Button,new() {Name="Descartar mi intento",Exact=true}).ClickAsync();
+            await Assertions.Expect(page.Locator(".garment-change-review")).ToHaveCountAsync(0);
+            var count=await page.EvaluateAsync<int>("async()=>JSON.parse(await(await import('/js/wardrobe-indexeddb.js')).read()).state.changeReviews.length");
+            Assert.Equal(0,count);
+        });
+    }
+}

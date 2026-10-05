@@ -98,7 +98,7 @@ a { color: inherit; }
 .mode-menu button { display: flex; flex-direction: column; gap: .2rem; min-height: 44px; width: 100%; border: 0; border-radius: .65rem; background: transparent; color: #17221e; text-align: left; font: inherit; padding: .6rem .7rem; cursor: pointer; }
 .mode-menu button[aria-checked=true] { background: #e9f0eb; color: #21483d; }
 .mode-menu small { color: #617269; font-size: .8rem; }
-.editor-combination-bar .notice { margin: .6rem 0 0; font-size: .85rem; }
+.editor-combination-bar .notice { margin: .6rem 0 0; font-size: .85rem; max-height: min(6em,25dvh); overflow-y: auto; }
 .garment-modal .editor-combination-bar { bottom: 0; scroll-margin-bottom: 0; }
 .piece-picker { margin-top: 1rem; }
 .discard-guard { position: sticky; top: 0; z-index: 5; border: 2px solid #21483d; }
@@ -110,7 +110,7 @@ button:focus-visible, summary:focus-visible, a:focus-visible { outline: 3px soli
 @media (min-width: 48rem) { .editor-preview { grid-template-columns: repeat(4,minmax(0,1fr)); } .editor-combination-bar { bottom: .5rem; } .editor-save input, .editor-save button { scroll-margin-bottom: var(--editor-obstruction-height,11rem); } .piece-picker .garment-card { scroll-margin-bottom: max(var(--editor-obstruction-height,0px),15rem); } }
 :root { --ink: #17221e; --muted: #617269; --forest: #21483d; --forest-soft: #e9f0eb; --paper: #fffdf9; --line: #e8e1d5; --danger: #9b3e30; --sand: #f7f4ee; }
 body { color: var(--ink); }
-.app-header { gap: 1rem; }
+.app-header { gap: 1rem; flex-wrap: wrap; }
 .top-navigation { align-items: center; display: flex; gap: .3rem; }
 .top-navigation a { border-radius: 999px; color: #506057; font-size: .8rem; font-weight: 700; padding: .5rem .65rem; text-decoration: none; }
 .top-navigation a:hover, .top-navigation a:focus-visible { background: #e9f0eb; color: var(--forest); outline: none; }
@@ -121,7 +121,7 @@ body { color: var(--ink); }
 .button-danger { background: var(--danger); color: white; }
 .hero-actions, .library-actions { align-items: center; display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1.25rem; }
 .page-loading { align-items: center; color: var(--muted); display: flex; justify-content: center; min-height: 50vh; }
-.page-heading { align-items: end; display: flex; gap: 1.25rem; justify-content: space-between; margin: .5rem 0 1.5rem; }
+.page-heading { align-items: end; display: flex; flex-wrap: wrap; gap: 1.25rem; justify-content: space-between; margin: .5rem 0 1.5rem; }
 .page-heading > div { max-width: 44rem; }
 .page-heading h1 { font-size: clamp(2.3rem, 10vw, 5.2rem); letter-spacing: -.075em; line-height: .91; margin: .4rem 0 1rem; }
 .page-heading p:not(.eyebrow) { color: #506057; line-height: 1.6; margin: 0; max-width: 43rem; }
@@ -293,3 +293,64 @@ body { color: var(--ink); }
 
 .editor-layer-add { display: flex; align-items: center; justify-content: center; min-width: 0; padding: .65rem; border: 1px dashed var(--border, #dedbd2); border-radius: 1rem; }
 .editor-layer-add .button { white-space: normal; text-align: center; min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+
+/* Private garment detail: one dialog, with reading and editing kept separate. */
+.garment-detail-modal { --detail-padding: 1.1rem; scroll-padding-top: var(--detail-scroll-padding,1rem); }
+.garment-modal-head { background: var(--paper); position: sticky; top: calc(-1 * var(--detail-padding)); z-index: 4; margin: calc(-1 * var(--detail-padding)) calc(-1 * var(--detail-padding)) 0; padding: var(--detail-padding); border-bottom: 1px solid var(--line); }
+.detail-header-scrolls .garment-modal-head { position: static; }
+.garment-modal-head .modal-header > div { min-width: 0; overflow-wrap: anywhere; }
+.garment-modal-head .icon-button { min-height: 44px; min-width: 44px; flex: none; }
+.garment-tabs { display: flex; gap: .25rem; border-radius: .9rem; padding: .25rem; margin-top: .7rem; background: #edeee8; }
+.garment-tabs button { flex: 1; min-width: 0; min-height: 44px; border: 0; border-radius: .7rem; padding: .65rem .4rem; background: transparent; color: var(--muted); font: inherit; cursor: pointer; }
+.garment-tabs button[aria-selected="true"] { color: var(--ink); background: var(--paper); box-shadow: 0 1px 5px #17221e1a; }
+.information-heading, .metadata-actions { display: flex; gap: .65rem; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+.information-group { border-top: 1px solid var(--line); padding: 1rem 0; }
+.information-group h3 { font-size: 1rem; margin: 0 0 .6rem; }
+.garment-information .garment-details { margin-top: .5rem; }
+.garment-detail-modal dd, .garment-notes { overflow-wrap: anywhere; }
+.garment-notes { white-space: pre-wrap; }
+.usage-grid { display: grid; gap: .7rem; grid-template-columns: repeat(2,minmax(0,1fr)); }
+.usage-grid div { background: var(--forest-soft); padding: .85rem; border-radius: .8rem; }
+.usage-grid dt { color: var(--muted); font-size: .8rem; }
+.usage-grid dd { font-size: 1.3rem; margin: .3rem 0 0; font-weight: 650; }
+.field-help, .color-legacy { font-size: .85rem; color: var(--muted); line-height: 1.5; }
+.field-error { font-size: .85rem; color: var(--danger); }
+.color-role { margin: .65rem 0 .3rem; font-size: .8rem; color: var(--muted); }
+.color-palette, .choice-chips { display: flex; flex-wrap: wrap; gap: .45rem; }
+.color-chip { display: inline-flex; align-items: center; gap: .45rem; border: 1px solid var(--line); background: var(--paper); color: var(--ink); border-radius: 999px; padding: .4rem .65rem; font: inherit; font-size: .85rem; min-height: 44px; max-width: 100%; overflow-wrap: anywhere; }
+button.color-chip { cursor: pointer; }
+.color-chip i { width: 1.3rem; height: 1.3rem; flex: none; border-radius: .45rem; background: var(--swatch); box-shadow: inset 0 0 0 1px #17221e20; }
+.color-chip[aria-pressed="true"], .choice-chips [aria-pressed="true"] { border-color: var(--forest); background-color: var(--forest-soft); box-shadow: inset 0 0 0 1px var(--forest); }
+.color-chip:disabled { opacity: .5; cursor: default; }
+.additional-photos { display: grid; grid-template-columns: repeat(auto-fit,minmax(6rem,1fr)); gap: .65rem; margin: .75rem 0; }
+.photo-thumbnail { display: grid; gap: .3rem; border: 1px solid var(--line); background: var(--paper); border-radius: .75rem; padding: .4rem; color: var(--ink); font: inherit; min-width: 0; cursor: pointer; }
+.garment-detail-modal summary, .garment-detail-modal .text-button, .garment-detail-modal .filter-chip, .garment-detail-modal .button { min-height: 44px; }
+.garment-detail-modal summary { display: flex; align-items: center; cursor: pointer; }
+.garment-metadata-editor { padding-top: .65rem; }
+.garment-metadata-editor fieldset { min-width: 0; margin: 0; padding: .85rem 0; border: 0; border-bottom: 1px solid var(--line); }
+.garment-metadata-editor legend { font-weight: 650; padding-top: .65rem; }
+.metadata-fields { display: grid; gap: .75rem; grid-template-columns: repeat(2,minmax(0,1fr)); }
+.metadata-input { display: grid; gap: .35rem; align-content: start; min-width: 0; }
+.garment-metadata-editor label { display: grid; gap: .35rem; margin-top: .5rem; font-size: .85rem; }
+.garment-metadata-editor input, .garment-metadata-editor textarea { width: 100%; min-width: 0; min-height: 44px; border: 1px solid #cbd4cb; border-radius: .6rem; padding: .65rem; background: #fff; color: var(--ink); font: inherit; }
+.garment-metadata-editor input:focus-visible, .garment-metadata-editor textarea:focus-visible { outline: 3px solid #597f6d; outline-offset: 2px; }
+.metadata-actions { margin-top: 1rem; position: sticky; bottom: 0; padding: .65rem 0; background: var(--paper); border-top: 1px solid var(--line); }
+.metadata-actions .button { flex: 1; white-space: normal; }
+.garment-detail-modal .discard-guard { position: static; }
+.review-field { border-bottom: 1px solid var(--line); padding: .65rem 0; }
+.review-field h4 { margin: 0; }
+.review-field dl { display: grid; gap: .5rem; grid-template-columns: repeat(3,minmax(0,1fr)); margin: .4rem 0; }
+.review-field dt { font-size: .75rem; color: var(--muted); }
+.review-field dd { margin: .25rem 0 0; font-size: .85rem; }
+.review-outfit-pieces { display: grid; grid-template-columns: repeat(auto-fit,minmax(5rem,1fr)); gap: .5rem; }
+.review-outfit-pieces > div { min-width: 0; overflow-wrap: anywhere; }
+.other-change-reviews summary, .pending-garment-reviews summary { min-height: 44px; cursor: pointer; padding: .65rem 0; overflow-wrap: anywhere; }
+.other-change-reviews .text-button { min-height: 44px; }
+@media (max-width: 26rem) {
+  .garment-detail-modal { --detail-padding: .85rem; }
+  .metadata-fields, .review-field dl { grid-template-columns: 1fr; }
+}
+@media (max-height: 520px) {
+  .garment-modal-head, .garment-detail-modal .metadata-actions { position: static; }
+  .garment-detail-modal { scroll-padding-top: 1rem; }
+}

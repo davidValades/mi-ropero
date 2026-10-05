@@ -6,7 +6,7 @@ using Wardrobe.Web.Sync;
 
 namespace Wardrobe.Web.State;
 
-public sealed class PwaWardrobeState(ILocalWardrobeStore local, WebSyncClient sync, TimeProvider? timeProvider = null)
+public sealed partial class PwaWardrobeState(ILocalWardrobeStore local, WebSyncClient sync, TimeProvider? timeProvider = null, IClientDateProvider? clientDateProvider = null)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;

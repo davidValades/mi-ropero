@@ -50,6 +50,7 @@ builder.Services.AddScoped<IdentityApplicationService>(sp => new IdentityApplica
     sp.GetRequiredService<ITokenGenerator>(),
     RequireConfiguration(builder.Configuration, "Security:BootstrapTokenHash")));
 builder.Services.AddScoped<SyncApplicationService>();
+builder.Services.AddSingleton(new WardrobeCalendarSettings(builder.Configuration["Wardrobe:TimeZoneId"] ?? "Europe/Madrid"));
 builder.Services.AddScoped<DeviceSessionService>();
 builder.Services.AddScoped<IDeviceSessionReader>(sp => sp.GetRequiredService<DeviceSessionService>());
 builder.Services.AddScoped<IDeviceSessionIssuer>(sp => sp.GetRequiredService<DeviceSessionService>());

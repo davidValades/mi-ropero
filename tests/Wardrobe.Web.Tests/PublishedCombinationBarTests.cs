@@ -26,7 +26,7 @@ public sealed partial class PublishedPwaOfflineTests
             {
                 await page.GetByRole(AriaRole.Button, new() { Name = "Ver todo", Exact = true }).ClickAsync();
                 await page.Locator("#garment-W002").ClickAsync();
-                await page.GetByRole(AriaRole.Button, new() { Name = "Crear outfit con esta prenda" }).ClickAsync();
+                await page.GetByRole(AriaRole.Tab, new() { Name = "Conjunto", Exact = true }).ClickAsync();
             }
             else await OpenStyleCreator(page, host);
 
@@ -117,7 +117,7 @@ public sealed partial class PublishedPwaOfflineTests
             {
                 await page.GetByRole(AriaRole.Button, new() { Name = "Ver todo", Exact = true }).ClickAsync();
                 await page.Locator("#garment-W002").ClickAsync();
-                await page.GetByRole(AriaRole.Button, new() { Name = "Crear outfit con esta prenda" }).ClickAsync();
+                await page.GetByRole(AriaRole.Tab, new() { Name = "Conjunto", Exact = true }).ClickAsync();
             }
             else await OpenStyleCreator(page, host);
             if (largeText) await page.EvaluateAsync("document.documentElement.style.fontSize = '200%'");

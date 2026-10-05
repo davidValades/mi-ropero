@@ -105,7 +105,10 @@ public sealed class IndexedDbWardrobeStore : ILocalWardrobeStore, IAsyncDisposab
         IReadOnlyDictionary<string, GarmentSnapshot> Garments,
         IReadOnlyDictionary<string, OutfitSnapshot> Outfits,
         string[]? FavoriteItemIds,
-        IReadOnlyList<WearSnapshot> WearHistory)
+        IReadOnlyList<WearSnapshot> WearHistory,
+        IReadOnlyDictionary<Guid, string>? PendingBasePayloads = null,
+        IReadOnlyDictionary<string, long>? WearVersions = null,
+        IReadOnlyList<LocalChangeReview>? ChangeReviews = null)
     {
         public static PersistedState From(LocalWardrobeState state) => new(
             state.Cursor,
@@ -114,7 +117,7 @@ public sealed class IndexedDbWardrobeStore : ILocalWardrobeStore, IAsyncDisposab
             state.Garments,
             state.Outfits,
             state.FavoriteItemIds.OrderBy(id => id, StringComparer.Ordinal).ToArray(),
-            state.WearHistory);
+            state.WearHistory, state.PendingBasePayloads, state.WearVersions, state.ChangeReviews);
 
         public LocalWardrobeState ToLocalState(IReadOnlyList<SyncOperation> outbox) => new(
             Cursor,
@@ -124,6 +127,11 @@ public sealed class IndexedDbWardrobeStore : ILocalWardrobeStore, IAsyncDisposab
             Outfits ?? new Dictionary<string, OutfitSnapshot>(StringComparer.Ordinal),
             new HashSet<string>(FavoriteItemIds ?? [], StringComparer.Ordinal),
             WearHistory ?? [],
-            outbox);
+            outbox)
+        {
+            PendingBasePayloads = PendingBasePayloads ?? new Dictionary<Guid, string>(),
+            WearVersions = WearVersions ?? new Dictionary<string, long>(StringComparer.Ordinal),
+            ChangeReviews = ChangeReviews ?? []
+        };
     }
 }

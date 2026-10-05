@@ -1,0 +1,76 @@
+@using System.Globalization
+@inject IMediaCache MediaCache
+@inject PwaWardrobeState Wardrobe
+@implements IDisposable
+<div class="garment-information">
+    <div class="detail-studio"><StudioPhoto Photo="@(Garment.Photos.FirstOrDefault(p => p.Role == PhotoRole.Front))" Alt="@($"Foto de estudio de {Title}")" /></div>
+    <div class="information-heading"><span class="eyebrow">@Garment.Id</span><button class="text-button" type="button" disabled="@(IsBusy || Garment.IsDeleted)" @onclick="OnEdit">@(MissingData ? "Completar datos" : "Editar información")</button></div>
+    @if (Garment.IsDeleted) { <p class="notice">Esta prenda se ha eliminado. Puedes revisar los cambios que quedaron pendientes.</p> }
+    <section class="information-group"><h3>Tu prenda</h3><dl class="garment-details">
+        @foreach (var field in Identity.Where(x => !string.IsNullOrWhiteSpace(x.Value))) { <div><dt>@field.Label</dt><dd>@field.Value</dd></div> }
+    </dl></section>
+    <section class="information-group"><h3>Color y características</h3>
+        <GarmentColorPicker Selection="@(GarmentColorSelection.From(Garment))" ReadOnly="true" />
+        <dl class="garment-details">@foreach (var field in Features.Where(x => !string.IsNullOrWhiteSpace(x.Value))) { <div><dt>@field.Label</dt><dd>@field.Value</dd></div> }</dl>
+    </section>
+    @if (!string.IsNullOrWhiteSpace(Garment.Season) || !string.IsNullOrWhiteSpace(Garment.Uses))
+    {
+        <section class="information-group"><h3>Cuándo usarla</h3><dl class="garment-details">
+            @if (!string.IsNullOrWhiteSpace(Garment.Season)) { <div><dt>Estación</dt><dd>@Garment.Season</dd></div> }
+            @if (!string.IsNullOrWhiteSpace(Garment.Uses)) { <div><dt>Ocasión</dt><dd>@Garment.Uses</dd></div> }
+        </dl></section>
+    }
+    <section class="information-group"><h3>Compra y conservación</h3><dl class="garment-details">
+        @if (Garment.Price is { } price) { <div><dt>Precio</dt><dd>@Money(price)</dd></div> }
+        @if (Garment.PurchaseYear is { } year) { <div><dt>Año de compra</dt><dd>@year</dd></div> }
+        <div><dt>Estado</dt><dd>@GarmentLabels.Condition(Garment.Condition)</dd></div>
+        <div><dt>Disponibilidad</dt><dd>@GarmentLabels.Availability(Garment.Availability)</dd></div>
+    </dl></section>
+    <section class="information-group garment-usage" aria-label="Uso de la prenda"><h3>Lo que la aprovechas</h3>
+        <dl class="usage-grid"><div><dt>Días de uso</dt><dd data-wear-count>@Stats.Count</dd></div><div><dt>Coste por uso</dt><dd data-cost-per-wear>@(Stats.CostPerWear is { } cost ? Money(cost) : "Sin calcular")</dd></div></dl>
+        <p>Último uso: @(Stats.LastWorn?.ToString("d MMM yyyy", Spanish) ?? "Aún sin registrar")</p>
+        @if (Stats.CostPerWear is null) { <p class="field-help">@(Garment.Price is null ? "Añade el precio para calcular el coste por uso." : "Registra el primer uso para calcularlo.")</p> }
+        @if (WornToday)
+        { <p class="usage-today">✓ Registrada hoy</p><button type="button" class="text-button" disabled="@IsBusy" @onclick="() => OnWearChanged.InvokeAsync(false)">Deshacer uso de hoy</button> }
+        else
+        { <button type="button" class="button button-primary" disabled="@(IsBusy || Garment.IsDeleted || Garment.Availability != Availability.Available)" @onclick="() => OnWearChanged.InvokeAsync(true)">La he usado hoy</button> }
+    </section>
+    @if (!string.IsNullOrWhiteSpace(Garment.Notes)) { <details class="information-group"><summary>Notas y detalles</summary><p class="garment-notes">@Garment.Notes</p></details> }
+    @if (Garment.Photos.Any(p => p.Role != PhotoRole.Front))
+    {
+        <details class="information-group"><summary>Otras fotos</summary><div class="additional-photos">
+            @foreach (var photo in Garment.Photos.Where(p => p.Role != PhotoRole.Front))
+            { <button type="button" class="photo-thumbnail" @onclick="() => LoadDetailAsync(photo)"><StudioPhoto Photo="photo" Alt="@GarmentLabels.Photo(photo.Role)" /><span>@GarmentLabels.Photo(photo.Role)</span></button> }
+        </div>
+        @if (_detailUrl is not null) { <img class="detail-secondary-photo" src="@_detailUrl" alt="Foto adicional de @Title" /> }
+        @if (_mediaError is not null) { <p role="status">@_mediaError</p> }
+        </details>
+    }
+</div>
+@code {
+    [Parameter, EditorRequired] public GarmentSnapshot Garment { get; set; } = default!;
+    [Parameter, EditorRequired] public WearStats Stats { get; set; } = default!;
+    [Parameter] public DateOnly Today { get; set; }
+    [Parameter] public bool IsBusy { get; set; }
+    [Parameter] public EventCallback OnEdit { get; set; }
+    [Parameter] public EventCallback<bool> OnWearChanged { get; set; }
+    private static readonly CultureInfo Spanish = CultureInfo.GetCultureInfo("es-ES");
+    private string? _detailUrl, _mediaError;
+    private int _generation;
+    private string Title => string.Join(" ", new[] { Garment.Brand, Garment.Model }.Where(x => !string.IsNullOrWhiteSpace(x))) is { Length: > 0 } title ? title : Garment.Category;
+    private bool MissingData => Garment.Size is null || Garment.Brand is null || Garment.Price is null || Garment.Materials is null || Garment.Colors is null;
+    private bool WornToday => Wardrobe.Local.WearHistory.Any(w => w.ItemId == Garment.Id && w.Date == Today && !w.IsDeleted);
+    private (string Label, string? Value)[] Identity => [("Marca", Garment.Brand), ("Modelo", Garment.Model), ("Tipo", Garment.Category), ("Subcategoría", Garment.Subcategory), ("Talla", Garment.Size)];
+    private (string Label, string? Value)[] Features => [("Tejido", Garment.Materials), ("Corte", Garment.Fit),
+        ("Mangas", Garment.SleeveLength == SleeveLength.Unknown ? null : GarmentLabels.Sleeve(Garment.SleeveLength)),
+        ("Estilo", Garment.StyleProfile == GarmentStyleProfile.Unknown ? null : GarmentStyle.Label(Garment.StyleProfile))];
+    private static string Money(decimal value) => value.ToString("N2", Spanish) + " €";
+    private async Task LoadDetailAsync(PhotoSnapshot photo)
+    {
+        _detailUrl = _mediaError = null; var generation = ++_generation;
+        var availability = await MediaCache.EnsureAsync(photo, MediaDemand.OpenDetail, CancellationToken.None);
+        var url = availability.IsAvailableOffline ? await MediaCache.GetCachedObjectUrlAsync(photo, MediaDemand.OpenDetail, CancellationToken.None) : null;
+        if (generation == _generation) { _detailUrl = url; _mediaError = availability.Error; }
+    }
+    public void Dispose() => _generation++;
+}

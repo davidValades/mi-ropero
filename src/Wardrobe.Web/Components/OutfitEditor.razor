@@ -108,11 +108,12 @@
     private bool _error, _saving, _changed;
     private IReadOnlyList<GarmentSnapshot> RepairCandidates => Wardrobe.Local.Garments.Values.Where(g => _session.RequiredRepairGroup is null || OutfitSlots.Resolve(g.Category) == _session.RequiredRepairGroup).ToArray();
     protected override void OnParametersSet() { if (!ReferenceEquals(_input, Session)) { _input = Session; _session = Session; _editing = null; _message = null; _changed = false; } }
+    [Parameter] public bool AutoFocus { get; set; } = true;
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         await Javascript.InvokeVoidAsync("wardrobeUi.prepareCombinationBar", IdPrefix + "-editor");
         if (_pendingFocus is { } focus) { _pendingFocus = null; await Javascript.InvokeVoidAsync("wardrobeUi.focusById", focus); }
-        else if (firstRender) await Javascript.InvokeVoidAsync("wardrobeUi.focusWithinDialogById", IdPrefix + "-editor");
+        else if (firstRender && AutoFocus) await Javascript.InvokeVoidAsync("wardrobeUi.focusWithinDialogById", IdPrefix + "-editor");
     }
     public async ValueTask DisposeAsync() => await Javascript.InvokeVoidAsync("wardrobeUi.releaseCombinationBar", IdPrefix + "-editor");
     public async Task<bool> RequestLeaveAsync()
