@@ -405,3 +405,28 @@ button.color-chip { cursor: pointer; }
   .today-outfit-modal .editor-combination-bar { position: static; }
   .today-outfit-modal .editor-save input, .today-outfit-modal .editor-save button { scroll-margin-bottom: 0; }
 }
+/* Read-only colour gaps: separate from real wardrobe items and saved outfits. */
+.wardrobe-gap-ideas { margin-top: 2rem; }
+.gap-cards { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,280px),1fr)); gap: 1rem; }
+.gap-idea-card { background: var(--surface,#fffdf9); border: 1px solid var(--line,#e4e0d8); border-radius: 20px; padding: 1.1rem; min-width: 0; }
+.gap-candidate { display: flex; align-items: center; gap: .7rem; }
+.gap-candidate h3 { font-size: 1.1rem; margin: .2rem 0; }
+.gap-swatch { width: 36px; height: 36px; flex: 0 0 36px; border-radius: 50%; border: 1px solid #0002; }
+.gap-preview, .gap-example-pieces { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: .4rem; }
+.gap-preview { margin: .7rem 0; }
+.gap-preview .garment-image-frame { aspect-ratio: 4/5; border-radius: 10px; }
+.gap-actions { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: .8rem; }
+.gap-actions button, .gap-example-pieces button, .gap-review button { min-height: 44px; }
+.gap-status { color: var(--muted,#69736c); }
+.gap-hypothetical { display: grid; justify-items: center; gap: .5rem; padding: 1rem; background: #f3f0e9; border-radius: 18px; margin: 1rem 0; }
+.gap-hypothetical svg { width: 100px; height: 100px; stroke: #0002; }
+.gap-hypothetical span { font-size: .85rem; }
+.gap-example { margin: 1rem 0; }
+.gap-example-pieces { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.gap-example-pieces button { border: 1px solid var(--line,#e4e0d8); background: transparent; border-radius: 12px; padding: .3rem; color: inherit; min-width: 0; }
+.gap-example-pieces .garment-image-frame { aspect-ratio: 4/5; }
+.gap-example-pieces span { overflow-wrap: anywhere; }
+.gap-review { margin-top: 1rem; }
+.gap-review summary { cursor: pointer; min-height: 44px; padding: .7rem 0; }
+.gap-review button { display: block; }
+.gap-idea-modal { overscroll-behavior: contain; }

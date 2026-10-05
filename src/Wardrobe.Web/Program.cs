@@ -33,5 +33,6 @@ builder.Services.AddScoped<IWeatherClient>(services => new OpenMeteoWeatherClien
     new HttpClient { Timeout = TimeSpan.FromSeconds(10) }, services.GetRequiredService<TimeProvider>()));
 builder.Services.AddScoped<TodayWeatherState>();
 builder.Services.AddScoped<TodayOutfitService>();
+builder.Services.AddScoped<WardrobeGapState>();
 
 await builder.Build().RunAsync();
