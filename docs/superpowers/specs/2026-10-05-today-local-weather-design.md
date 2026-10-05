@@ -2,7 +2,7 @@
 
 Fecha: 2026-10-05. Base de entrega comprobada: `main`, `7eddb3b`. La copia aislada conserva el diseño previo y la misma corrección de pruebas; los cambios nativos preexistentes quedan fuera.
 
-Estado: David aprobó el diseño conversacional mediante «adelante»: actualización de ubicación al abrir Hoy después de activarla, ciudad manual como alternativa, tiempo, dos o tres propuestas visuales y funcionamiento offline honesto. Después de publicar la corrección técnica pidió implementar Hoy y añadir sugerencias de compra de colores que ayuden a combinar. Esta ampliación recoge esa intención; se asumen ideas de tipo de prenda/color, no productos de tiendas. El documento actualizado está pendiente de revisión escrita. No hay implementación, nuevas pruebas funcionales ni publicación de Hoy.
+Estado: David aprobó el diseño conversacional mediante «adelante»: actualización de ubicación al abrir Hoy después de activarla, ciudad manual como alternativa, tiempo, dos o tres propuestas visuales y funcionamiento offline honesto. Después de publicar la corrección técnica pidió implementar Hoy y añadir sugerencias de compra de colores que ayuden a combinar. Aprobó esta especificación escrita mediante «sí» el 2026-10-05. Las ideas de compra son de tipo de prenda/color, no productos de tiendas. La ejecución nativa elegida previamente se conserva. No hay implementación, nuevas pruebas funcionales ni publicación de Hoy.
 
 ## 1. Intención y alcance
 
@@ -222,9 +222,9 @@ Las pruebas simulan localización y HTTP; no acceden al GPS real del usuario ni 
 
 ## 12. Aprobación y handoff
 
-Esta especificación registra el diseño conversacional de Hoy y la ampliación solicitada para sugerencias de compra; está pendiente de revisión escrita por David. Autoubicación significa que la aplicación la consultará después de que David la active en la interfaz y conceda el permiso, no autorización para que el agente consulte su GPS ahora.
+Esta especificación registra el diseño conversacional de Hoy y la ampliación solicitada para sugerencias de compra; David la aprobó por escrito el 2026-10-05. Autoubicación significa que la aplicación la consultará después de que David la active en la interfaz y conceda el permiso, no autorización para que el agente consulte su GPS ahora.
 
-Tras aprobar este archivo se redactará el plan de implementación y se elegirá su ejecución. No se empieza código de producto, instalación, alta externa o llamadas de ubicación antes de ese paso. El diseño y su commit local no publican Hoy ni modifican la aplicación actualmente utilizada.
+Tras aprobar este archivo se redactarán y revisarán los planes de implementación, conservando la ejecución nativa ya elegida. No se empieza código de producto, instalación, alta externa o llamadas de ubicación antes de esa revisión. El diseño y su commit local no publican Hoy ni modifican la aplicación actualmente utilizada.
 
 Integración en main y publicación serán una decisión posterior a la verificación de este bloque; no se utiliza la autorización de la entrega de ficha anterior como permiso indefinido para desplegar cambios nuevos. Se conserva toda modificación preexistente ajena a Hoy.
 
@@ -235,8 +235,8 @@ Seguimiento del diseño:
 - [x] Registrar la aprobación de la opción automática después de activarla.
 - [x] Escribir y revisar esta especificación: alcance, privacidad, offline, integración y criterios verificables.
 - [x] Ampliar el diseño con ideas de compra cromáticas opcionales, reglas de duplicados, beneficio comprobable y ejemplos hipotéticos no guardables.
-- [ ] David revisa y aprueba la especificación escrita.
-- [ ] Redactar el plan y someterlo a revisión, con elección del método de ejecución.
+- [x] David revisa y aprueba la especificación escrita.
+- [ ] David revisa los planes de implementación; se conserva el método de ejecución nativa.
 
 ## Fuentes de la integración
 
