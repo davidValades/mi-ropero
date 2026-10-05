@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using Wardrobe.Web.Today;
 
 namespace Wardrobe.Web.Tests;
 
@@ -28,4 +29,51 @@ internal static class TodayFixtures
          "daily_units":{"time":"iso8601","temperature_2m_min":"°C","temperature_2m_max":"°C","precipitation_probability_max":"%"},
          "daily":{"time":["2026-10-05"],"temperature_2m_min":[13],"temperature_2m_max":[25],"precipitation_probability_max":[20]}}
         """;
+}
+
+internal sealed class TodayBrowser : IWeatherBrowser
+{
+    public bool Online { get; set; } = true;
+    public int PositionCalls { get; private set; }
+    public GeoLocationResult Position { get; set; } = new(new(40.4, -3.7), null);
+    public TaskCompletionSource<GeoLocationResult>? Pending { get; set; }
+    public Task<GeoLocationResult> GetPositionAsync(CancellationToken ct) { PositionCalls++; return Pending?.Task ?? Task.FromResult(Position); }
+    public Task<DateOnly?> GetDateAsync(string? zone, DateTimeOffset instant, CancellationToken ct) => Task.FromResult<DateOnly?>(zone == "invalid" ? null : new(2026, 10, 5));
+    public Task<bool> IsOnlineAsync(CancellationToken ct) => Task.FromResult(Online);
+}
+internal sealed class TodayClient : IWeatherClient
+{
+    public int Calls { get; private set; }
+    public TaskCompletionSource<ForecastSnapshot>? Pending { get; set; }
+    public string Zone { get; set; } = "Europe/Madrid";
+    public TaskCompletionSource<IReadOnlyList<CityChoice>>? PendingCities { get; set; }
+    public Task<ForecastSnapshot> GetForecastAsync(WeatherArea area, CancellationToken ct)
+    {
+        Calls++;
+        return Pending?.Task ?? Task.FromResult(new ForecastSnapshot(area, new(2026, 10, 5), Zone, new TodayClock().Now, 21, 20, 13, 25, 0, 10, 20));
+    }
+    public Task<IReadOnlyList<CityChoice>> SearchCitiesAsync(string query, CancellationToken ct) => PendingCities?.Task ?? Task.FromResult<IReadOnlyList<CityChoice>>([]);
+}
+internal sealed class TodayStore : ITodayWeatherStore
+{
+    public TodayWeatherRecord Record { get; set; } = new(1, null, 0, WeatherSelection.None, null);
+    public bool FailWrites { get; set; }
+    public int Writes { get; private set; }
+    public event Action? Invalidated;
+    public void Invalidate() => Invalidated?.Invoke();
+    public Task<TodayWeatherRecord> ReadAsync(Guid id, CancellationToken ct) => Task.FromResult(Record with { DeviceId = id });
+    public Task<TodayWeatherRecord?> ChangeSelectionAsync(Guid id, long gen, WeatherSelection next, CancellationToken ct)
+    {
+        if (FailWrites) throw new IOException();
+        if (Record.Generation != gen) return Task.FromResult<TodayWeatherRecord?>(null);
+        Record = Record with { DeviceId = id, Generation = gen + 1, Selection = next, Forecast = Record.Selection.Area?.Cell == next.Area?.Cell ? Record.Forecast : null };
+        return Task.FromResult<TodayWeatherRecord?>(Record);
+    }
+    public Task<bool> TrySaveForecastAsync(Guid id, long gen, WeatherSelection selection, ForecastSnapshot forecast, CancellationToken ct)
+    {
+        if (FailWrites) throw new IOException();
+        if (gen != Record.Generation || selection != Record.Selection) return Task.FromResult(false);
+        Writes++; Record = Record with { Forecast = forecast }; return Task.FromResult(true);
+    }
+    public Task<TodayWeatherRecord?> ForgetAsync(Guid id, long gen, CancellationToken ct) => ChangeSelectionAsync(id, gen, WeatherSelection.None, ct);
 }
