@@ -4,7 +4,7 @@ Fecha: 2026-10-05. Rama de trabajo: `design/layered-outfits-showcase`, base `60b
 
 ## Estado
 
-Implementación preparada en la copia aislada; **aceptación funcional pendiente**. El 2026-10-05 David autorizó expresamente fusionar y publicar antes de continuar. Se prepara una rama remota mediante el conector de GitHub, excluyendo los cambios nativos sin commit, para ejecutar allí la suite normal y las fixtures publicadas antes de fusionar. No se elude la restricción del índice Git común. Este estado no declara todavía una fusión ni una publicación realizadas.
+Implementación verificada y fusionada en `main` como `0b76f8c` tras la autorización de David y el cambio a acceso pleno. Vercel publicó esa versión correctamente. La comprobación de producción detectó un fallo de arranque en Render por ausencia de `Europe/Madrid` en la imagen Alpine; la API anterior permanece activa. La publicación conjunta sigue pendiente de corregir y verificar ese contenedor. Los intentos bloqueados de las secciones históricas no describen el estado actual.
 
 La autorización anterior para continuar con comprobaciones estáticas no convertía las pruebas no ejecutadas en pruebas aprobadas. La nueva autorización incluye integración y publicación, sujetas a las comprobaciones funcionales en GitHub; no cambia la evidencia histórica que se documenta a continuación.
 
@@ -29,6 +29,14 @@ Tras el cambio de permisos indicado por David, las restricciones de MSBuild/test
 - Smoke sintético de estilo/escritorio aprobado. La comprobación ampliada del bloque nativo sin commit queda fuera y conserva el fallo preexistente nombrado arriba; no se declara aprobado ese bloque.
 
 Resultados bajo `.superpowers/sdd/2026-10-05-garment-detail-information-outfit/FinalResults/`. David ya autorizó integración/publicación; se procede a fusionar solo los archivos propios y los commits anteriores aprobados. El despliegue se comprobará después en Vercel y Render, sin modificar credenciales, inventario ni esquema.
+
+### Corrección de empaquetado detectada al publicar
+
+- Fusión fast-forward en el checkout principal y push de `main` confirmados para `0b76f8c`. Build del árbol integrado: 0 errores/advertencias; regresiones no browser: 539/539; smoke sintético de escritorio `--style-check`: exit 0.
+- Vercel READY y workflow `37293031748` completado correctamente. Integridad de CSS/JS y WASM frontal verificada contra el commit. Render `dep-db1n7abtqb8s739hcb50` falló al arrancar: `TimeZoneNotFoundException`, archivo `/usr/share/zoneinfo/Europe/Madrid` inexistente. No se declara publicación completa por un frontend READY.
+- Prueba nueva del Dockerfile real, con SQLite/almacenamiento desechables y sin credenciales de producción: RED observado, reproduciendo exactamente ese error. Se instala únicamente `tzdata` en la imagen runtime; no se cambia el calendario aprobado ni se oculta el fallo con UTC. La prueba también exige los desfases reales de invierno y verano, y se añade al CI Linux.
+- No se alteran Supabase, credenciales, esquema ni inventario. El contenedor de prueba usa un nombre único y se elimina al terminar, junto con su imagen; no se ejecuta ningún prune global.
+- GREEN observado después de instalar `tzdata`: arranque real saludable y desfases `+0100` en enero / `+0200` en julio. Repetición conjunta Node: 5/5. Regresiones .NET no browser repetidas después del cambio: 539/539, sin fallos/omisiones. Esta corrección solo cambia empaquetado/CI/documentación; la suite completa 630/630 previa sigue siendo la evidencia funcional del código de la ficha.
 
 ## Alcance escrito
 

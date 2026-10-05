@@ -22,3 +22,9 @@ Set the final Vercel production host before entering passkey values:
 - `Storage__S3__Bucket`, `Storage__S3__Region`, `Storage__S3__ServiceUrl`, `AWS_ACCESS_KEY_ID`, and `AWS_SECRET_ACCESS_KEY`: values from the private bucket's S3 settings.
 
 The Blueprint keeps `Database__ApplyMigrationsOnStart=false`. Do not change it until the project, connection string, and backup have been verified. Do not run catalog sync as part of creating this service. Render Free can spin down after inactivity; the first request may be delayed. The local desktop catalog remains unchanged by this setup.
+
+## Verify the production container
+
+The Alpine runtime installs `tzdata`: the API validates `Europe/Madrid` at startup and needs the real winter/summer timezone rules. Do not replace that zone with UTC or a fixed offset to hide a missing runtime dependency.
+
+Run `node --test deploy/oracle-free/runtime.test.mjs` from the repository root with Docker running. This builds the real production Dockerfile, starts the API with disposable SQLite/filesystem storage, checks `/health`, and verifies Madrid's January/July offsets. It needs no production credentials and removes only its own named test container/image. The Linux CI job runs the same check.

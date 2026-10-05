@@ -17,7 +17,8 @@ RUN dotnet publish src/Wardrobe.Api/Wardrobe.Api.csproj \
 FROM mcr.microsoft.com/dotnet/aspnet:10.0-alpine AS runtime
 WORKDIR /app
 COPY --from=build /out/ ./
-RUN mkdir -p /var/lib/wardrobe/photos \
+RUN apk add --no-cache tzdata \
+    && mkdir -p /var/lib/wardrobe/photos \
     && chown -R "$APP_UID":"$APP_UID" /var/lib/wardrobe
 ENV ASPNETCORE_URLS=http://+:8080 \
     ASPNETCORE_ENVIRONMENT=Production \
