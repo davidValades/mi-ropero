@@ -20,6 +20,7 @@ internal sealed class PublishedPwaHost : IAsyncDisposable
     private readonly string _temporaryRoot;
     private readonly Process _process;
     private readonly ConcurrentQueue<string> _serverLog;
+    private bool _processStopped;
 
     private PublishedPwaHost(string temporaryRoot, Process process, ConcurrentQueue<string> serverLog, string url, string sessionToken, Guid deviceId)
     {
@@ -38,10 +39,12 @@ internal sealed class PublishedPwaHost : IAsyncDisposable
     public string SecondSessionToken => "test-second-session-only-token";
     public string ServerDiagnostics => string.Join(Environment.NewLine, _serverLog);
 
-    public static async Task<PublishedPwaHost> StartAsync(Dictionary<string, GarmentStyleProfile>? profiles = null)
+    public static async Task<PublishedPwaHost> StartAsync(Dictionary<string, GarmentStyleProfile>? profiles = null,
+        Func<PublishedPwaHost, Task>? checkHealth = null, Func<string, Task>? deleteTemporaryRoot = null)
     {
         var root = Path.Combine(Path.GetTempPath(), "wardrobe-pwa-test-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
+        PublishedPwaHost? host = null;
         try
         {
             var publishRoot = Path.Combine(root, "published");
@@ -58,26 +61,82 @@ internal sealed class PublishedPwaHost : IAsyncDisposable
             var url = $"http://127.0.0.1:{port}";
             var serverLog = new ConcurrentQueue<string>();
             var process = StartPublishedProcess(publishRoot, databasePath, blobRoot, url, serverLog);
-            var host = new PublishedPwaHost(root, process, serverLog, url, sessionToken, deviceId);
-            await host.WaitForHealthAsync();
+            host = new PublishedPwaHost(root, process, serverLog, url, sessionToken, deviceId);
+            await (checkHealth?.Invoke(host) ?? host.WaitForHealthAsync());
             return host;
         }
-        catch
+        catch (Exception startupError)
         {
-            await DeleteTemporaryRootAsync(root);
+            var processStopped = host is null;
+            if (host is not null)
+            {
+                try
+                {
+                    await host.StopProcessAsync();
+                    processStopped = true;
+                }
+                catch (Exception cleanupError)
+                {
+                    startupError.Data["ProcessCleanupError"] = cleanupError;
+                }
+                startupError.Data["ServerDiagnostics"] = host.ServerDiagnostics;
+            }
+            if (processStopped)
+            {
+                try
+                {
+                    await (deleteTemporaryRoot?.Invoke(root) ?? DeleteTemporaryRootAsync(root));
+                }
+                catch (Exception cleanupError)
+                {
+                    startupError.Data["TemporaryRootCleanupError"] = cleanupError;
+                }
+            }
+            startupError.Data["TemporaryRoot"] = root;
             throw;
         }
     }
 
     public async ValueTask DisposeAsync()
     {
+        await StopProcessAsync();
+        await DeleteTemporaryRootAsync(_temporaryRoot);
+    }
+
+    private async Task StopProcessAsync(TimeSpan? timeout = null)
+    {
+        if (_processStopped)
+            return;
         if (!_process.HasExited)
         {
-            _process.Kill(entireProcessTree: true);
-            await _process.WaitForExitAsync();
+            try
+            {
+                _process.Kill(entireProcessTree: true);
+            }
+            catch (InvalidOperationException) when (_process.HasExited)
+            {
+                // The child exited between the liveness check and termination.
+            }
         }
-
-        await DeleteTemporaryRootAsync(_temporaryRoot);
+        // Waiting also drains the asynchronous stdout/stderr readers.
+        using var cleanupDeadline = new CancellationTokenSource(timeout ?? TimeSpan.FromSeconds(5));
+        try
+        {
+            await _process.WaitForExitAsync(cleanupDeadline.Token);
+        }
+        catch (OperationCanceledException error) when (cleanupDeadline.IsCancellationRequested)
+        {
+            if (_process.HasExited)
+            {
+                // Close our readers even if a surviving descendant still holds
+                // the inherited pipe. Preserve the directory on this failure.
+                _process.Dispose();
+                _processStopped = true;
+            }
+            throw new TimeoutException("El proceso de prueba no completó su cierre dentro del tiempo límite.", error);
+        }
+        _process.Dispose();
+        _processStopped = true;
     }
 
     private static async Task PublishAsync(string publishRoot)
@@ -235,21 +294,30 @@ internal sealed class PublishedPwaHost : IAsyncDisposable
         return process;
     }
 
-    private async Task WaitForHealthAsync()
+    private async Task WaitForHealthAsync(TimeSpan? timeout = null)
     {
         using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(2) };
-        var deadline = DateTimeOffset.UtcNow.AddSeconds(30);
-        while (DateTimeOffset.UtcNow < deadline)
+        var budget = timeout ?? TimeSpan.FromSeconds(30);
+        using var startupDeadline = new CancellationTokenSource(budget);
+        while (!startupDeadline.IsCancellationRequested)
         {
             if (_process.HasExited)
             {
-                var errors = await _process.StandardError.ReadToEndAsync();
-                throw new InvalidOperationException("La PWA publicada se cerró antes de arrancar. " + errors);
+                try
+                {
+                    await _process.WaitForExitAsync(startupDeadline.Token);
+                }
+                catch (OperationCanceledException) when (startupDeadline.IsCancellationRequested)
+                {
+                    // Partial captured output is preferable to an unbounded
+                    // wait for a pipe held open by an already detached child.
+                }
+                throw new InvalidOperationException("La PWA publicada se cerró antes de arrancar. " + ServerDiagnostics);
             }
 
             try
             {
-                using var response = await client.GetAsync(Url + "/health");
+                using var response = await client.GetAsync(Url + "/health", startupDeadline.Token);
                 if (response.IsSuccessStatusCode)
                     return;
             }
@@ -257,11 +325,22 @@ internal sealed class PublishedPwaHost : IAsyncDisposable
             {
                 // The Kestrel listener has not opened yet.
             }
+            catch (TaskCanceledException)
+            {
+                // A slow health request is still within the overall startup budget.
+            }
 
-            await Task.Delay(150);
+            try
+            {
+                await Task.Delay(150, startupDeadline.Token);
+            }
+            catch (OperationCanceledException) when (startupDeadline.IsCancellationRequested)
+            {
+                break;
+            }
         }
 
-        throw new TimeoutException("La PWA publicada no respondió a /health en 30 segundos.");
+        throw new TimeoutException($"La PWA publicada no respondió a /health en {budget.TotalSeconds:g} segundos. " + ServerDiagnostics);
     }
 
     private static int ReservePort()
