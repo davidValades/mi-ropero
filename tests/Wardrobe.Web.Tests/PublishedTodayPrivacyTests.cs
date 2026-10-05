@@ -5,6 +5,26 @@ namespace Wardrobe.Web.Tests;
 public sealed partial class PublishedPwaOfflineTests
 {
     [Fact]
+    public async Task TodayPrivacy_OpenHoyDraftSurvivesWeatherInvalidationUntilCrossTabLogout()
+    {
+        await WithHoyPage(async (page, context, host, requests) => {
+            await page.GetByRole(AriaRole.Button,new() { Name="Usar mi ubicación",Exact=true }).ClickAsync();
+            await page.GetByText("Previsión de hoy",new() { Exact=true }).WaitForAsync();
+            await page.Locator("[data-today-outfit]").First.ClickAsync();
+            var dialog=page.Locator("#today-outfit-dialog"); await dialog.WaitForAsync();
+            await dialog.GetByLabel("Nombre del outfit").FillAsync("No reemplazar");
+            var selection=await dialog.Locator("[data-outfit-preview] [data-garment-id]").EvaluateAllAsync<string[]>("els=>els.map(e=>e.dataset.garmentId).filter(Boolean)");
+            var other=await context.NewPageAsync(); await other.GotoAsync(host.Url);
+            await other.EvaluateAsync("""async id=>{const m=await import('/js/wardrobe-indexeddb.js');const r=JSON.parse(await m.readToday(id));await m.forgetToday(id,r.generation);} """,host.DeviceId.ToString());
+            await Assertions.Expect(dialog.GetByLabel("Nombre del outfit")).ToHaveValueAsync("No reemplazar");
+            Assert.Equal(selection,await dialog.Locator("[data-outfit-preview] [data-garment-id]").EvaluateAllAsync<string[]>("els=>els.map(e=>e.dataset.garmentId).filter(Boolean)"));
+            Assert.Contains("\"outbox\":[]",await ReadHoyCatalog(page));
+            await other.EvaluateAsync("async()=> (await import('/js/wardrobe-indexeddb.js')).clearForSignOut()");
+            await page.GetByRole(AriaRole.Heading,new() { Name="Tu armario, también fuera de casa." }).WaitForAsync();
+            await Assertions.Expect(dialog).ToHaveCountAsync(0);
+        });
+    }
+    [Fact]
     public async Task TodayPrivacy_LateForecastCannotRestoreForgottenZoneOrSameDeviceReconnect()
     {
         await using var host = await PublishedPwaHost.StartAsync();

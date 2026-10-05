@@ -1,0 +1,49 @@
+using Microsoft.Playwright;
+using Xunit;
+namespace Wardrobe.Web.Tests;
+public sealed partial class PublishedPwaOfflineTests
+{
+    [Fact] public async Task HoyMobileNavigationAndModalRemainUsable()
+    {
+        await WithHoyPage(async (page, context, host, requests) => {
+            await page.Locator("[data-today-outfit]").First.WaitForAsync();
+            Assert.Equal(4, await page.Locator(".app-navigation a").CountAsync());
+            Assert.Equal("Inicio", await page.Locator(".app-navigation [aria-current=page]").InnerTextAsync());
+            foreach (var size in new[] { (360,800), (390,844), (768,1024), (844,390) })
+            {
+                await page.SetViewportSizeAsync(size.Item1,size.Item2);
+                Assert.True(await page.EvaluateAsync<bool>("document.documentElement.scrollWidth <= document.documentElement.clientWidth"));
+                Assert.True(await page.Locator(".app-navigation a").EvaluateAllAsync<bool>("els=>els.every(e=>e.getBoundingClientRect().height>=44)"));
+                await CaptureToday(page,$"hoy-{size.Item1}-{size.Item2}");
+            }
+            await page.SetViewportSizeAsync(390,844);
+            await page.EvaluateAsync("document.documentElement.style.fontSize='200%'");
+            Assert.True(await page.EvaluateAsync<bool>("document.documentElement.scrollWidth <= document.documentElement.clientWidth"));
+            await CaptureToday(page,"hoy-large-text");
+            await page.Locator("[data-today-outfit]").First.ClickAsync();
+            var dialog = page.Locator("#today-outfit-dialog"); await dialog.WaitForAsync();
+            await page.Keyboard.PressAsync("Tab");
+            Assert.True(await page.EvaluateAsync<bool>("document.querySelector('#today-outfit-dialog').contains(document.activeElement)"));
+            await dialog.GetByLabel("Nombre del outfit").FillAsync("Teclado");
+            await page.SetViewportSizeAsync(390,400);
+            var save = dialog.GetByRole(AriaRole.Button,new() { Name="Guardar outfit", Exact=true });
+            await save.ScrollIntoViewIfNeededAsync();
+            await CaptureToday(page,"hoy-modal-keyboard");
+            var geometry = await save.EvaluateAsync<string>("e=>JSON.stringify({save:e.getBoundingClientRect(),bar:document.querySelector('.editor-combination-bar').getBoundingClientRect(),dialog:document.querySelector('#today-outfit-dialog').getBoundingClientRect()})");
+            Assert.True(await save.EvaluateAsync<bool>("e=>{const r=e.getBoundingClientRect(); const bar=document.querySelector('.editor-combination-bar').getBoundingClientRect(); return r.top>=0 && r.bottom<=bar.top+1;}"), geometry);
+            await page.Keyboard.PressAsync("Escape");
+            await dialog.GetByRole(AriaRole.Button,new() { Name="Descartar cambios", Exact=true }).ClickAsync();
+            await Assertions.Expect(page.Locator("#today-outfit-dialog")).ToHaveCountAsync(0);
+            var capture = Path.Combine(RepositoryRoot(),"artifacts","today-tests","hoy-mobile.png");
+            Directory.CreateDirectory(Path.GetDirectoryName(capture)!);
+            await page.SetViewportSizeAsync(390,844); await page.EvaluateAsync("document.documentElement.style.fontSize='100%'");
+            await page.ScreenshotAsync(new() { Path=capture, FullPage=true });
+        });
+    }
+    private static async Task CaptureToday(IPage page,string name)
+    {
+        var path=Path.Combine(RepositoryRoot(),"artifacts","today-tests",name+".png");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        await page.ScreenshotAsync(new() { Path=path,FullPage=true });
+    }
+}

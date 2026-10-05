@@ -1,7 +1,13 @@
 @page "/"
+@inject WebAuthenticationState Authentication
+@implements IDisposable
 
 <PageTitle>Mi Ropero</PageTitle>
 
+@if (_loading) { <p class="page-loading">Abriendo tu armario guardado…</p> }
+else if (_private) { <TodayDashboard OnAccessLost="AccessLost" /> }
+else
+{
 <section class="welcome-panel" aria-labelledby="welcome-title">
     <p class="eyebrow">Armario privado</p>
     <h1 id="welcome-title">Tu armario, también fuera de casa.</h1>
@@ -12,3 +18,16 @@
         <a class="button button-quiet" href="/armario">Abrir mi armario</a>
     </div>
 </section>
+@if (_error) { <p class="notice notice-error">No se pudo abrir el almacenamiento local. Vuelve a intentarlo.</p> }
+}
+@code {
+    private bool _loading = true, _private, _error, _disposed;
+    protected override async Task OnInitializedAsync()
+    {
+        try { var availability = await Authentication.GetAvailabilityAsync(default); if (!_disposed) _private = availability == AuthenticationAvailability.Authenticated; }
+        catch { if (!_disposed) _error = true; }
+        finally { if (!_disposed) _loading = false; }
+    }
+    private void AccessLost() { _private = false; _error = false; }
+    public void Dispose() => _disposed = true;
+}
