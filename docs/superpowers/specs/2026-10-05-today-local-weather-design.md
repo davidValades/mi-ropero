@@ -1,12 +1,14 @@
-# Inicio Hoy: tiempo local y propuestas con tu ropa
+# Inicio Hoy: tiempo local, outfits y colores que completan el armario
 
-Fecha: 2026-10-05. Base comprobada: `82c307b`.
+Fecha: 2026-10-05. Base de entrega comprobada: `main`, `7eddb3b`. La copia aislada conserva el diseño previo y la misma corrección de pruebas; los cambios nativos preexistentes quedan fuera.
 
-Estado: David aprobó el diseño conversacional mediante «adelante»: actualización de ubicación al abrir Hoy después de activarla, ciudad manual como alternativa, tiempo, dos o tres propuestas visuales y funcionamiento offline honesto. Este documento está pendiente de su revisión. No hay implementación, nuevas pruebas funcionales ni publicación de Hoy.
+Estado: David aprobó el diseño conversacional mediante «adelante»: actualización de ubicación al abrir Hoy después de activarla, ciudad manual como alternativa, tiempo, dos o tres propuestas visuales y funcionamiento offline honesto. Después de publicar la corrección técnica pidió implementar Hoy y añadir sugerencias de compra de colores que ayuden a combinar. Esta ampliación recoge esa intención; se asumen ideas de tipo de prenda/color, no productos de tiendas. El documento actualizado está pendiente de revisión escrita. No hay implementación, nuevas pruebas funcionales ni publicación de Hoy.
 
 ## 1. Intención y alcance
 
 David quiere abrir la web en el móvil y encontrar rápidamente qué ponerse según el tiempo de la zona en la que está. El inicio debe ser visual, breve y útil, sin repetir formularios ni explicaciones largas. Utilizará su armario real, fotos de estudio y reglas actuales de estilo/color. La recomendación meteorológica será orientativa, no una medición del aislamiento o impermeabilidad de una prenda.
+
+También quiere descubrir qué compra podría aportar combinaciones a su ropa actual. El éxito no es completar todos los colores de una rueda: una idea debe explicar con qué prendas registradas encaja y evitar recomendar duplicados o tratar la falta de datos como una carencia real. La decisión de comprar siempre es del usuario. Las recomendaciones son reglas de estilismo, no una valoración objetiva o científica del gusto.
 
 Este bloque introduce:
 
@@ -14,6 +16,7 @@ Este bloque introduce:
 - Tiempo de la ubicación actual aproximada, después de activarlo, o de una ciudad elegida manualmente.
 - Temperatura, sensación térmica, mínima/máxima y riesgo de lluvia del día, con iconos y nombres comprensibles.
 - Hasta tres outfits visuales, priorizados para ese contexto, que se puedan abrir y ajustar en el editor existente.
+- Una sección secundaria «Para completar tu armario», con hasta dos ideas opcionales de tipo de prenda y familia de color, justificadas con prendas propias.
 - Accesos funcionales a Armario, Crear outfit y Mis outfits, más Inicio en la navegación.
 - Última previsión descargada y copia local del armario utilizables sin conexión, con estados y fechas explícitos.
 
@@ -35,11 +38,12 @@ El trabajo permanece en la copia aislada actual. Los retoques nativos sin commit
 
 En `/`, un dispositivo conectado ve Hoy. Sin acceso válido se mantiene la bienvenida con passkey y emparejamiento; no se consulta ubicación, previsión ni prendas privadas. La comprobación de acceso y el catálogo local tienen estados de carga distintos: un catálogo todavía cargando no se presenta como vacío.
 
-La pantalla tiene tres grupos:
+La pantalla tiene cuatro grupos:
 
 1. **Hoy y tiempo:** fecha, zona o ciudad, icono, temperatura principal y datos secundarios compactos. Incluye Cambiar zona y Actualizar. Antes de configurar ubicación ofrece Usar mi ubicación y Elegir ciudad.
 2. **Qué puedes ponerte:** hasta tres tarjetas con collage de fotos de estudio, una breve razón contextual —por ejemplo «Con una capa para el fresco»— y una acción para abrir la idea. La ocasión Diario, Arreglado o Deportivo reutiliza las etiquetas existentes y se puede cambiar; Diario es el valor inicial.
 3. **Accesos:** Armario, Crear outfit y Mis outfits, sin contadores inventados ni widgets sin destino funcional.
+4. **Para completar tu armario:** hasta dos tarjetas compactas, después de las ideas para vestirse con lo que ya existe. Cada tarjeta muestra tipo de prenda, muestra y nombre del color, ocasión, una explicación breve y hasta tres fotos de prendas propias. «Ver por qué» abre los ejemplos; «Ocultar por ahora» retira esa idea durante la sesión actual de Hoy. No se presenta una prenda hipotética como si estuviera registrada.
 
 No se exige tener tres propuestas: una propuesta válida vale más que repetirla o presentar huecos como un outfit completo. Si no hay suficientes piezas compatibles se explica en una frase y se ofrece crear manualmente. Las prendas sin una foto descargada utilizan el estado y placeholder de `StudioPhoto`, nunca una foto original como sustituto.
 
@@ -70,7 +74,7 @@ Con Automática activada, entrar de nuevo en Hoy realiza una única lectura de p
 
 Denegación, timeout, posición no disponible o geolocalización no soportada dejan accesible Elegir ciudad, Armario y el creador. Una denegación suspende Automática hasta una nueva activación explícita: no solicitar permiso otra vez al reabrir la pantalla. Timeout o falta temporal de posición no provocan reintentos durante esa apertura. Se permite reintentar por una acción explícita y se presenta el estado sin prometer que se está usando la ubicación actual.
 
-Se ofrece Olvidar zona para borrar preferencias y previsión de Hoy. Cerrar sesión también las elimina. No borra el armario fuera del flujo de cierre de sesión ya establecido.
+Se ofrece Olvidar zona para borrar las preferencias de zona y la previsión de Hoy. Cerrar sesión también las elimina y retira las ideas de compra y ocultaciones transitorias de la sesión. No borra el armario fuera del flujo de cierre de sesión ya establecido.
 
 ## 5. Previsión y proveedor
 
@@ -84,6 +88,8 @@ Alternativas consideradas:
 La previsión solicita solo un día, con `timezone=auto`, grados Celsius y viento en km/h. Variables actuales: temperatura, sensación térmica, código meteorológico y viento; variables diarias: mínima, máxima y probabilidad máxima de precipitación. El dato mostrado como riesgo de lluvia hoy es el máximo diario, no una probabilidad de lluvia en este mismo instante.
 
 El proveedor devuelve condiciones calculadas por modelos. La interfaz identifica la previsión y su hora de consulta, sin afirmar que es una lectura de una estación local o que está garantizada. Se incluye atribución visible discreta a Open-Meteo.
+
+Se mantiene el uso personal no comercial, sin publicidad o afiliación, sujeto a las condiciones del proveedor. La explicación de ubicación no promete anonimato frente al proveedor: este recibe la zona aproximada y la conexión del navegador, y sus condiciones contemplan registros técnicos. Elegir ciudad permite no compartir una lectura GPS. No se amplía esta integración a una actividad comercial sin revisar las condiciones.
 
 Validar estructura, unidades, zona horaria, fechas y valores finitos. Un campo ausente se presenta como no disponible, nunca como 0 °C o 0 % de lluvia. Un fallo HTTP, límite 429, timeout o JSON no válido no sustituye una previsión buena por un valor vacío. Cancelar peticiones al salir de la pantalla o cambiar zona; una respuesta antigua no puede reemplazar la última elección.
 
@@ -143,18 +149,58 @@ El editor conserva selección manual, nombre, base y bloqueo de piezas. Fácil/T
 
 Una nueva previsión o sincronización puede actualizar las tarjetas de Hoy, pero nunca la selección de un editor abierto. No se toma una sugerencia aceptada, un outfit abierto o la temperatura como un uso real de las prendas.
 
-## 9. Responsabilidades técnicas
+## 9. Ideas de compra basadas en huecos cromáticos
+
+### Enfoque y alternativas
+
+Se consideran tres enfoques: contar colores ausentes es sencillo y sirve como resumen, pero no prueba utilidad; simular encaje con las prendas propias permite justificar cada idea y exige más comprobaciones; recomendar productos concretos añadiría catálogos externos, precios cambiantes y condiciones comerciales. Se recomienda el segundo, de alcance acotado. No se implementan tiendas, enlaces de afiliado, anuncios, marcas recomendadas, precios inventados, carrito, lista de deseos ni compras automáticas.
+
+El análisis es local, independiente de la red, y responde a la ocasión Diario/Arreglado/Deportivo seleccionada en Hoy. La lluvia o el frío de una sola consulta no convierten una compra en necesaria. No se recomienda un impermeable basándose únicamente en su color ni se infieren talla, tejido, presupuesto o gustos no registrados.
+
+### Elegibilidad y duplicados
+
+- Usar prendas no eliminadas con rol reconocido, color principal conocido y estilo revisado; las prendas que sirven como ejemplos deben estar disponibles y no marcadas como dañadas. El color se resuelve mediante `GarmentColor.For`, conservando el soporte de los datos anteriores.
+- Para comprobar si ya se posee una alternativa equivalente se examinan todas las prendas no eliminadas, incluidas lavandería, reparación y retiradas. Un duplicado equivale al mismo rol, familia principal y un estilo compatible con la ocasión/candidato. No distinguir azul cielo y cian para proponer dos compras redundantes de la misma familia.
+- Si una prenda del rol candidato tiene color o estilo pendiente y podría ser la alternativa equivalente, no afirmar que el color falta: suspender la idea afectada y ofrecer completar/revisar datos. No hace falta completar todo el armario para analizar los demás roles con datos suficientes.
+- No interpretar catálogo cargando, sesión caducada, falta de conexión o foto no descargada como ropa ausente. La evaluación usa la instantánea local y, offline, lo identifica brevemente como «Según tu armario guardado».
+- Limitar esta primera versión a roles Base, Bottoms y Footwear. Jersey y abrigo siguen en los outfits, pero no generan compras por capas o accesorios en este bloque. Una base sugerida se rotula como parte de arriba; no prometer un corte concreto si las reglas no lo distinguen.
+
+### Beneficio comprobable
+
+Un candidato contiene solo rol, familia y perfil de estilo ilustrativo compatible con la ocasión, sin identidad de una prenda real. Los colores candidatos proceden de la paleta contextual existente, con prioridad Fácil/neutros, seguida de Tonal y Contraste; la valoración de estilo va antes que el color.
+
+1. Preseleccionar como máximo seis candidatos distintos por cobertura de parejas de prendas propias con estilo y armonía admisibles. Los desempates son estables por rol, familia y perfil, no por azar diario.
+2. Para cada candidato, probar como máximo doce referencias reales diversas por familia/rol y, para cada una, los tres modos existentes. Usar la búsqueda conjunta existente con el candidato fijado; no basta una coincidencia aislada con una camiseta si el calzado del conjunto es incompatible. Como máximo 216 llamadas de búsqueda por evaluación; no recortar los candidatos internos de una búsqueda a las primeras prendas.
+3. Retener únicamente ejemplos completos con la prenda hipotética y el resto de piezas reales. Revalidar estilo y armonía de todas las piezas; un resultado que no satisface el modo solicitado no demuestra el beneficio de ese modo. Deduplicar por IDs reales, rol y familia hipotéticos, sin contar otra vez una firma por haber cambiado el orden o el modo.
+4. Exigir al menos dos ejemplos distintos comprobados por idea. Priorizar la cantidad de prendas propias distintas aprovechadas, después los ejemplos encontrados y, después, la armonía sencilla. Mostrar como máximo dos ideas y tres ejemplos de cada una.
+
+La búsqueda es deliberadamente acotada, no un cómputo exhaustivo de combinaciones. Por eso la tarjeta dice «Podría encajar con estas prendas» y muestra pruebas visuales, no «desbloquea exactamente X outfits», «te falta» o «necesitas comprar». Las fotos son de prendas existentes; la pieza propuesta se representa con una silueta y muestra de color, nunca con una foto generada o un producto de tienda.
+
+«Ver por qué» abre un modal informativo con la prenda hipotética señalada como «Idea de compra · no está en tu armario» y las prendas reales en cada ejemplo. No permite guardar un outfit que incluya esa pieza; sí abrir la ficha de una prenda real. Cerrar el modal restaura foco y la tarjeta. El análisis no añade prendas, outfits, usos ni operaciones a Outbox.
+
+### Estados, actualización y privacidad
+
+Si no hay un hueco útil comprobado, usar «No vemos un hueco claro con los datos actuales»; no afirmar que se posee un armario perfecto o que todas las combinaciones se han explorado. Si faltan datos relevantes, mostrar una acción para revisarlos en la ficha existente. No fabricar una recomendación para llenar el bloque.
+
+Las ideas se recalculan al cambiar la ocasión o la instantánea de prendas, sin tocar un editor abierto. Toda evaluación tiene generación/cancelación: un resultado anterior no sustituye el catálogo vigente ni reaparece después de cerrar sesión. Al abrir un ejemplo se revalidan sus IDs y versiones; una prenda eliminada o modificada exige recalcular, no mostrar el ejemplo antiguo como válido.
+
+Hoy muestra sus bloques principales antes de esperar a este análisis. Mientras se calcula, el bloque de compra puede mostrar una carga discreta; las búsquedas se ejecutan por lotes cediendo al navegador entre ellas y comprobando cancelación/generación. No encadenar el presupuesto completo de búsquedas en el render inicial ni bloquear navegación, permisos o edición para terminarlo.
+
+Las ocultaciones son transitorias a la sesión de Hoy y no se sincronizan. La generación de ideas no realiza consultas externas ni transmite prendas, fotos o colores a Open-Meteo. Un fallo de este bloque no impide mostrar el clima, los outfits disponibles o los accesos principales.
+
+## 10. Responsabilidades técnicas
 
 - **Adaptador de ubicación:** permiso/posición por llamada, redondeo inmediato y errores tipados. Sin seguimiento continuo.
 - **Cliente meteorológico/geocodificación:** consultas acotadas a los dominios oficiales, cancelación, validación y DTOs locales; sin reutilizar autenticación del armario.
 - **Almacén de Hoy:** preferencia y una previsión, formato local versionado y borrado por sesión/dispositivo. Separado de Outbox y del CAS de prendas.
 - **Estado de Hoy:** coordina acceso, zona elegida, carga, caché, respuesta vigente, ciclo de vida y sugerencias; catálogos/clima no bloquean mutuamente su primera presentación.
 - **Reglas y recomendador:** funciones comprobables sin navegador, reloj/red reales o datos privados.
+- **Analizador de huecos cromáticos:** función pura separada de la previsión y del compositor, con candidatos hipotéticos internos, exclusión de duplicados y ejemplos verificados. No devuelve entidades guardables ni muta el catálogo.
 - **Componentes:** tarjeta de tiempo, elección de zona, tarjetas de outfit e integración del editor. Home y navegación coordinan, sin convertirse en un nuevo gran componente que contenga transporte/persistencia.
 
 Primero se presenta el catálogo local. La sincronización normal puede continuar independientemente sin bloquear Hoy durante un arranque de Render. Sus errores conservan los avisos habituales; no se presentan como errores del proveedor meteorológico. No introducir nuevas dependencias de producto salvo necesidad demostrada y aprobada en el plan.
 
-## 10. Verificación y aceptación
+## 11. Verificación y aceptación
 
 El plan de implementación debe incluir RED/GREEN antes de cambios de producto y comprobar:
 
@@ -168,12 +214,15 @@ El plan de implementación debe incluir RED/GREEN antes de cambios de producto y
 8. Abrir una propuesta conserva exactamente las prendas mostradas; guardar crea un nuevo outfit con operación local atómica, sincronización y nombre, sin modificar otro. Cambio de clima/remoto durante un borrador no reemplaza sus piezas. Funcionamiento offline y salida protegida.
 9. Navegación móvil/escritorio, foco, lectores de pantalla, teclado, modal y barra sin solapamientos; inspección real de capturas en los tamaños/texto definidos. No borrar caché o IndexedDB de David para verificarlo.
 10. Suite real .NET, build WebAssembly/API, pruebas publicadas con inventarios sintéticos, controles de JavaScript/empaquetado/contenedor relevantes y regresión de flujos actuales. Una prueba no ejecutada o un navegador físico no probado no se declara aprobado.
+11. Ideas de compra: duplicado disponible/lavandería/reparación/retirado, tonos de la misma familia, estilo deportivo frente a arreglado, color o estilo desconocido, datos incompletos, ninguna idea útil y catálogo vacío/cargando. No mostrar compras por campos desconocidos ni por la lluvia de hoy.
+12. Al menos dos ejemplos completos y distintos por idea, máxima de dos ideas/tres ejemplos, muestra hipotética explícita, ninguna operación de guardado, variantes que no cumplen el modo descartadas y orden estable. Inventarios sintéticos pequeños y de mil prendas respetan el presupuesto de búsqueda sin cortar los candidatos internos.
+13. Cambio de ocasión, sincronización, eliminación de una pieza o cierre de sesión durante el análisis; un resultado tardío no reaparece ni reemplaza un borrador. Offline, información de copia local, modal/foco y Ocultar por ahora sin llamadas externas, sin GPS y sin mutaciones de inventario.
 
 Las pruebas simulan localización y HTTP; no acceden al GPS real del usuario ni a su inventario. Si se necesita comprobar el proveedor real se usan coordenadas de una ciudad pública, sin cookies o credenciales. No se prueba en producción creando outfits, registrando usos o editando prendas reales.
 
-## 11. Aprobación y handoff
+## 12. Aprobación y handoff
 
-Esta especificación registra el diseño conversacional aprobado y está pendiente de revisión escrita por David. Autoubicación significa que la aplicación la consultará después de que David la active en la interfaz y conceda el permiso, no autorización para que el agente consulte su GPS ahora.
+Esta especificación registra el diseño conversacional de Hoy y la ampliación solicitada para sugerencias de compra; está pendiente de revisión escrita por David. Autoubicación significa que la aplicación la consultará después de que David la active en la interfaz y conceda el permiso, no autorización para que el agente consulte su GPS ahora.
 
 Tras aprobar este archivo se redactará el plan de implementación y se elegirá su ejecución. No se empieza código de producto, instalación, alta externa o llamadas de ubicación antes de ese paso. El diseño y su commit local no publican Hoy ni modifican la aplicación actualmente utilizada.
 
@@ -185,6 +234,7 @@ Seguimiento del diseño:
 - [x] Presentar propósito, alternativas y diseño conversacional.
 - [x] Registrar la aprobación de la opción automática después de activarla.
 - [x] Escribir y revisar esta especificación: alcance, privacidad, offline, integración y criterios verificables.
+- [x] Ampliar el diseño con ideas de compra cromáticas opcionales, reglas de duplicados, beneficio comprobable y ejemplos hipotéticos no guardables.
 - [ ] David revisa y aprueba la especificación escrita.
 - [ ] Redactar el plan y someterlo a revisión, con elección del método de ejecución.
 
@@ -195,4 +245,5 @@ Documentación oficial consultada el 2026-10-05:
 - [Previsión Open-Meteo](https://open-meteo.com/en/docs): coordenadas, variables actuales/diarias, unidades, zona auto y fecha local. Las condiciones actuales proceden de modelos meteorológicos.
 - [Geocodificación Open-Meteo](https://open-meteo.com/en/docs/geocoding-api): búsqueda de localidades por nombre y resultados seleccionables.
 - [Planes Open-Meteo](https://open-meteo.com/en/pricing): acceso gratuito para uso no comercial, sujeto a límites y sin garantía de disponibilidad; no convertir este diseño personal en un producto comercial bajo ese plan sin revisar sus condiciones.
+- [Condiciones y privacidad Open-Meteo](https://open-meteo.com/en/terms): uso privado no comercial y registros técnicos del proveedor; no afirmar que una consulta de zona aproximada es anónima frente a este.
 - [Geolocalización del navegador](https://developer.mozilla.org/en-US/docs/Web/API/Geolocation_API): contexto seguro y permiso del usuario. Se usará lectura puntual, no seguimiento continuo.
