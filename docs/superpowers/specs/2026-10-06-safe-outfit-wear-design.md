@@ -1,6 +1,6 @@
 # Uso de outfits con Deshacer protegido
 
-Fecha: 2026-10-06. Estado: propuesta escrita pendiente de revisión de David.
+Fecha: 2026-10-06. Estado: especificación aprobada por David en conversación; implementación pendiente de aprobación del plan y método.
 
 ## Objetivo y alcance acordado
 
