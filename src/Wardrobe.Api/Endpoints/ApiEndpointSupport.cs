@@ -156,6 +156,7 @@ public static class ApiExceptionHandlingExtensions
             var exception = context.Features.Get<Microsoft.AspNetCore.Diagnostics.IExceptionHandlerFeature>()?.Error;
             var (statusCode, code, message) = exception switch
             {
+                SyncWriteContentionException => (StatusCodes.Status503ServiceUnavailable, "sync_write_contention", "Otro dispositivo ha actualizado el armario. Vuelve a sincronizar."),
                 UnauthorizedAccessException => (StatusCodes.Status401Unauthorized, "security_request_rejected", "La solicitud de seguridad no es válida."),
                 ArgumentException or InvalidDataException => (StatusCodes.Status400BadRequest, "invalid_request", "La solicitud no es válida."),
                 _ => (StatusCodes.Status500InternalServerError, "server_error", "No se pudo completar la solicitud.")

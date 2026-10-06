@@ -10,9 +10,10 @@ public enum SyncEntityKind
 
 public enum SyncOperationKind
 {
-    Upsert,
-    Delete,
-    Restore
+    Upsert = 0,
+    Delete = 1,
+    Restore = 2,
+    UndoWear = 3
 }
 
 public sealed record SyncOperation(
