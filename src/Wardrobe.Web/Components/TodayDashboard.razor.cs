@@ -1,0 +1,131 @@
+using System.Globalization;
+using Microsoft.AspNetCore.Components;
+using Wardrobe.Contracts;
+using Wardrobe.Domain;
+using Wardrobe.Web.Offline;
+using Wardrobe.Web.State;
+using Wardrobe.Web.Today;
+
+namespace Wardrobe.Web.Components;
+public partial class TodayDashboard
+{
+    [Inject] private PwaWardrobeState Wardrobe { get; set; } = default!;
+    [Inject] private TodayWeatherState Weather { get; set; } = default!;
+    [Inject] private ITodayWeatherStore WeatherStore { get; set; } = default!;
+    [Inject] private IWeatherBrowser Browser { get; set; } = default!;
+    [Inject] private TodayOutfitService Ideas { get; set; } = default!;
+    [Inject] private WardrobeGapState Gaps { get; set; } = default!;
+    [Inject] private TimeProvider Clock { get; set; } = default!;
+    [Parameter] public EventCallback OnAccessLost { get; set; }
+    private readonly CancellationTokenSource _lifetime = new();
+    private bool _loaded, _loadError, _hasAccess, _started, _disposed;
+    private Guid? _device;
+    private DateOnly _day;
+    private OutfitOccasion _occasion = OutfitOccasion.Daily;
+    private TodayClimateContext _lastClimate = TodayClimateContext.Empty;
+    private IReadOnlyList<TodayOutfitProposal> _proposals = [];
+    private OutfitEditorSession? _session;
+    private GarmentSnapshot? _garment;
+    private string? _returnFocusId, _notice;
+    private string _garmentReturnFocusId = "gap-heading";
+    private string DayLabel => _day == default ? "Hoy" : _day.ToString("dddd, d MMMM", CultureInfo.GetCultureInfo("es-ES"));
+    protected override async Task OnInitializedAsync()
+    {
+        Weather.Changed += WeatherChanged; WeatherStore.Invalidated += Invalidated;
+        try
+        {
+            await Wardrobe.LoadAsync(_lifetime.Token);
+            _device = Wardrobe.Local.DeviceId;
+            if (!await CheckAccessAsync()) return;
+            _day = await Browser.GetDateAsync(null, Clock.GetUtcNow(), _lifetime.Token) ?? default;
+            if (_disposed) return;
+            Recompute();
+        }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+        catch { if (!_disposed) _loadError = true; }
+        finally { if (!_disposed) _loaded = true; }
+    }
+    protected override Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_loaded && _hasAccess && !_loadError && !_started && !_disposed)
+        {
+            _started = true;
+            // Both operations start after the local dashboard's first render. Neither gates it.
+            _ = Weather.EnterAsync(_lifetime.Token);
+            _ = SyncAsync();
+        }
+        return Task.CompletedTask;
+    }
+    private async Task SyncAsync()
+    {
+        try
+        {
+            await Wardrobe.SynchronizeAsync(_lifetime.Token);
+            if (_disposed) return;
+            await InvokeAsync(async () => { if (!await CheckAccessAsync()) return; RefreshCatalog(); StateHasChanged(); });
+        }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+        catch { if (!_disposed) await InvokeAsync(() => { _notice = "No se pudo sincronizar ahora. Puedes seguir con tu armario guardado."; StateHasChanged(); }); }
+    }
+    private async Task<bool> CheckAccessAsync()
+    {
+        if (_disposed) return false;
+        _hasAccess = Wardrobe.Local.IsOfflineEligible && Wardrobe.Local.DeviceId is { } id && id == _device;
+        if (!_hasAccess)
+        {
+            _proposals = []; _session = null; _garment = null; Weather.ResetForSignOut(); Gaps.Reset();
+            await OnAccessLost.InvokeAsync();
+        }
+        return _hasAccess;
+    }
+    private void RefreshCatalog() { Recompute(); _session?.Refresh(Wardrobe.Local); if (_garment is not null) _garment = Wardrobe.FindGarmentSnapshot(_garment.Id); }
+    private void Recompute()
+    {
+        _lastClimate = Weather.Display.Climate;
+        var day = _lastClimate.Band != ThermalBand.None ? Weather.Display.Forecast?.Day ?? _day : _day;
+        _proposals = Ideas.Generate(Wardrobe.Local, _lastClimate, day, _occasion);
+    }
+    private async Task<bool> RefreshDayAsync()
+    {
+        var day = await Browser.GetDateAsync(null, Clock.GetUtcNow(), _lifetime.Token) ?? default;
+        if (_disposed || day == _day) return false;
+        _day = day; return true;
+    }
+    private void WeatherChanged() => _ = InvokeAsync(async () =>
+    {
+        if (_disposed || !_hasAccess) return;
+        try { if (await RefreshDayAsync() || _lastClimate != Weather.Display.Climate) Recompute(); if (!_disposed) StateHasChanged(); }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+    });
+    private async void Invalidated()
+    {
+        try { await InvokeAsync(async () => { if (_disposed) return; await Wardrobe.LoadAsync(_lifetime.Token); if (await CheckAccessAsync()) { await RefreshDayAsync(); RefreshCatalog(); StateHasChanged(); } }); }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+        catch { if (!_disposed) await InvokeAsync(async () => { _hasAccess = false; _session = null; _garment = null; Gaps.Reset(); await OnAccessLost.InvokeAsync(); }); }
+    }
+    private void SetOccasion(OutfitOccasion occasion) { _occasion = occasion; Recompute(); }
+    private async Task OpenOutfitAsync(TodayOutfitProposal proposal, string returnId)
+    {
+        await Wardrobe.LoadAsync(_lifetime.Token);
+        if (!await CheckAccessAsync()) return;
+        _returnFocusId = returnId;
+        _session = OutfitEditorSession.FromProposal(Wardrobe.Local, proposal.BaseId, proposal.ItemIds, proposal.Occasion);
+    }
+    private void CloseOutfit() => _session = null;
+    private void Saved(OutfitSnapshot _) { Recompute(); _notice = "Outfit guardado en este dispositivo."; }
+    public async Task OpenGarmentAsync(string garmentId)
+    {
+        await Wardrobe.LoadAsync(_lifetime.Token);
+        if (!await CheckAccessAsync() || _session is not null) return;
+        _garment = Wardrobe.FindGarmentSnapshot(garmentId);
+    }
+    private Task OpenGapGarmentAsync(GapGarmentNavigation request)
+    { _garmentReturnFocusId = request.ReturnFocusId; return OpenGarmentAsync(request.GarmentId); }
+    private void CloseGarment() { _garment = null; Recompute(); }
+    private void GarmentSaved(GarmentSnapshot garment) { _garment = garment; Recompute(); }
+    public void Dispose()
+    {
+        _disposed = true; Weather.Changed -= WeatherChanged; WeatherStore.Invalidated -= Invalidated;
+        Weather.Leave(); Gaps.Reset(); _lifetime.Cancel(); _lifetime.Dispose();
+    }
+}

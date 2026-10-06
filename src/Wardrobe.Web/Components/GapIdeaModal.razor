@@ -1,0 +1,53 @@
+@using Microsoft.JSInterop
+@inject IJSRuntime Javascript
+@inject WardrobeGapState State
+@implements IAsyncDisposable
+<div class="modal-backdrop" role="presentation" @onclick="CloseAsync">
+    <section id="gap-idea-dialog" class="garment-modal gap-idea-modal" role="dialog" aria-modal="true" aria-labelledby="gap-idea-title" tabindex="-1" @onclick:stopPropagation="true" @onkeydown="KeyAsync">
+        <header class="modal-header"><div><p class="eyebrow">Idea de compra · no está en tu armario</p><h2 id="gap-idea-title">@GapIdeaCard.RoleName(Idea.Slot) · @GarmentLabels.Family(Idea.Color)</h2></div><button type="button" class="icon-button" aria-label="Cerrar idea de compra" @onclick="CloseAsync">×</button></header>
+        <div class="gap-hypothetical" aria-label="Silueta ilustrativa, no es una prenda real">
+            <svg viewBox="0 0 100 100" aria-hidden="true" style="fill:@GapIdeaCard.Swatch(Idea.Color)">
+                @if (Idea.Slot == OutfitSlot.Bottoms) { <path d="M27 12H73L78 90H57L50 43L43 90H22Z" /> }
+                else if (Idea.Slot == OutfitSlot.Footwear) { <path d="M15 55L35 28L58 60L87 67L92 84H10Z" /> }
+                else { <path d="M32 12L42 20H58L68 12L92 34L77 48L69 41V90H31V41L23 48L8 34Z" /> }
+            </svg><span>Silueta orientativa · el tono puede variar</span>
+        </div>
+        <h3>Podría encajar con estas prendas</h3>
+        @if (_stale) { <p class="notice" role="status">Tu armario ha cambiado. Cierra esta idea para volver a revisarla.</p> }
+        else
+        {
+            @foreach (var example in Idea.Examples)
+            {
+                <div class="gap-example"><p>@IntentLabel(example.Intent)</p><div class="gap-example-pieces">
+                    @foreach (var id in example.ItemIds)
+                    { if (Garments.TryGetValue(id, out var garment)) { <button type="button" data-real-garment-id="@id" aria-label="Ver @garment.Category @id" @onclick="() => OpenAsync(id,example)"><StudioPhoto Photo="@garment.Photos.FirstOrDefault(p => p.Role == PhotoRole.Front)" Alt="@garment.Category" /><span>@garment.Category</span></button> } }
+                </div></div>
+            }
+        }
+    </section>
+</div>
+@code {
+    [Parameter, EditorRequired] public GapIdea Idea { get; set; } = default!;
+    [Parameter, EditorRequired] public IReadOnlyDictionary<string, GarmentSnapshot> Garments { get; set; } = default!;
+    [Parameter] public string? ReturnFocusId { get; set; }
+    [Parameter] public EventCallback<string> OnOpenGarment { get; set; }
+    [Parameter] public EventCallback OnClosed { get; set; }
+    private bool _active, _closing, _stale;
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    { if (!_active) { _active = true; await Javascript.InvokeVoidAsync("wardrobeUi.activateDialog", "gap-idea-dialog", ReturnFocusId); } }
+    private static string IntentLabel(PaletteIntent intent) => intent switch { PaletteIntent.Related => "Tonal", PaletteIntent.Accent => "Contraste", _ => "Fácil" };
+    private async Task OpenAsync(string id, GapExample example)
+    {
+        if (_closing) return;
+        if (!await State.ValidateExampleAsync(Idea, example, CancellationToken.None)) { _stale = true; return; }
+        await CloseAsync(); await OnOpenGarment.InvokeAsync(id);
+    }
+    private async Task CloseAsync()
+    {
+        if (_closing) return; _closing = true;
+        await Javascript.InvokeVoidAsync("wardrobeUi.deactivateDialog", "gap-idea-dialog"); _active = false;
+        await OnClosed.InvokeAsync();
+    }
+    private Task KeyAsync(KeyboardEventArgs e) => e.Key == "Escape" ? CloseAsync() : Task.CompletedTask;
+    public async ValueTask DisposeAsync() { if (_active) await Javascript.InvokeVoidAsync("wardrobeUi.deactivateDialog", "gap-idea-dialog"); }
+}

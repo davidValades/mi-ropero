@@ -44,7 +44,7 @@ a { color: inherit; }
 #blazor-error-ui .dismiss { cursor: pointer; position: absolute; right: .75rem; top: .5rem; }
 
 /* Mobile-first wardrobe experience */
-.app-navigation { position: fixed; bottom: 0; left: 0; right: 0; z-index: 20; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); background: #fffdf9; border-top: 1px solid #e8e1d5; padding: .4rem .5rem calc(.4rem + env(safe-area-inset-bottom)); }
+.app-navigation { position: fixed; bottom: 0; left: 0; right: 0; z-index: 20; display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); background: #fffdf9; border-top: 1px solid #e8e1d5; padding: .4rem .5rem calc(.4rem + env(safe-area-inset-bottom)); }
 .app-navigation a { display: flex; flex-direction: column; align-items: center; gap: .3rem; padding: .45rem; color: #617269; text-decoration: none; border-radius: .75rem; font-size: .8rem; min-height: 44px; }
 .app-navigation a[aria-current=page] { background: #e9f0eb; color: #21483d; font-weight: 750; }
 .app-navigation svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
@@ -354,3 +354,79 @@ button.color-chip { cursor: pointer; }
   .garment-modal-head, .garment-detail-modal .metadata-actions { position: static; }
   .garment-detail-modal { scroll-padding-top: 1rem; }
 }
+
+/* Today: local first, optional weather and real, editable outfit collages. */
+.today-dashboard { max-width: 64rem; margin-inline: auto; }
+.today-heading h1 { font-size: clamp(2rem,6vw,3.2rem); letter-spacing: -.055em; margin: .25rem 0 1rem; }
+.today-heading > div, .today-weather-heading > div { min-width: 0; }
+.today-dashboard h2 { font-size: 1.2rem; letter-spacing: -.025em; }
+.today-weather { background: #ebf0e8; border: 1px solid #dce4d8; padding: clamp(1rem,3vw,1.6rem); border-radius: 1.3rem; margin: .75rem 0 1.8rem; }
+.today-weather-heading, .today-weather-numbers, .today-section-heading { display: flex; gap: 1rem; justify-content: space-between; align-items: center; }
+.today-weather-heading h2, .today-weather-numbers p { margin: .25rem 0; }
+.today-weather-icon { width: 48px; height: 48px; flex: none; fill: none; stroke: var(--forest); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.today-weather-numbers { justify-content: start; margin-top: 1rem; }
+.today-temperature { font-size: 3.5rem; font-weight: 550; letter-spacing: -.08em; }
+.today-weather-copy, .today-weather-hint { line-height: 1.5; max-width: 45rem; }
+.today-weather-status { font-weight: 650; margin-bottom: .25rem; }
+.today-weather-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
+.today-weather-actions .button { margin-top: .5rem; }
+.today-dashboard button, .today-dashboard .button, .today-dashboard summary, .today-outfit-modal .icon-button { min-height: 44px; }
+.today-weather-privacy { margin: .7rem 0; font-size: .85rem; line-height: 1.55; }
+.today-weather-privacy summary { display: flex; align-items: center; cursor: pointer; text-decoration: underline; }
+.today-attribution { font-size: .75rem; color: var(--muted); display: inline-flex; align-items: center; min-height: 44px; }
+.today-section-heading { flex-wrap: wrap; gap: .2rem 1rem; }
+.today-section-heading h2 { margin: 0; }
+.today-occasions { margin-bottom: 1rem; }
+.today-outfits { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,17rem),1fr)); gap: 1rem; }
+.today-outfit-card { display: grid; align-content: start; min-width: 0; overflow: hidden; text-align: left; font: inherit; color: var(--ink); border: 1px solid var(--line); background: var(--paper); padding: .55rem; border-radius: 1.1rem; cursor: pointer; }
+.today-outfit-collage { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .25rem; background: #f1eee8; border-radius: .75rem; padding: .25rem; }
+.today-outfit-collage .garment-image-frame { min-width: 0; aspect-ratio: 4/5; }
+.today-outfit-caption { display: grid; gap: .5rem; padding: .9rem .5rem .5rem; }
+.today-outfit-caption small { color: var(--muted); line-height: 1.5; }
+.today-card-action { color: var(--forest); font-size: .85rem; }
+.today-shortcuts { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .75rem; margin: 1.5rem 0; }
+.today-shortcuts a { display: grid; min-width: 0; gap: .3rem; border-radius: 1rem; padding: 1rem; text-decoration: none; background: var(--paper); border: 1px solid var(--line); }
+.today-shortcuts a > span { font-size: 1.5rem; }
+.today-shortcuts small { color: var(--muted); }
+.today-city-picker { border-top: 1px solid #cbd5c7; margin-top: 1rem; padding-top: 1rem; }
+.today-city-picker label { display: block; margin-bottom: .5rem; }
+.today-city-search { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.today-city-search input { min-width: 0; flex: 1 1 10rem; max-width: 100%; min-height: 44px; border: 1px solid var(--line); border-radius: .7rem; padding: .7rem; font: inherit; }
+.today-city-search .button { margin: 0; }
+.today-city-choices { display: grid; gap: .5rem; margin: .75rem 0; }
+.today-city-choices button { display: grid; gap: .3rem; border: 1px solid var(--line); border-radius: .8rem; padding: .8rem; font: inherit; text-align: left; background: var(--paper); cursor: pointer; }
+.today-city-choices span { font-size: .85rem; color: var(--muted); }
+.today-dashboard *, .today-outfit-modal * { overflow-wrap: anywhere; }
+.today-dashboard button:focus-visible, .today-dashboard a:focus-visible, .today-dashboard input:focus-visible { outline: 3px solid #597f6d; outline-offset: 3px; }
+.today-outfit-modal .icon-button { min-width: 44px; flex: none; }
+@media (max-width: 48rem) { .app-navigation a { text-align: center; min-width: 0; overflow-wrap: anywhere; } }
+@media (max-width: 30rem) { .today-heading, .today-weather-numbers { flex-wrap: wrap; } }
+@media (max-height: 520px) {
+  .today-outfit-modal .editor-combination-bar { position: static; }
+  .today-outfit-modal .editor-save input, .today-outfit-modal .editor-save button { scroll-margin-bottom: 0; }
+}
+/* Read-only colour gaps: separate from real wardrobe items and saved outfits. */
+.wardrobe-gap-ideas { margin-top: 2rem; }
+.gap-cards { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,280px),1fr)); gap: 1rem; }
+.gap-idea-card { background: var(--surface,#fffdf9); border: 1px solid var(--line,#e4e0d8); border-radius: 20px; padding: 1.1rem; min-width: 0; }
+.gap-candidate { display: flex; align-items: center; gap: .7rem; }
+.gap-candidate h3 { font-size: 1.1rem; margin: .2rem 0; }
+.gap-swatch { width: 36px; height: 36px; flex: 0 0 36px; border-radius: 50%; border: 1px solid #0002; }
+.gap-preview, .gap-example-pieces { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: .4rem; }
+.gap-preview { margin: .7rem 0; }
+.gap-preview .garment-image-frame { aspect-ratio: 4/5; border-radius: 10px; }
+.gap-actions { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: .8rem; }
+.gap-actions button, .gap-example-pieces button, .gap-review button { min-height: 44px; }
+.gap-status { color: var(--muted,#69736c); }
+.gap-hypothetical { display: grid; justify-items: center; gap: .5rem; padding: 1rem; background: #f3f0e9; border-radius: 18px; margin: 1rem 0; }
+.gap-hypothetical svg { width: 100px; height: 100px; stroke: #0002; }
+.gap-hypothetical span { font-size: .85rem; }
+.gap-example { margin: 1rem 0; }
+.gap-example-pieces { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.gap-example-pieces button { border: 1px solid var(--line,#e4e0d8); background: transparent; border-radius: 12px; padding: .3rem; color: inherit; min-width: 0; }
+.gap-example-pieces .garment-image-frame { aspect-ratio: 4/5; }
+.gap-example-pieces span { overflow-wrap: anywhere; }
+.gap-review { margin-top: 1rem; }
+.gap-review summary { cursor: pointer; min-height: 44px; padding: .7rem 0; }
+.gap-review button { display: block; }
+.gap-idea-modal { overscroll-behavior: contain; }

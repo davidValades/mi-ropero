@@ -7,6 +7,7 @@ using Wardrobe.Web.Offline;
 using Wardrobe.Web.Security;
 using Wardrobe.Web.State;
 using Wardrobe.Web.Sync;
+using Wardrobe.Web.Today;
 
 var builder = WebAssemblyHostBuilder.CreateDefault(args);
 builder.RootComponents.Add<App>("#app");
@@ -25,5 +26,13 @@ builder.Services.AddScoped<IClientDateProvider, BrowserClientDateProvider>();
 builder.Services.AddScoped<CatalogCoverSession>();
 builder.Services.AddScoped<ISecurityApiClient, HttpSecurityApiClient>();
 builder.Services.AddScoped<PwaSecurityState>();
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddScoped<ITodayWeatherStore, BrowserTodayWeatherStore>();
+builder.Services.AddScoped<IWeatherBrowser, BrowserWeatherAdapter>();
+builder.Services.AddScoped<IWeatherClient>(services => new OpenMeteoWeatherClient(
+    new HttpClient { Timeout = TimeSpan.FromSeconds(10) }, services.GetRequiredService<TimeProvider>()));
+builder.Services.AddScoped<TodayWeatherState>();
+builder.Services.AddScoped<TodayOutfitService>();
+builder.Services.AddScoped<WardrobeGapState>();
 
 await builder.Build().RunAsync();

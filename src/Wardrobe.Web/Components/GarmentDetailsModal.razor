@@ -38,6 +38,7 @@
     [Parameter] public GarmentSnapshot? Garment { get; set; }
     [Parameter] public bool IsOpen { get; set; }
     [Parameter] public string? ReturnFocusId { get; set; }
+    [Parameter] public string? FallbackFocusId { get; set; }
     [Parameter] public EventCallback OnClose { get; set; }
     [Parameter] public EventCallback OnOutfitSaved { get; set; }
     [Parameter] public EventCallback<GarmentSnapshot> OnGarmentSaved { get; set; }
@@ -70,7 +71,7 @@
     {
         if (IsOpen && Garment is not null)
         {
-            if (!_active) { _active = true; await Javascript.InvokeVoidAsync("wardrobeUi.activateDialog", "garment-dialog", ReturnFocusId); _dateReference ??= DotNetObjectReference.Create(this); await Javascript.InvokeVoidAsync("wardrobeUi.watchGarmentDate", _dateReference); }
+            if (!_active) { _active = true; await Javascript.InvokeVoidAsync("wardrobeUi.activateDialog", "garment-dialog", ReturnFocusId, FallbackFocusId); _dateReference ??= DotNetObjectReference.Create(this); await Javascript.InvokeVoidAsync("wardrobeUi.watchGarmentDate", _dateReference); }
             await Javascript.InvokeVoidAsync("wardrobeUi.prepareGarmentTabs");
         }
         else if (_active) { _active = false; await Javascript.InvokeVoidAsync("wardrobeUi.releaseGarmentDate"); await Javascript.InvokeVoidAsync("wardrobeUi.deactivateDialog", "garment-dialog"); }

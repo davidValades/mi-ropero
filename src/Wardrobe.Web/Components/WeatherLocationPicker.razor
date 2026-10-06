@@ -1,0 +1,27 @@
+@inject TodayWeatherState Weather
+@implements IDisposable
+<div class="today-city-picker">
+    <form @onsubmit="SearchAsync" @onsubmit:preventDefault="true"><label for="today-city">Ciudad</label><div class="today-city-search"><input id="today-city" type="search" @bind="_query" @bind:event="oninput" maxlength="100" placeholder="Ciudad o localidad" /><button type="submit" class="button button-primary" disabled="@(_busy||_query.Trim().Length<2)">Buscar ciudad</button></div></form>
+    @if (_busy) { <p role="status">Buscando ciudades…</p> }
+    @if (_message is not null) { <p role="status">@_message</p> }
+    <div class="today-city-choices">@foreach (var city in _choices) { <button type="button" data-city-choice disabled="@_busy" @onclick="() => ChooseAsync(city)"><strong>@city.Name</strong><span>@string.Join(" · ",new[]{city.Region,city.Country}.Where(s=>!string.IsNullOrWhiteSpace(s)))</span></button> }</div>
+</div>
+@code {
+    [Parameter] public EventCallback OnChosen { get; set; }
+    private string _query = "";
+    private string? _message;
+    private bool _busy, _disposed;
+    private IReadOnlyList<CityChoice> _choices = [];
+    private readonly CancellationTokenSource _lifetime = new();
+    private async Task SearchAsync()
+    {
+        if (_busy || _query.Trim().Length<2) return;
+        _busy=true; _message=null; _choices=[];
+        try { var choices = await Weather.SearchCitiesAsync(_query,_lifetime.Token); if (!_disposed) { _choices=choices; if (choices.Count==0) _message="No encontramos esa ciudad. Prueba otra búsqueda."; } }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+        catch { if (!_disposed) _message="No se pudo buscar ahora. Comprueba tu conexión."; }
+        finally { if (!_disposed) _busy=false; }
+    }
+    private async Task ChooseAsync(CityChoice city) { if (_busy) return; _busy=true; try { await Weather.ChooseCityAsync(city,_lifetime.Token); if (!_disposed) await OnChosen.InvokeAsync(); } finally { if (!_disposed) _busy=false; } }
+    public void Dispose() { _disposed=true; _lifetime.Cancel(); _lifetime.Dispose(); }
+}

@@ -1,0 +1,19 @@
+<article class="gap-idea-card" data-gap-idea>
+    <div class="gap-candidate"><span class="gap-swatch" style="background:@Swatch(Idea.Color)" aria-hidden="true"></span><div><p class="eyebrow">Idea de compra</p><h3>@RoleName(Idea.Slot) · @GarmentLabels.Family(Idea.Color)</h3></div></div>
+    <p>Podría encajar con estas prendas</p>
+    <div class="gap-preview" aria-hidden="true">
+        @foreach (var id in Idea.Examples.SelectMany(e => e.ItemIds).Distinct().Take(4))
+        { if (Garments.TryGetValue(id, out var garment)) { <StudioPhoto Photo="@garment.Photos.FirstOrDefault(p => p.Role == PhotoRole.Front)" Decorative="true" /> } }
+    </div>
+    <small>@OutfitOccasionLabels.Label(Idea.Occasion) · @Idea.Examples.Count ejemplos con tu ropa</small>
+    <div class="gap-actions"><button id="@Id" type="button" class="button button-quiet" @onclick="OnOpen">Ver por qué</button><button type="button" class="text-button" @onclick="OnHide">Ocultar por ahora</button></div>
+</article>
+@code {
+    [Parameter, EditorRequired] public GapIdea Idea { get; set; } = default!;
+    [Parameter, EditorRequired] public IReadOnlyDictionary<string, GarmentSnapshot> Garments { get; set; } = default!;
+    [Parameter] public string Id { get; set; } = "gap-open";
+    [Parameter] public EventCallback OnOpen { get; set; }
+    [Parameter] public EventCallback OnHide { get; set; }
+    public static string RoleName(OutfitSlot slot) => slot switch { OutfitSlot.Base => "Parte de arriba", OutfitSlot.Bottoms => "Pantalón", OutfitSlot.Footwear => "Calzado", _ => "Prenda" };
+    public static string Swatch(ColorFamily color) => GarmentColorCatalog.All.FirstOrDefault(c => c.Family == color)?.Hex ?? "#d5d5d5";
+}

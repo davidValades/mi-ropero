@@ -29,8 +29,11 @@ public sealed class HttpWardrobeApiClient(HttpClient http) : IWardrobeApiClient
         if (response.IsSuccessStatusCode)
             return;
 
-        var error = await response.Content.ReadFromJsonAsync<ApiErrorResponse>(Json, cancellationToken);
-        throw error is null
+        ApiErrorResponse? error = null;
+        // A sleeping/unavailable host or proxy may return HTML or plain text, not the API contract.
+        try { error = await response.Content.ReadFromJsonAsync<ApiErrorResponse>(Json, cancellationToken); }
+        catch (JsonException) { }
+        throw error is null || string.IsNullOrWhiteSpace(error.Code)
             ? new SyncApiException("sync_request_failed", "No se ha podido sincronizar el armario.")
             : new SyncApiException(error.Code, error.Message);
     }

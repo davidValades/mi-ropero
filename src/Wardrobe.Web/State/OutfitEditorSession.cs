@@ -153,6 +153,18 @@ public sealed class OutfitEditorSession
         return session;
     }
 
+    public static OutfitEditorSession FromProposal(LocalWardrobeState catalog, string baseId, IReadOnlyList<string> itemIds, OutfitOccasion occasion)
+    {
+        if (!Enum.IsDefined(occasion)) throw new ArgumentOutOfRangeException(nameof(occasion));
+        if (!itemIds.Contains(baseId, StringComparer.Ordinal)) throw new ArgumentException("La propuesta debe incluir su base.", nameof(baseId));
+        var session = new OutfitEditorSession(catalog) { Mode = OutfitEditMode.Create, _baseId = baseId,
+            _intendedIds = itemIds.Distinct(StringComparer.Ordinal).ToArray(), _occasion = occasion, _occasionExplicit = true };
+        session.RequiredRepairGroup = catalog.Garments.TryGetValue(baseId, out var garment) ? OutfitSlots.Resolve(garment.Category) : null;
+        session.Rebuild();
+        session._baseline = session.Fingerprint();
+        return session;
+    }
+
     public static OutfitEditorSession Open(LocalWardrobeState catalog, string outfitId, OutfitEditMode mode)
     {
         if (mode == OutfitEditMode.Create) throw new ArgumentException("Utiliza Create para un nuevo outfit.", nameof(mode));

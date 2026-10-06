@@ -1,11 +1,33 @@
 using Wardrobe.Domain;
 using Wardrobe.Web.State;
+using Wardrobe.Web.Sync;
+using Wardrobe.Web.Today;
+using Wardrobe.Web.Tests.Fakes;
 using Xunit;
 
 namespace Wardrobe.Web.Tests;
 
 public sealed class OutfitEditorSessionTests
 {
+    [Fact]
+    public async Task TodayProposalSavesAsNewOfflineOutfitWithoutWeatherOrSourceMutation()
+    {
+        var store = new FakeLocalWardrobeStore();
+        var catalog = WebFixtures.EditingWardrobe();
+        await store.SaveSnapshotAsync(catalog, default);
+        var state = new PwaWardrobeState(store, new WebSyncClient(new FakeWardrobeApiClient(), store), new TodayClock());
+        var session = OutfitEditorSession.FromProposal(catalog, "W001", ["W001", "W002", "W003"], OutfitOccasion.Daily);
+        Assert.Empty((await store.ReadAsync(default)).Outbox);
+        session.Name = "Para hoy";
+        var saved = await state.SaveOutfitAsync(session, default);
+        var persisted = await store.ReadAsync(default);
+        Assert.NotEqual("O001", saved.Id);
+        Assert.Equal(catalog.Outfits["O001"], persisted.Outfits["O001"]);
+        Assert.Equal(2, persisted.Outfits.Count);
+        Assert.Equal(0, Assert.Single(persisted.Outbox).BaseVersion);
+        Assert.DoesNotContain("weather", persisted.Outbox[0].PayloadJson, StringComparison.OrdinalIgnoreCase);
+        Assert.Empty(persisted.WearHistory);
+    }
     [Fact]
     public void MissingReferenceCanBeExplicitlyReplacedInEmptySlot()
     {

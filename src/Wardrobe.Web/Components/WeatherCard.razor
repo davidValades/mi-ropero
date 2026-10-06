@@ -1,0 +1,39 @@
+@inject TodayWeatherState Weather
+<section class="today-weather" aria-label="Tiempo en tu zona" aria-busy="@(Display.IsBusy ? "true":"false")">
+    <div class="today-weather-heading"><div><p class="eyebrow">Tu zona</p><h2>@(Display.Forecast?.Area.Label ?? Display.Selection.Area?.Label ?? "El tiempo, si te apetece")</h2></div><svg class="today-weather-icon" viewBox="0 0 48 48" aria-label="@Description" role="img"><title>@Description</title>@if (Display.Forecast?.WeatherCode is 0 or 1) { <circle cx="24" cy="24" r="9"/><path d="M24 3v6m0 30v6M3 24h6m30 0h6M9 9l4 4m22 22 4 4M9 39l4-4m22-22 4-4"/> } else { <path d="M12 34a8 8 0 1 1 1-16 12 12 0 0 1 23 2 7 7 0 1 1 0 14Z"/> }</svg></div>
+    @if (Display.Forecast is { } forecast)
+    {
+        <div class="today-weather-numbers">
+            @if (forecast.TemperatureC is { } temperature) { <strong class="today-temperature">@Metric(temperature)°</strong> }
+            <div>@if (forecast.ApparentC is { } apparent) { <p>Sensación @Metric(apparent) °C</p> }@if (forecast.MinC is { } min && forecast.MaxC is { } max) { <p>@Metric(min)° mín. · @Metric(max)° máx.</p> }@if (forecast.RainProbability is { } rain) { <p>Lluvia @Metric(rain) %</p> }</div>
+        </div>
+        <p class="today-weather-status">@Display.Status</p><p class="field-help">Descargada @forecast.DownloadedAtUtc.ToLocalTime().ToString("dd/MM HH:mm")</p>
+        @if (Display.Climate.RainWarning) { <p class="today-weather-hint">Puede llover. Comprueba el calzado y la protección de tu ropa.</p> }
+        @if (Display.Climate.WindWarning) { <p class="today-weather-hint">Viento fuerte: ten en cuenta una capa.</p> }
+        @if (Display.Climate.CoolLater) { <p class="today-weather-hint">Puede refrescar después.</p> }
+    }
+    else { <p class="today-weather-copy">Usa una zona aproximada o elige tu ciudad para orientar las capas. No es necesario para usar tu armario.</p> }
+    @if (Display.Error is not null) { <p class="notice notice-error" role="status">@Display.Error</p> }
+    @if (Display.Selection.Mode == WeatherLocationMode.None)
+    { <p class="field-help">Al activarla, consultaremos tu ubicación aproximada cada vez que abras Hoy. No se rastrea en segundo plano.</p> }
+    else if (Display.Selection.Mode == WeatherLocationMode.Automatic)
+    { <p class="field-help">Ubicación automática · se consulta al abrir Hoy</p> }
+    <div class="today-weather-actions">
+        @if (Display.Selection.Mode == WeatherLocationMode.None) { <button type="button" class="button button-primary" disabled="@Display.IsBusy" @onclick="LocateAsync">Usar mi ubicación</button> }
+        else { <button type="button" class="button button-quiet" disabled="@Display.IsBusy" @onclick="RefreshAsync">Actualizar tiempo</button> }
+        <button type="button" class="button button-quiet" disabled="@Display.IsBusy" aria-expanded="@(_picker?"true":"false")" @onclick="() => _picker=!_picker">Elegir ciudad</button>
+        @if (Display.Selection.Mode != WeatherLocationMode.None) { <button type="button" class="text-button" @onclick="ForgetAsync">Olvidar zona</button> }
+    </div>
+    @if (_picker) { <WeatherLocationPicker OnChosen="() => _picker=false" /> }
+    <details class="today-weather-privacy"><summary>Sobre la ubicación</summary><p>Solo guardamos una zona redondeada a 0,1°, no tu posición exacta. Consultamos Open-Meteo directamente; recibe esa zona y datos de conexión, pero no tu ropa ni credenciales. Puedes olvidarla cuando quieras.</p></details>
+    <a class="today-attribution" href="https://open-meteo.com/" target="_blank" rel="noreferrer noopener">Tiempo: Open-Meteo</a>
+</section>
+@code {
+    [Parameter,EditorRequired] public WeatherDisplay Display { get; set; } = WeatherDisplay.Empty;
+    private bool _picker;
+    private string Description => Display.Forecast?.WeatherCode switch { 0=>"Despejado",1=>"Principalmente despejado",2 or 3=>"Nublado",45 or 48=>"Niebla",>=51 and <=67=>"Lluvia",>=71 and <=77=>"Nieve",>=80 and <=99=>"Chubascos o tormenta",_=>"Previsión meteorológica" };
+    private static string Metric(double value) => value.ToString("0",System.Globalization.CultureInfo.GetCultureInfo("es-ES"));
+    private Task LocateAsync() => Weather.ActivateLocationAsync(default);
+    private Task RefreshAsync() => Weather.RefreshAsync(default);
+    private Task ForgetAsync() { _picker=false; return Weather.ForgetAsync(default); }
+}
