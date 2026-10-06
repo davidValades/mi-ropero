@@ -15,7 +15,9 @@ public enum SyncStatus
 
 public sealed class WebSyncClient(IWardrobeApiClient api, ILocalWardrobeStore local)
 {
-    public async Task<SyncStatus> SynchronizeAsync(CancellationToken cancellationToken)
+    public async Task<SyncStatus> SynchronizeAsync(CancellationToken cancellationToken) => (await SynchronizeWithReceiptsAsync(cancellationToken)).Status;
+
+    public async Task<WebSyncResult> SynchronizeWithReceiptsAsync(CancellationToken cancellationToken)
     {
         var current = await local.ReadAsync(cancellationToken);
 
@@ -31,20 +33,23 @@ public sealed class WebSyncClient(IWardrobeApiClient api, ILocalWardrobeStore lo
             // If recovery fails no receipt is acknowledged, so the same idempotent operations can recover later.
             if (receipts.Any(r => r.Status == SyncApplyStatus.Rejected) || current.ChangeReviews.Any(r => r.RemotePayloadJson is null && !r.RemoteAbsenceConfirmed))
             { pull = await api.PullAsync(0, cancellationToken); authoritative = true; }
-            if (authoritative) await local.ApplyAuthoritativeRemoteAsync(receipts, pull, cancellationToken);
-            else await local.ApplyRemoteAsync(receipts, pull, cancellationToken);
+            // Bind the CAS to the device which actually submitted the push. A
+            // logout/re-pair during the request must not project into its replacement.
+            if (!await ApplyResultsAsync(current.DeviceId, receipts, pull, authoritative, cancellationToken))
+                return new(SyncStatus.AuthenticationRequired, []);
 
             var saved = await local.ReadAsync(cancellationToken);
-            return saved.Outbox.Count > 0 || saved.ChangeReviews.Count > 0
-                ? SyncStatus.PendingChanges : SyncStatus.Synchronized;
+            if (saved.DeviceId != current.DeviceId) return new(SyncStatus.AuthenticationRequired, []);
+            return new(saved.Outbox.Count > 0 || saved.ChangeReviews.Count > 0
+                ? SyncStatus.PendingChanges : SyncStatus.Synchronized, receipts);
         }
         catch (HttpRequestException)
         {
-            return current.Outbox.Count == 0 && current.ChangeReviews.Count == 0 ? SyncStatus.Offline : SyncStatus.OfflineWithPendingChanges;
+            return new(current.Outbox.Count == 0 && current.ChangeReviews.Count == 0 ? SyncStatus.Offline : SyncStatus.OfflineWithPendingChanges, []);
         }
         catch (SyncApiException error) when (IsAuthenticationFailure(error.Code))
         {
-            return SyncStatus.AuthenticationRequired;
+            return new(SyncStatus.AuthenticationRequired, []);
         }
         catch (OperationCanceledException)
         {
@@ -52,15 +57,31 @@ public sealed class WebSyncClient(IWardrobeApiClient api, ILocalWardrobeStore lo
         }
         catch (SyncApiException)
         {
-            return SyncStatus.Failed;
+            return new(SyncStatus.Failed, []);
         }
         catch (LocalStoreContentionException)
         {
-            return SyncStatus.Failed;
+            return new(SyncStatus.Failed, []);
         }
+        catch (IOException) { return new(SyncStatus.Failed, []); }
+    }
+
+    private async Task<bool> ApplyResultsAsync(Guid? device, IReadOnlyList<SyncOperationReceipt> receipts,
+        SyncPullResponse pull, bool authoritative, CancellationToken ct)
+    {
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            var current = await local.ReadAsync(ct);
+            if (current.DeviceId != device) return false;
+            var next = LocalWardrobeState.ApplyRemote(current, receipts, pull, authoritative);
+            if (await local.TrySaveSnapshotAsync(current, next, ct)) return true;
+        }
+        throw new LocalStoreContentionException();
     }
 
     private static bool IsAuthenticationFailure(string code) =>
         string.Equals(code, "device_session_required", StringComparison.Ordinal) ||
         string.Equals(code, "security_request_rejected", StringComparison.Ordinal);
 }
+
+public sealed record WebSyncResult(SyncStatus Status, IReadOnlyList<SyncOperationReceipt> Receipts);

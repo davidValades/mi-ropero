@@ -137,7 +137,7 @@ public sealed record LocalWardrobeState(
                     reviews[review.OperationId] = review with { RemoteAbsenceConfirmed = true, RemotePayloadJson = null, RemoteVersion = 0 };
                     if (review.Attempted.EntityKind == SyncEntityKind.Wear && wearVersions.GetValueOrDefault(review.Attempted.EntityId) <= review.Attempted.BaseVersion)
                     {
-                        var attemptedWear = JsonSerializer.Deserialize<WearSnapshot>(review.Attempted.PayloadJson, Json)!;
+                        var attemptedWear = WearOperationPayload.Read(review.Attempted.Kind, review.Attempted.EntityId, review.Attempted.PayloadJson, review.Attempted.BaseVersion);
                         for (var index = wear.Count - 1; index >= 0; index--)
                             if (wear[index].ItemId == attemptedWear.ItemId && wear[index].Date == attemptedWear.Date) wear.RemoveAt(index);
                         wearVersions[review.Attempted.EntityId] = 0;
@@ -217,8 +217,7 @@ public sealed record LocalWardrobeState(
         {
             SyncEntityKind.Garment => JsonSerializer.Serialize(JsonSerializer.Deserialize<GarmentSnapshot>(change.PayloadJson, Json)! with
                 { Version = change.EntityVersion, IsDeleted = deleted, DeletedAtUtc = deleted ? change.AcceptedAtUtc : null }, Json),
-            SyncEntityKind.Wear => JsonSerializer.Serialize(JsonSerializer.Deserialize<WearSnapshot>(change.PayloadJson, Json)! with
-                { Version = change.EntityVersion, IsDeleted = deleted }, Json),
+            SyncEntityKind.Wear => JsonSerializer.Serialize(WearOperationPayload.Read(change.Kind, change.EntityId, change.PayloadJson, change.EntityVersion), Json),
             SyncEntityKind.Outfit => JsonSerializer.Serialize(JsonSerializer.Deserialize<OutfitSnapshot>(change.PayloadJson, Json)! with
                 { Version = change.EntityVersion, IsDeleted = deleted }, Json),
             _ => change.PayloadJson
@@ -275,9 +274,7 @@ public sealed record LocalWardrobeState(
             }
             case SyncEntityKind.Wear:
             {
-                var entry = JsonSerializer.Deserialize<WearSnapshot>(change.PayloadJson, Json)
-                    ?? throw new InvalidDataException("El uso sincronizado no es válido.");
-                if (change.EntityId != $"{entry.ItemId}|{entry.Date:yyyy-MM-dd}") throw new InvalidDataException("El uso no coincide con su identificador.");
+                var entry = WearOperationPayload.Read(change.Kind, change.EntityId, change.PayloadJson, change.EntityVersion);
                 wearVersions[change.EntityId] = change.EntityVersion;
                 for (var index = wear.Count - 1; index >= 0; index--)
                 {
@@ -299,6 +296,12 @@ public sealed record LocalWardrobeState(
         if (operation is null || operation.OperationId == Guid.Empty || operation.DeviceId == Guid.Empty ||
             string.IsNullOrWhiteSpace(operation.EntityId) || operation.BaseVersion < 0 || string.IsNullOrWhiteSpace(operation.PayloadJson))
             throw new ArgumentException("La operación local no es válida.", nameof(operation));
+
+        if (operation.Kind == SyncOperationKind.UndoWear)
+        {
+            if (operation.EntityKind != SyncEntityKind.Wear) throw new ArgumentException("Solo puede deshacerse un uso.", nameof(operation));
+            WearOperationPayload.Read(operation.Kind, operation.EntityId, operation.PayloadJson, operation.BaseVersion);
+        }
 
         if (operation.EntityKind != SyncEntityKind.Garment)
             return;
