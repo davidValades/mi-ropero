@@ -3,8 +3,8 @@
 @implements IAsyncDisposable
 <div class="modal-backdrop" role="presentation" @onclick="CloseAsync">
     <section id="today-outfit-dialog" class="garment-modal today-outfit-modal" role="dialog" aria-modal="true" aria-labelledby="today-outfit-title" tabindex="-1" @onclick:stopPropagation="true" @onkeydown="KeyAsync">
-        <header class="modal-header"><div><p class="eyebrow">Para hoy</p><h2 id="today-outfit-title">Hazlo tuyo.</h2></div><button type="button" class="icon-button" aria-label="Cerrar outfit" @onclick="CloseAsync">×</button></header>
-        <OutfitEditor @ref="_editor" Session="Session" IdPrefix="today" AutoFocus="false" OnSaved="OnSaved" />
+        <header class="modal-header"><div><p class="eyebrow">Para hoy</p><h2 id="today-outfit-title">Hazlo tuyo.</h2></div><button type="button" class="icon-button" aria-label="Cerrar outfit" disabled="@_busy" @onclick="CloseAsync">×</button></header>
+        <OutfitEditor @ref="_editor" Session="Session" IdPrefix="today" AutoFocus="false" OnSaved="OnSaved" AllowWearToday="true" OnWearChanged="OnWearChanged" OnBusyChanged="value => _busy = value" />
     </section>
 </div>
 @code {
@@ -12,12 +12,13 @@
     [Parameter] public string? ReturnFocusId { get; set; }
     [Parameter] public EventCallback<OutfitSnapshot> OnSaved { get; set; }
     [Parameter] public EventCallback OnClosed { get; set; }
+    [Parameter] public EventCallback OnWearChanged { get; set; }
     private OutfitEditor? _editor;
-    private bool _active, _closing;
+    private bool _active, _closing, _busy;
     protected override async Task OnAfterRenderAsync(bool firstRender) { if (!_active) { _active = true; await Javascript.InvokeVoidAsync("wardrobeUi.activateDialog", "today-outfit-dialog", ReturnFocusId); } }
     private async Task CloseAsync()
     {
-        if (_closing) return; _closing = true;
+        if (_closing || _busy) return; _closing = true;
         try { if (_editor is not null && !await _editor.RequestLeaveAsync()) return; await Javascript.InvokeVoidAsync("wardrobeUi.deactivateDialog", "today-outfit-dialog"); _active = false; await OnClosed.InvokeAsync(); }
         finally { _closing = false; }
     }

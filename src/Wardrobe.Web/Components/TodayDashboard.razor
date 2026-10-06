@@ -25,5 +25,5 @@
         @if (_notice is not null) { <p class="notice" role="status">@_notice</p> }
     }
 </section>
-@if (_session is not null && _hasAccess) { <TodayOutfitModal Session="_session" ReturnFocusId="@_returnFocusId" OnSaved="Saved" OnClosed="CloseOutfit" /> }
+@if (_session is not null && _hasAccess) { <TodayOutfitModal Session="_session" ReturnFocusId="@_returnFocusId" OnSaved="Saved" OnClosed="CloseOutfit" OnWearChanged="Recompute" /> }
 @if (_garment is not null && _hasAccess) { <GarmentDetailsModal Garment="_garment" IsOpen="true" ReturnFocusId="@_garmentReturnFocusId" FallbackFocusId="gap-heading" OnClose="CloseGarment" OnGarmentSaved="GarmentSaved" /> }

@@ -13,7 +13,7 @@ else
     <div class="outfit-gallery">
         @foreach (var outfit in Wardrobe.FilterOutfits(_query)) { <OutfitCard @key="outfit.Id" Outfit="outfit" Garments="Wardrobe.Local.Garments" OnOpen="Open" /> }
     </div>
-    <OutfitDetailsModal Outfit="_selected" IsOpen="@(_selected is not null)" ReturnFocusId="@_returnFocusId" OnClose="Close" OnSaved="Saved" OnDeleted="Deleted" />
+    <OutfitDetailsModal Outfit="_selected" IsOpen="@(_selected is not null)" ReturnFocusId="@_returnFocusId" OnClose="Close" OnSaved="Saved" OnDeleted="Deleted" OnWearChanged="() => StateHasChanged()" />
 }
 @code {
     private bool _loading = true;

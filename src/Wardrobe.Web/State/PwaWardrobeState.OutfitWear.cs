@@ -45,6 +45,7 @@ public sealed partial class PwaWardrobeState
         var expected = expectedOutfit is null ? null : expectedOutfit with { ItemIds = expectedOutfit.ItemIds.ToArray() };
         if (expected is not null && ids.Except(expected.ItemIds, StringComparer.Ordinal).Any())
             throw new ArgumentException("Selecciona prendas de este outfit.", nameof(itemIds));
+        var expectedDevice = Local.DeviceId;
         var date = await GetTodayAsync(cancellationToken);
         var operationIds = ids.ToDictionary(id => id, _ => Guid.NewGuid(), StringComparer.Ordinal);
         var undoIds = ids.ToDictionary(id => id, _ => Guid.NewGuid(), StringComparer.Ordinal);
@@ -52,6 +53,8 @@ public sealed partial class PwaWardrobeState
         {
             var current = await local.ReadAsync(cancellationToken);
             var device = RequireDevice(current);
+            expectedDevice ??= device;
+            if (device != expectedDevice) throw new InvalidOperationException("El dispositivo ha cambiado. Vuelve a abrir el outfit antes de registrar el uso.");
             if (expected is not null && (!current.Outfits.TryGetValue(expected.Id, out var outfit) || outfit.IsDeleted ||
                 outfit.Version != expected.Version || outfit.Name != expected.Name ||
                 !outfit.ItemIds.Order(StringComparer.Ordinal).SequenceEqual(expected.ItemIds.Order(StringComparer.Ordinal))))

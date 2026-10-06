@@ -14,6 +14,23 @@ public sealed class WearUndoOfflineTests
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     [Fact]
+    public async Task DeviceReplacementDuringCasCannotRecordIntoAnotherIdentity()
+    {
+        var (inner, _, date) = await Setup();
+        var store = new ContendedLocalWardrobeStore(inner, async () =>
+        {
+            var current = await inner.ReadAsync(default);
+            await inner.SaveSnapshotAsync(current with { DeviceId = Guid.NewGuid() }, default);
+        });
+        var state = new PwaWardrobeState(store, new(new FakeWardrobeApiClient(), store), clientDateProvider: date);
+        await state.LoadAsync(default);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => state.RecordOutfitWearTodayAsync(["W001", "W002"], null, default));
+        Assert.Single(store.Attempts);
+        Assert.Empty((await inner.ReadAsync(default)).WearHistory);
+        Assert.Empty((await inner.ReadAsync(default)).Outbox);
+    }
+
+    [Fact]
     public async Task PendingLaterDeleteIsNotAuthoritativeAbsenceOfRemoteWear()
     {
         var (store, _, date) = await Setup();
