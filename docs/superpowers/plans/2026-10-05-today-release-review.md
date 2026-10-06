@@ -74,3 +74,14 @@ Pruebas dirigidas: 47/47 web, 192/192 dominio. Matriz fresca después de todos l
 No hubo segunda revisión ni segunda pasada de correcciones. Sin Important/Critical pendientes; los dos menores permanecen aplazados. No fusionado, subido ni publicado: David decide la integración.
 
 La limpieza del export aislado del revisor fue rechazada por la política del entorno; no se intentó otra vía. Queda `C:/Users/David/AppData/Local/Temp/wardrobe-readonly-review-220539c4642940cb9e08fc1a1727ccdf`, solo código del commit y artefactos sintéticos, sin inventario privado. Coste: espacio temporal hasta limpieza autorizada/permitida.
+
+## Integración local autorizada — 2026-10-06
+
+David eligió la opción 1: fusionar localmente con `main`. `origin/main` se comprobó al día en `7eddb3b`; la fusión `7a9c4a4` incorporó `design/layered-outfits-showcase` sin conflictos. El árbol fusionado coincidía exactamente con `fc858e8` antes de añadir este registro, y se volvió a verificar desde el checkout principal, no desde la copia aislada.
+
+- Build Release: 0 errores y 0 advertencias.
+- Suite Release completa: **728/728**, 305 dominio + 81 API + 10 contratos + 332 web; cero fallidas/omitidas. Suite web: 17,3720 minutos. Cuatro TRX y logs en `artifacts/today-merge-tests`; comando completo igual al de la matriz final, con esa carpeta de resultados.
+- Node packaging 4/4, today-browser 3/3 y los tres checks de sintaxis JS correctos.
+- Smoke de escritorio estándar `--style-check` PASS desde `main`, únicamente sandbox sintético.
+
+Los archivos locales ajenos del checkout principal y las modificaciones nativas de la copia aislada se conservaron. No se eliminó esa copia ni su rama: está en una ubicación gestionada externamente y contiene trabajo sin commit. No se hizo push ni despliegue; la web publicada no cambia por esta fusión local.
