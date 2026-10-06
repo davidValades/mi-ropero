@@ -432,7 +432,7 @@ button.color-chip { cursor: pointer; }
 .gap-idea-modal { overscroll-behavior: contain; }
 
 /* Confirm what was actually worn without editing or duplicating the outfit. */
-.editor-mutation-controls { min-width: 0; border: 0; padding: 0; margin: 0; }
+.editor-mutation-controls { display: contents; min-width: 0; border: 0; padding: 0; margin: 0; }
 .outfit-wear-action { margin: 1rem 0; min-width: 0; }
 .outfit-wear-action > .button { width: 100%; min-height: 44px; }
 .outfit-wear-confirmation { margin-top: .75rem; padding: 1rem; background: #f2f5ef; border: 1px solid var(--line); border-radius: 1rem; }
