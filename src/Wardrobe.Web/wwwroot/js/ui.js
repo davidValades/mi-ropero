@@ -145,7 +145,7 @@
             update();
         },
         releaseCombinationBar(id) { combinationBars.get(id)?.cleanup(); combinationBars.delete(id); },
-        activateDialog(id, returnFocusId) {
+        activateDialog(id, returnFocusId, fallbackFocusId) {
             if (dialogs.has(id)) return;
             const dialog = document.getElementById(id);
             if (!dialog) return;
@@ -180,7 +180,7 @@
                 dialog.removeEventListener('keydown', keydown);
                 for (const [node, wasInert] of inert) node.inert = wasInert;
                 document.body.style.overflow = previousOverflow;
-                const target = document.getElementById(returnFocusId) ?? document.querySelector('main');
+                const target = document.getElementById(returnFocusId) ?? document.getElementById(fallbackFocusId) ?? document.querySelector('main');
                 if (target) { if (!target.hasAttribute('tabindex') && target.tagName === 'MAIN') target.tabIndex = -1; target.focus(); }
             });
             (controls()[0] ?? dialog).focus();

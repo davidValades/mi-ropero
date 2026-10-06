@@ -8,6 +8,30 @@ using Xunit;
 namespace Wardrobe.Web.Tests;
 public sealed partial class PublishedPwaOfflineTests
 {
+    [Fact] public async Task HoyAutomaticDisclosureIsVisibleBeforeConsentAndAfterActivation()
+    {
+        await WithHoyPage(async (page, context, host, requests) => {
+            await Assertions.Expect(page.GetByText("Al activarla, consultaremos tu ubicación aproximada cada vez que abras Hoy. No se rastrea en segundo plano.", new() { Exact = true })).ToBeVisibleAsync();
+            Assert.Empty(requests); Assert.Equal(0, await page.EvaluateAsync<int>("window.hoyPositionCalls || 0"));
+            await page.GetByRole(AriaRole.Button, new() { Name = "Usar mi ubicación", Exact = true }).ClickAsync();
+            await Assertions.Expect(page.GetByText("Ubicación automática · se consulta al abrir Hoy", new() { Exact = true })).ToBeVisibleAsync();
+            await page.GetByText("Previsión de hoy", new() { Exact = true }).WaitForAsync();
+        });
+    }
+    [Fact] public async Task HoyForegroundUpdatesDayAndRejectsYesterdayWithoutAnotherLocationOrRequest()
+    {
+        await WithHoyPage(async (page, context, host, requests) => {
+            await page.GetByRole(AriaRole.Button, new() { Name = "Usar mi ubicación", Exact = true }).ClickAsync();
+            await page.GetByText("Previsión de hoy", new() { Exact = true }).WaitForAsync();
+            var before = await ReadHoyCatalog(page);
+            var next = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(1);
+            await page.EvaluateAsync("""day=>{const original=Intl.DateTimeFormat.prototype.formatToParts;Intl.DateTimeFormat.prototype.formatToParts=function(value){return original.call(this,value).map(p=>({...p,value:p.type==='year'?day.slice(0,4):p.type==='month'?day.slice(5,7):p.type==='day'?day.slice(8,10):p.value}));};window.dispatchEvent(new Event('focus'));}""", next.ToString("yyyy-MM-dd"));
+            await page.GetByText("Previsión antigua · no usada para el clima actual", new() { Exact = true }).WaitForAsync();
+            await Assertions.Expect(page.Locator(".today-heading .eyebrow")).ToHaveTextAsync(next.ToString("dddd, d MMMM", System.Globalization.CultureInfo.GetCultureInfo("es-ES")));
+            Assert.Single(requests); Assert.Equal(1, await page.EvaluateAsync<int>("window.hoyPositionCalls || 0"));
+            Assert.Equal(before, await ReadHoyCatalog(page));
+        });
+    }
     [Fact] public async Task HoyGuestDoesNotRequestWeather()
     {
         await WithHoyPage(async (page, context, host, requests) => {

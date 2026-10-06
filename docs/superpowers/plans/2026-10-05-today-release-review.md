@@ -37,4 +37,40 @@ Docker CLI existe pero el daemon `dockerDesktopLinuxEngine` no está disponible.
 
 Build Release sin advertencias/errores; Node packaging 4/4, today-browser 3/3, sintaxis de tres JS correcta y smoke nativo estándar PASS. Docker sigue sin daemon, por lo que el contenedor no se cuenta como aprobado. No se ha probado un iPhone físico ni el inventario de producción.
 
-Revisión independiente de la rama pendiente; no fusionar ni publicar antes de su resultado y de la decisión de David.
+## Revisión independiente
+
+Hegel, contexto fresco gpt-6-astra/xhigh, revisó `82c307b..4b9b32e`, incluidos los cambios previos del test-host. Confirmó los 716 resultados TRX, aislamiento HTTP, leases transaccionales, editor exacto y análisis acotado/no persistible. No halló Critical. Veredicto original: **With fixes**.
+
+- #1 Important: una pestaña abierta conserva clima de ayer/futuro al recuperar foco si no cambia la generación; reproducido en export aislado. Se acepta para corregir.
+- #2 Important: falta informar antes de activar que Automática obtiene otra posición cada vez que se abre Hoy. Se acepta para corregir.
+- #3 Minor en revisión, regraduado Important: inventario totalmente pendiente no ofrece revisar metadatos y deja inutilizable el bloque con ropa legacy. Se corregirá.
+- #4 Minor pospuesto: sin previsión cacheada, falta mostrar el texto offline específico. No inventa clima ni bloquea el armario.
+- #5 Minor en revisión, regraduado Important: al cerrar una ficha abierta desde un ejemplo se pierde contexto/scroll/foco. Se corregirá.
+- Cobertura menor pospuesta: fixture adicional heterogéneo de 1.000 prendas; el existente es no vacuo, cumple presupuesto y responde a navegación, sin fallo de rendimiento demostrado.
+
+### Decisiones sobre aspectos no juzgados
+
+- Cambios nativos/notas ajenos: preservados fuera de la revisión; su futura integración necesita revisión propia.
+- iPhone/teclado real/inventario y GPS privados: solo afirmar prueba sintética Chromium; Safari/hardware permanecen sin verificar.
+- Contenedor: no contar un éxito inexistente; falta verificarlo con Docker disponible.
+- Open-Meteo vivo/CORS: las interceptaciones no prueban disponibilidad real; errores de proveedor deben dejar utilizable la copia local.
+- Descubrimiento exhaustivo: conservar muestreo aprobado; puede omitir combinaciones y la copia no promete ausencia exhaustiva.
+- Aislamiento/impermeabilidad: no inventar garantías técnicas; las propuestas no certifican protección.
+- Dispose concurrente del test-host: mantener propiedad única sin nuevo consumidor concurrente; futuros consumidores necesitan su propia prueba.
+
+## Correcciones y matriz final — 2026-10-06
+
+La única pasada de correcciones está terminada. Cada hallazgo importante se reprodujo antes de implementar su corrección:
+
+- #1: `ForegroundRevalidatesDayAgeAndRollbackWithoutGpsHttpOrWrites` (cambio de día, 24 h y reloj hacia atrás), `ForegroundReadFinishingAfterLeaveCannotPublishDifferentZone` y `HoyForegroundUpdatesDayAndRejectsYesterdayWithoutAnotherLocationOrRequest` RED→GREEN. Al volver al primer plano se revalida día/edad/zona sin GPS, HTTP ni escritura. Confianza automática limitada a la visita actual; fecha de cabecera actualizada.
+- #2: `HoyAutomaticDisclosureIsVisibleBeforeConsentAndAfterActivation` RED→GREEN. Información visible antes de activar y modo automático visible después.
+- #3: `EntirelyPendingWardrobeOffersReviewEvenWithoutDerivedCandidates` (color, estilo o ambos pendientes) y `GapEntirelyPendingWardrobeOffersRealReviewLinksWithoutPurchaseIdeas` RED→GREEN. Ofrece revisar piezas reales aunque no pueda derivar candidatos; no fabrica compras ni modifica inventario.
+- #5: `GapWitnessModalCannotSaveAndRestoresFocus` y `GapGarmentReturnUsesSectionWhenOriginIsGone` RED→GREEN. La ficha vuelve a la tarjeta de origen; si desaparece, al encabezado de la sección. Callback contextual opcional compatible con el callback anterior.
+
+Pruebas dirigidas: 47/47 web, 192/192 dominio. Matriz fresca después de todos los cambios: **728/728**, 305 dominio + 81 API + 10 contratos + 332 web, cero fallidas/omitidas. Comando Release completo idéntico al apartado anterior; cuatro TRX de `2026-10-06_13_08` (segundos 16, 17, 18 y 19) en `artifacts/today-tests`. Suite web: 16,9732 minutos.
+
+`dotnet build Wardrobe.sln -c Release -m:1`: cero errores/advertencias. Node packaging 4/4 y today-browser 3/3; los tres `node --check` correctos. Smoke nativo estándar `--style-check` PASS, únicamente sandbox sintético; prueba realizada sobre la copia actual que conserva cambios nativos ajenos, no incorporados al commit. Docker sigue sin daemon; no se cuenta como aprobado. Captura móvil `hoy-weather.png` actual inspeccionada, con modo automático visible y datos sintéticos. Un intento adicional de consulta pública desde terminal no produjo un cuerpo JSON utilizable y no se cuenta como prueba de disponibilidad/CORS.
+
+No hubo segunda revisión ni segunda pasada de correcciones. Sin Important/Critical pendientes; los dos menores permanecen aplazados. No fusionado, subido ni publicado: David decide la integración.
+
+La limpieza del export aislado del revisor fue rechazada por la política del entorno; no se intentó otra vía. Queda `C:/Users/David/AppData/Local/Temp/wardrobe-readonly-review-220539c4642940cb9e08fc1a1727ccdf`, solo código del commit y artefactos sintéticos, sin inventario privado. Coste: espacio temporal hasta limpieza autorizada/permitida.

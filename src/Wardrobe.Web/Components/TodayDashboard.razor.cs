@@ -27,6 +27,7 @@ public partial class TodayDashboard
     private OutfitEditorSession? _session;
     private GarmentSnapshot? _garment;
     private string? _returnFocusId, _notice;
+    private string _garmentReturnFocusId = "gap-heading";
     private string DayLabel => _day == default ? "Hoy" : _day.ToString("dddd, d MMMM", CultureInfo.GetCultureInfo("es-ES"));
     protected override async Task OnInitializedAsync()
     {
@@ -84,10 +85,21 @@ public partial class TodayDashboard
         var day = _lastClimate.Band != ThermalBand.None ? Weather.Display.Forecast?.Day ?? _day : _day;
         _proposals = Ideas.Generate(Wardrobe.Local, _lastClimate, day, _occasion);
     }
-    private void WeatherChanged() => _ = InvokeAsync(() => { if (_disposed || !_hasAccess) return; if (_lastClimate != Weather.Display.Climate) Recompute(); StateHasChanged(); });
+    private async Task<bool> RefreshDayAsync()
+    {
+        var day = await Browser.GetDateAsync(null, Clock.GetUtcNow(), _lifetime.Token) ?? default;
+        if (_disposed || day == _day) return false;
+        _day = day; return true;
+    }
+    private void WeatherChanged() => _ = InvokeAsync(async () =>
+    {
+        if (_disposed || !_hasAccess) return;
+        try { if (await RefreshDayAsync() || _lastClimate != Weather.Display.Climate) Recompute(); if (!_disposed) StateHasChanged(); }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+    });
     private async void Invalidated()
     {
-        try { await InvokeAsync(async () => { if (_disposed) return; await Wardrobe.LoadAsync(_lifetime.Token); if (await CheckAccessAsync()) { RefreshCatalog(); StateHasChanged(); } }); }
+        try { await InvokeAsync(async () => { if (_disposed) return; await Wardrobe.LoadAsync(_lifetime.Token); if (await CheckAccessAsync()) { await RefreshDayAsync(); RefreshCatalog(); StateHasChanged(); } }); }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
         catch { if (!_disposed) await InvokeAsync(async () => { _hasAccess = false; _session = null; _garment = null; Gaps.Reset(); await OnAccessLost.InvokeAsync(); }); }
     }
@@ -107,6 +119,8 @@ public partial class TodayDashboard
         if (!await CheckAccessAsync() || _session is not null) return;
         _garment = Wardrobe.FindGarmentSnapshot(garmentId);
     }
+    private Task OpenGapGarmentAsync(GapGarmentNavigation request)
+    { _garmentReturnFocusId = request.ReturnFocusId; return OpenGarmentAsync(request.GarmentId); }
     private void CloseGarment() { _garment = null; Recompute(); }
     private void GarmentSaved(GarmentSnapshot garment) { _garment = garment; Recompute(); }
     public void Dispose()

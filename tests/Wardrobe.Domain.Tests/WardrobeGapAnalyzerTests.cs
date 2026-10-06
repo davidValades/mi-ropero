@@ -8,6 +8,17 @@ public sealed class WardrobeGapAnalyzerTests
         var item=ClothingItem.Create(id,category); item.PrimaryColor=color; item.SetStyleProfile(style); item.SetCondition(Condition.Good); return item;
     }
     internal static ClothingItem[] Useful() => [Item("T1","Camisa",ColorFamily.Navy),Item("T2","Camisa",ColorFamily.Blue),Item("B","Chino",ColorFamily.Beige),Item("F","Zapatos",ColorFamily.White)];
+    [Theory]
+    [InlineData(true, false)] [InlineData(false, true)] [InlineData(true, true)]
+    public void EntirelyPendingWardrobeOffersReviewEvenWithoutDerivedCandidates(bool unknownColor, bool unknownStyle)
+    {
+        var items = Useful();
+        foreach (var item in items) { if (unknownColor) item.PrimaryColor = ColorFamily.Unknown; if (unknownStyle) item.SetStyleProfile(GarmentStyleProfile.Unknown); }
+        var result = Analyze(items);
+        Assert.Empty(result.Ideas); Assert.Equal(0, result.SearchesPerformed);
+        Assert.Equal(items.Select(i => i.Id).Order(StringComparer.Ordinal), result.ReviewItemIds);
+        Assert.Empty(Analyze([]).ReviewItemIds);
+    }
     internal static GapAnalysisResult Analyze(ClothingItem[] items,OutfitOccasion occasion=OutfitOccasion.Smart)
     {
         var job=WardrobeGapAnalyzer.Start(items,occasion);

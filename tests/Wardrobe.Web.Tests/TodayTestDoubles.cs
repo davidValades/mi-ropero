@@ -37,8 +37,9 @@ internal sealed class TodayBrowser : IWeatherBrowser
     public int PositionCalls { get; private set; }
     public GeoLocationResult Position { get; set; } = new(new(40.4, -3.7), null);
     public TaskCompletionSource<GeoLocationResult>? Pending { get; set; }
+    public DateOnly Day { get; set; } = new(2026, 10, 5);
     public Task<GeoLocationResult> GetPositionAsync(CancellationToken ct) { PositionCalls++; return Pending?.Task ?? Task.FromResult(Position); }
-    public Task<DateOnly?> GetDateAsync(string? zone, DateTimeOffset instant, CancellationToken ct) => Task.FromResult<DateOnly?>(zone == "invalid" ? null : new(2026, 10, 5));
+    public Task<DateOnly?> GetDateAsync(string? zone, DateTimeOffset instant, CancellationToken ct) => Task.FromResult<DateOnly?>(zone == "invalid" ? null : Day);
     public Task<bool> IsOnlineAsync(CancellationToken ct) => Task.FromResult(Online);
 }
 internal sealed class TodayClient : IWeatherClient
@@ -59,9 +60,10 @@ internal sealed class TodayStore : ITodayWeatherStore
     public TodayWeatherRecord Record { get; set; } = new(1, null, 0, WeatherSelection.None, null);
     public bool FailWrites { get; set; }
     public int Writes { get; private set; }
+    public TaskCompletionSource<TodayWeatherRecord>? PendingRead { get; set; }
     public event Action? Invalidated;
     public void Invalidate() => Invalidated?.Invoke();
-    public Task<TodayWeatherRecord> ReadAsync(Guid id, CancellationToken ct) => Task.FromResult(Record with { DeviceId = id });
+    public Task<TodayWeatherRecord> ReadAsync(Guid id, CancellationToken ct) => PendingRead?.Task ?? Task.FromResult(Record with { DeviceId = id });
     public Task<TodayWeatherRecord?> ChangeSelectionAsync(Guid id, long gen, WeatherSelection next, CancellationToken ct)
     {
         if (FailWrites) throw new IOException();

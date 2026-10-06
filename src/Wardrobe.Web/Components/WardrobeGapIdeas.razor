@@ -15,14 +15,15 @@
             { var idea = visible[index]; var id = "gap-open-" + index; <GapIdeaCard @key="idea.Key" Idea="idea" Garments="_analysisCatalog.Garments" Id="@id" OnOpen="() => OpenAsync(idea,id)" OnHide="() => State.Hide(idea.Key)" /> }
         </div>
         @if (result.ReviewItemIds.Count > 0)
-        { <details class="gap-review"><summary>Hay prendas con datos pendientes</summary><p>Completa el color o estilo para revisar mejor las ideas.</p>@foreach (var id in result.ReviewItemIds) { if (_analysisCatalog.Garments.TryGetValue(id, out var garment)) { <button type="button" class="text-button" @onclick="() => OnOpenGarment.InvokeAsync(id)">Revisar @garment.Category · @id</button> } }</details> }
+        { <details class="gap-review"><summary>Hay prendas con datos pendientes</summary><p>Completa el color o estilo para revisar mejor las ideas.</p>@foreach (var id in result.ReviewItemIds) { if (_analysisCatalog.Garments.TryGetValue(id, out var garment)) { var returnId = "gap-review-" + id; <button type="button" id="@returnId" class="text-button" @onclick="() => NavigateGarmentAsync(id,returnId)">Revisar @garment.Category · @id</button> } }</details> }
     }
 </section>
-@if (_open is not null) { <GapIdeaModal Idea="_open" Garments="_modalGarments" ReturnFocusId="@_returnFocus" OnClosed="Close" OnOpenGarment="OnOpenGarment" /> }
+@if (_open is not null) { <GapIdeaModal Idea="_open" Garments="_modalGarments" ReturnFocusId="@_returnFocus" OnClosed="Close" OnOpenGarment="NavigateFromExampleAsync" /> }
 @code {
     [Parameter, EditorRequired] public LocalWardrobeState Catalog { get; set; } = default!;
     [Parameter] public OutfitOccasion Occasion { get; set; }
     [Parameter] public EventCallback<string> OnOpenGarment { get; set; }
+    [Parameter] public EventCallback<GapGarmentNavigation> OnNavigateGarment { get; set; }
     private readonly CancellationTokenSource _lifetime = new();
     private string? _key, _returnFocus;
     private bool _pending, _disposed, _offline;
@@ -53,6 +54,9 @@
         _modalGarments = catalog.Garments; _returnFocus = id; _open = idea;
     }
     private void Close() => _open = null;
+    private Task NavigateFromExampleAsync(string id) => NavigateGarmentAsync(id, _returnFocus ?? "gap-heading");
+    private Task NavigateGarmentAsync(string id, string returnId) => OnNavigateGarment.HasDelegate
+        ? OnNavigateGarment.InvokeAsync(new GapGarmentNavigation(id, returnId)) : OnOpenGarment.InvokeAsync(id);
     private async Task ReanalyzeAsync()
     { _analysisCatalog = await Local.ReadAsync(_lifetime.Token); await State.AnalyzeAsync(_analysisCatalog, Occasion, _lifetime.Token); }
     public void Dispose() { _disposed = true; State.Changed -= Changed; _lifetime.Cancel(); State.Reset(); _lifetime.Dispose(); }

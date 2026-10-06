@@ -21,9 +21,9 @@
             </div>
         }
         <div class="today-shortcuts"><a href="/armario"><span aria-hidden="true">◇</span><strong>Tu armario</strong><small>Elige una prenda</small></a><a href="/crear-outfit"><span aria-hidden="true">＋</span><strong>Crear outfit</strong><small>A tu manera</small></a></div>
-        <WardrobeGapIdeas Catalog="Wardrobe.Local" Occasion="_occasion" OnOpenGarment="OpenGarmentAsync" />
+        <WardrobeGapIdeas Catalog="Wardrobe.Local" Occasion="_occasion" OnNavigateGarment="OpenGapGarmentAsync" />
         @if (_notice is not null) { <p class="notice" role="status">@_notice</p> }
     }
 </section>
 @if (_session is not null && _hasAccess) { <TodayOutfitModal Session="_session" ReturnFocusId="@_returnFocusId" OnSaved="Saved" OnClosed="CloseOutfit" /> }
-@if (_garment is not null && _hasAccess) { <GarmentDetailsModal Garment="_garment" IsOpen="true" ReturnFocusId="today-title" OnClose="CloseGarment" OnGarmentSaved="GarmentSaved" /> }
+@if (_garment is not null && _hasAccess) { <GarmentDetailsModal Garment="_garment" IsOpen="true" ReturnFocusId="@_garmentReturnFocusId" FallbackFocusId="gap-heading" OnClose="CloseGarment" OnGarmentSaved="GarmentSaved" /> }

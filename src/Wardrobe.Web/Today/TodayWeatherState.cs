@@ -15,6 +15,8 @@ public sealed class TodayWeatherState : IAsyncDisposable
     private TodayWeatherRecord? _record;
     private Guid? _deviceId;
     private bool _active;
+    private GeoCell? _confirmedCell;
+    private bool _savedForecast;
     private string? _locationError;
     public WeatherDisplay Display { get; private set; } = WeatherDisplay.Empty;
     public event Action? Changed;
@@ -51,6 +53,7 @@ public sealed class TodayWeatherState : IAsyncDisposable
     }
     public Task EnterAsync(CancellationToken ct) => Run(async (cycle,token) =>
     {
+        _confirmedCell=null;
         Set(Display with {Selection=_record!.Selection, Forecast=_record.Forecast, Climate=TodayClimateContext.Empty,Error=_record.Selection.Mode==WeatherLocationMode.None?_locationError:null});
         if (_record.Selection.Mode==WeatherLocationMode.Automatic && await _browser.IsOnlineAsync(token)) await Locate(cycle,token,false);
         else await Forecast(cycle,token,false,_record.Selection.Mode==WeatherLocationMode.Manual);
@@ -61,6 +64,7 @@ public sealed class TodayWeatherState : IAsyncDisposable
         if (!city.Cell.IsValid) throw new ArgumentException("Zona no válida.");
         if (!await LeaseValid(cycle,token)) return;
         var selection=new WeatherSelection(WeatherLocationMode.Manual,new(city.Cell,string.Join(" · ",new[]{city.Name,city.Region,city.Country}.Where(s=>!string.IsNullOrWhiteSpace(s)))));
+        _confirmedCell=null;
         _locationError=null;
         _record=await _store.ChangeSelectionAsync(_deviceId!.Value,_record!.Generation,selection,token) ?? throw new IOException();
         Set(Display with {Selection=selection,Forecast=_record.Forecast,Climate=TodayClimateContext.Empty});
@@ -77,6 +81,7 @@ public sealed class TodayWeatherState : IAsyncDisposable
         if (!await LeaseValid(cycle,ct)) return;
         if (position.Cell is not {IsValid:true} cell)
         {
+            _confirmedCell=null;
             if (position.Problem==GeolocationProblem.Denied && _record!.Selection.Mode==WeatherLocationMode.Automatic)
                 _record=await _store.ChangeSelectionAsync(_deviceId!.Value,_record.Generation,WeatherSelection.None,ct) ?? throw new IOException();
             _locationError="No se pudo obtener tu ubicación. Puedes elegir una ciudad.";
@@ -87,6 +92,7 @@ public sealed class TodayWeatherState : IAsyncDisposable
         _locationError=null;
         if (_record!.Selection!=selection)
             _record=await _store.ChangeSelectionAsync(_deviceId!.Value,_record.Generation,selection,ct) ?? throw new IOException();
+        _confirmedCell=cell;
         Set(Display with {Selection=selection,Forecast=_record.Forecast,Climate=TodayClimateContext.Empty});
         await Forecast(cycle,ct,force,true);
     }
@@ -121,6 +127,7 @@ public sealed class TodayWeatherState : IAsyncDisposable
     {
         var day=forecast is null ? null : await _browser.GetDateAsync(forecast.TimeZone,_clock.GetUtcNow(),ct);
         if (!Current(cycle,ct)) return;
+        _savedForecast=saved;
         var usable=forecast is not null && _record?.Selection.Area is { } area && TodayWeatherRules.CanGuideOutfits(forecast,area,day,_clock.GetUtcNow(),confirmed);
         var status=forecast is null ? "Tiempo no disponible sin conexión" : !confirmed ? "Última zona consultada" : usable ? saved ? "Última previsión descargada" : "Previsión de hoy" : "Previsión antigua · no usada para el clima actual";
         Set(Display with {Selection=_record!.Selection,Forecast=forecast,Climate=usable?TodayWeatherRules.BuildContext(forecast!,saved):TodayClimateContext.Empty,Status=status});
@@ -147,16 +154,30 @@ public sealed class TodayWeatherState : IAsyncDisposable
     },ct);
     private async void OnInvalidated()
     {
+        var cycle=_cycle;
+        var token=_pending?.Token??default;
         try
         {
-            if (!_active || _deviceId is not { } id) return;
-            var local=await _local.ReadAsync(default); var next=await _store.ReadAsync(id,default);
+            if (!Current(cycle,token) || _deviceId is not { } id) return;
+            var local=await _local.ReadAsync(token); var next=await _store.ReadAsync(id,token);
+            if (!Current(cycle,token)) return;
             if (!local.IsOfflineEligible || local.DeviceId!=id) { ResetForSignOut(); return; }
-            if (next.Generation!=_record?.Generation) { _cycle++; _pending?.Cancel(); _record=next; Set(new(next.Selection,next.Forecast,TodayClimateContext.Empty,"Zona actualizada en otra pestaña",null,false)); }
+            if (next.Generation!=_record?.Generation)
+            {
+                _cycle++; _pending?.Cancel(); _record=next; _confirmedCell=null;
+                Set(new(next.Selection,next.Forecast,TodayClimateContext.Empty,"Zona actualizada en otra pestaña",null,false));
+                return;
+            }
+            _record=next;
+            var confirmed=next.Selection.Mode==WeatherLocationMode.Manual ||
+                next.Selection.Mode==WeatherLocationMode.Automatic && _confirmedCell is { } cell && cell==next.Selection.Area?.Cell;
+            // Foreground revalidation never requests GPS, HTTP or writes. Confidence belongs to this visit.
+            await Present(next.Forecast,_savedForecast,confirmed,cycle,token);
         }
-        catch { ResetForSignOut(); }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch { if (Current(cycle,token)) ResetForSignOut(); }
     }
-    public void Leave() { _active=false; _cycle++; _pending?.Cancel(); }
+    public void Leave() { _active=false; _cycle++; _pending?.Cancel(); _confirmedCell=null; }
     public void ResetForSignOut() { Leave(); _record=null; _deviceId=null; _locationError=null; Set(WeatherDisplay.Empty); }
     public ValueTask DisposeAsync() { Leave(); _store.Invalidated-=OnInvalidated; _pending?.Dispose(); return ValueTask.CompletedTask; }
 }

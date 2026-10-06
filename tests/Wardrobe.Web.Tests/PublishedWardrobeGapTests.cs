@@ -69,6 +69,40 @@ public sealed partial class PublishedPwaOfflineTests
             await Assertions.Expect(dialog).ToHaveCountAsync(0);
             await page.Locator(".garment-modal").WaitForAsync();
             Assert.Equal(1, await page.Locator("[role=dialog]").CountAsync());
+            await page.GetByRole(AriaRole.Button, new() { Name = "Cerrar detalle", Exact = true }).ClickAsync();
+            await Assertions.Expect(page.Locator(".garment-modal")).ToHaveCountAsync(0);
+            await Assertions.Expect(open).ToBeFocusedAsync();
+        });
+    }
+
+    [Fact]
+    public async Task GapEntirelyPendingWardrobeOffersRealReviewLinksWithoutPurchaseIdeas()
+    {
+        await WithHoyPage(async (page, context, host, requests) =>
+        {
+            var catalog = WardrobeGapStateTests.UsefulCatalog() with { DeviceId = host.DeviceId };
+            catalog = catalog with { Garments = catalog.Garments.ToDictionary(p => p.Key, p => p.Value with { PrimaryColor = ColorFamily.Unknown, Colors = null, StyleProfile = GarmentStyleProfile.Unknown }) };
+            await SaveGapCatalog(page, catalog); await page.ReloadAsync();
+            var before = await ReadHoyCatalog(page);
+            await page.GetByText("Hay prendas con datos pendientes", new() { Exact = true }).ClickAsync();
+            Assert.Equal(0, await page.Locator("[data-gap-idea]").CountAsync());
+            await page.GetByRole(AriaRole.Button, new() { Name = "Revisar Camisa · W001", Exact = true }).ClickAsync();
+            await page.Locator("#garment-dialog").WaitForAsync();
+            Assert.Equal(before, await ReadHoyCatalog(page)); Assert.Empty(requests);
+        });
+    }
+
+    [Fact]
+    public async Task GapGarmentReturnUsesSectionWhenOriginIsGone()
+    {
+        await WithGapPage(async (page, context, host, requests) =>
+        {
+            await page.Locator("#gap-open-0").ClickAsync();
+            await page.Locator("#gap-idea-dialog [data-real-garment-id]").First.ClickAsync();
+            await page.Locator("#garment-dialog").WaitForAsync();
+            await page.EvaluateAsync("document.getElementById('gap-open-0').remove()");
+            await page.GetByRole(AriaRole.Button, new() { Name = "Cerrar detalle", Exact = true }).ClickAsync();
+            await Assertions.Expect(page.Locator("#gap-heading")).ToBeFocusedAsync();
         });
     }
 

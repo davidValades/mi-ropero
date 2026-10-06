@@ -39,6 +39,14 @@ public sealed class WardrobeGapAnalysisJob
         if (IsComplete) return true;
         if (_phase == 0)
         {
+            // Pending metadata needs a review route even if no known item can derive a candidate.
+            foreach (var item in _owned)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (OutfitSlots.Resolve(item.Category) is not (OutfitSlot.Unknown or OutfitSlot.Swimwear) &&
+                    (GarmentColor.For(item) == ColorFamily.Unknown || item.StyleProfile == GarmentStyleProfile.Unknown))
+                    _review.Add(item.Id);
+            }
             _eligible = _owned.Where(i => i.Availability == Availability.Available && i.Condition != Condition.Damaged &&
                 OutfitSlots.Resolve(i.Category) is not (OutfitSlot.Unknown or OutfitSlot.Swimwear) &&
                 GarmentColor.For(i) != ColorFamily.Unknown && i.StyleProfile != GarmentStyleProfile.Unknown &&

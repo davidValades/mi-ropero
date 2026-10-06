@@ -14,6 +14,10 @@
     }
     else { <p class="today-weather-copy">Usa una zona aproximada o elige tu ciudad para orientar las capas. No es necesario para usar tu armario.</p> }
     @if (Display.Error is not null) { <p class="notice notice-error" role="status">@Display.Error</p> }
+    @if (Display.Selection.Mode == WeatherLocationMode.None)
+    { <p class="field-help">Al activarla, consultaremos tu ubicación aproximada cada vez que abras Hoy. No se rastrea en segundo plano.</p> }
+    else if (Display.Selection.Mode == WeatherLocationMode.Automatic)
+    { <p class="field-help">Ubicación automática · se consulta al abrir Hoy</p> }
     <div class="today-weather-actions">
         @if (Display.Selection.Mode == WeatherLocationMode.None) { <button type="button" class="button button-primary" disabled="@Display.IsBusy" @onclick="LocateAsync">Usar mi ubicación</button> }
         else { <button type="button" class="button button-quiet" disabled="@Display.IsBusy" @onclick="RefreshAsync">Actualizar tiempo</button> }
