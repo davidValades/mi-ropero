@@ -15,6 +15,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Wardrobe.Domain\Wardrobe.Domain.csproj" />
+    <ProjectReference Include="..\Wardrobe.Today\Wardrobe.Today.csproj" />
     <ProjectReference Include="..\Wardrobe.Contracts\Wardrobe.Contracts.csproj" />
   </ItemGroup>
 </Project>

@@ -10,6 +10,7 @@
   <ItemGroup>
     <Resource Include="Assets\mi-ropero.ico" />
     <ProjectReference Include="..\Wardrobe.Domain\Wardrobe.Domain.csproj" />
+    <ProjectReference Include="..\Wardrobe.Today\Wardrobe.Today.csproj" />
     <ProjectReference Include="..\Wardrobe.Persistence\Wardrobe.Persistence.csproj" />
     <ProjectReference Include="..\Wardrobe.DesktopSync\Wardrobe.DesktopSync.csproj" />
     <ProjectReference Include="..\Wardrobe.Media\Wardrobe.Media.csproj" />

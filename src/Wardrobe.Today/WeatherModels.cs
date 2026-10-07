@@ -1,4 +1,4 @@
-namespace Wardrobe.Web.Today;
+namespace Wardrobe.Today.Models;
 
 public sealed record GeoCell(double Latitude, double Longitude)
 {
