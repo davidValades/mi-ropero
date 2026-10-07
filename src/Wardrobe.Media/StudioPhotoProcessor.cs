@@ -50,24 +50,30 @@ internal sealed record ForegroundSelection(bool[,] Mask, bool RemovedDetachedObj
 
 public sealed class StudioPhotoProcessor
 {
-    public const string CurrentVersion = "cutout-webp-v3";
+    public const string CurrentVersion = "safe-cutout-webp-v4";
     public const int CanvasWidth = 1200;
     public const int CanvasHeight = 1500;
     public static readonly Rgba32 CreamBackground = new(246, 239, 230);
 
     public StudioPhotoResult Process(string sourcePath, string outputPath)
+        => Process(sourcePath, outputPath, StudioProcessingMode.SeparateBackground);
+
+    public StudioPhotoResult Process(string sourcePath, string outputPath, StudioProcessingMode mode)
     {
         if (string.IsNullOrWhiteSpace(sourcePath)) return new(false, outputPath, "La fuente es obligatoria.");
         if (string.IsNullOrWhiteSpace(outputPath)) return new(false, outputPath, "La salida es obligatoria.");
+        if (!Enum.IsDefined(mode)) return new(false, outputPath, "El modo de preparación no es válido.");
 
         try
         {
+            if (SamePath(sourcePath, outputPath))
+                return new(false, outputPath, "No se puede escribir el resultado sobre la foto original.");
             using var source = Image.Load<Rgba32>(sourcePath);
             source.Mutate(context => context.AutoOrient());
 
-            return ProcessLoadedImage(source, outputPath);
+            return ProcessLoadedImage(source, outputPath, mode);
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidImageContentException or OpenCvSharpException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidImageContentException or OpenCvSharpException or ArgumentException)
         {
             return new(false, outputPath, exception.Message);
         }
@@ -83,12 +89,13 @@ public sealed class StudioPhotoProcessor
 
         try
         {
+            if (SamePath(sourcePath, outputPath))
+                return new(false, outputPath, "No se puede escribir el resultado sobre la foto original.");
             using var source = Image.Load<Rgba32>(sourcePath);
             source.Mutate(context => context.AutoOrient());
             source.Mutate(context => context.Crop(CalculateManualCrop(source.Width, source.Height, centerX, centerY, cropScale)));
 
-            var result = ProcessLoadedImage(source, outputPath);
-            return result.Success ? result with { NeedsReview = false, ReviewReason = null } : result;
+            return ProcessLoadedImage(source, outputPath, StudioProcessingMode.FrameOnly);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidImageContentException or OpenCvSharpException or ArgumentOutOfRangeException)
         {
@@ -96,7 +103,11 @@ public sealed class StudioPhotoProcessor
         }
     }
 
-    private static StudioPhotoResult ProcessLoadedImage(Image<Rgba32> source, string outputPath)
+    private static bool SamePath(string sourcePath, string outputPath) =>
+        string.Equals(Path.GetFullPath(sourcePath), Path.GetFullPath(outputPath),
+            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+
+    private static StudioPhotoResult ProcessLoadedImage(Image<Rgba32> source, string outputPath, StudioProcessingMode mode)
     {
         var outputDirectory = Path.GetDirectoryName(Path.GetFullPath(outputPath));
         if (!string.IsNullOrWhiteSpace(outputDirectory)) Directory.CreateDirectory(outputDirectory);
@@ -111,7 +122,9 @@ public sealed class StudioPhotoProcessor
             Sampler = KnownResamplers.Lanczos3
         }));
 
-        var extraction = ExtractForeground(source);
+        var extraction = mode == StudioProcessingMode.FrameOnly
+            ? new ForegroundExtraction(source.Clone(), false, null)
+            : ExtractForeground(source);
         using var artwork = extraction.Image;
         var maxWidth = CanvasWidth - 160;
         var maxHeight = CanvasHeight - 180;
@@ -204,9 +217,14 @@ public sealed class StudioPhotoProcessor
         }
 
         var ratio = (double)foregroundPixels / (source.Width * source.Height);
-        if (foregroundPixels == 0 || ratio < 0.01 || ratio > 0.97)
+        if (foregroundPixels == 0 || ratio < 0.08 || ratio > 0.97 ||
+            (double)(maxX - minX + 1) / source.Width < 0.20 ||
+            (double)(maxY - minY + 1) / source.Height < 0.30 ||
+            (double)foregroundPixels / ((maxX - minX + 1) * (maxY - minY + 1)) < 0.18)
         {
-            return new(source.Clone(), true, "El fondo no se pudo separar con suficiente seguridad.");
+            result.Dispose();
+            return new(source.Clone(), true,
+                "No se pudo separar el fondo sin arriesgar partes de la prenda. Se conserva la imagen completa; revisa el encuadre.");
         }
 
         var padding = Math.Max(4, (int)(Math.Max(maxX - minX, maxY - minY) * 0.06));
@@ -301,6 +319,7 @@ public sealed class StudioPhotoProcessor
     private static bool[,] FindBorderConnectedBackground(Mat input)
     {
         var background = new bool[input.Height, input.Width];
+        var seedColors = new Vec3b[input.Height, input.Width];
         var queue = new Queue<(int X, int Y)>();
         var seeds = new List<(int X, int Y)>();
         for (var x = 0; x < input.Width; x++)
@@ -319,6 +338,7 @@ public sealed class StudioPhotoProcessor
         {
             if (background[seed.Y, seed.X]) continue;
             background[seed.Y, seed.X] = true;
+            seedColors[seed.Y, seed.X] = input.Get<Vec3b>(seed.Y, seed.X);
             queue.Enqueue(seed);
         }
 
@@ -326,12 +346,15 @@ public sealed class StudioPhotoProcessor
         {
             var current = queue.Dequeue();
             var currentPixel = input.Get<Vec3b>(current.Y, current.X);
+            var seedColor = seedColors[current.Y, current.X];
             foreach (var neighbor in Neighbors(current.X, current.Y, input.Width, input.Height))
             {
                 if (background[neighbor.Y, neighbor.X]) continue;
                 var neighborPixel = input.Get<Vec3b>(neighbor.Y, neighbor.X);
-                if (ColorDistance(currentPixel, neighborPixel) > 38) continue;
+                if (ColorDistance(currentPixel, neighborPixel) > 38 ||
+                    ColorDistance(seedColor, neighborPixel) > 38) continue;
                 background[neighbor.Y, neighbor.X] = true;
+                seedColors[neighbor.Y, neighbor.X] = seedColor;
                 queue.Enqueue(neighbor);
             }
         }
