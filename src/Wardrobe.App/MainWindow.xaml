@@ -141,6 +141,7 @@
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel>
                         <TextBlock Text="TU ESPACIO" FontSize="11" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,12" />
+                        <Button x:Name="TodayButton" Content="☀  Hoy" Click="Today_Click" Style="{StaticResource QuietButton}" HorizontalContentAlignment="Left" Margin="0,0,0,4"/>
                         <Button Content="⌂  Mi armario" Click="Home_Click" Style="{StaticResource QuietButton}" HorizontalContentAlignment="Left" Margin="0,0,0,4"/>
                         <Button x:Name="FavoriteItemsButton" Content="☆  Mis favoritas" Click="FavoriteItems_Click" Style="{StaticResource QuietButton}" HorizontalContentAlignment="Left" Margin="0,0,0,4"/>
                         <Button x:Name="DashboardButton" Content="Mis outfits" Click="Dashboard_Click" Style="{StaticResource QuietButton}" HorizontalContentAlignment="Left" Margin="0,0,0,20"/>
@@ -203,6 +204,7 @@
                     HorizontalAlignment="Center" VerticalAlignment="Top" ToolTip="Contraer panel lateral"
                     AutomationProperties.Name="Contraer panel lateral" Click="SidebarToggle_Click" />
 
+            <ContentControl x:Name="TodayHost" Grid.Column="2" Visibility="Collapsed"/>
             <Border x:Name="FamilyHome" Grid.Column="2" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="16" Padding="20">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel>

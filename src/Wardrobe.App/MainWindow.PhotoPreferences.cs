@@ -52,6 +52,7 @@ public partial class MainWindow
             if (_editorOpen) EditorPhotoGallery.ItemsSource = selected.Photos;
         }
         _dashboardBehindPhoto?.RefreshPhotoPresentation(itemId);
+        _todayView?.RefreshPhotoPresentation(itemId);
         if (focus is not null) Keyboard.Focus(focus);
     }
 }

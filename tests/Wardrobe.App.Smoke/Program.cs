@@ -15,6 +15,11 @@ internal static partial class Program
     private static void Main(string[] args)
     {
         var workspace = Path.GetFullPath(args[0]);
+        if (args.Length > 1 && args[1] == "--today-check")
+        {
+            RunTodaySandbox(workspace);
+            return;
+        }
         if (args.Length > 1 && args[1] == "--desktop-weather-check")
         {
             RunDesktopWeatherChecks();

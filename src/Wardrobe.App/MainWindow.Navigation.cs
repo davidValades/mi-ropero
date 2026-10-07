@@ -84,6 +84,7 @@ public partial class MainWindow
     private void Family_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not FrameworkElement { Tag: CategoryGroup group }) return;
+        LeaveToday();
         _favoritesOnly = false;
         _family = group; _familyHome = false; _detailsOpen = false;
         _updatingNavigation = true; CategoryFilter.SelectedIndex = 0; _updatingNavigation = false;
@@ -92,6 +93,7 @@ public partial class MainWindow
 
     private void AllGarments_Click(object sender, RoutedEventArgs e)
     {
+        LeaveToday();
         _favoritesOnly = false;
         _family = null; _familyHome = false; _detailsOpen = false;
         _updatingNavigation = true; CategoryFilter.SelectedIndex = 0; _updatingNavigation = false;
@@ -100,6 +102,7 @@ public partial class MainWindow
 
     private void FamilyHome_Click(object sender, RoutedEventArgs e)
     {
+        LeaveToday();
         _favoritesOnly = false;
         _family = null; _detailsOpen = false;
         ClearFilters_Click(sender, e);
@@ -111,6 +114,9 @@ public partial class MainWindow
 
     private void ShowNavigationPage()
     {
+        TodayHost.Visibility = _todayOpen ? Visibility.Visible : Visibility.Collapsed;
+        if (_todayOpen)
+        { FamilyHome.Visibility = GalleryPage.Visibility = DetailPanel.Visibility = Visibility.Collapsed; return; }
         FamilyHome.Visibility = _familyHome && !_detailsOpen ? Visibility.Visible : Visibility.Collapsed;
         GalleryPage.Visibility = !_familyHome && !_detailsOpen ? Visibility.Visible : Visibility.Collapsed;
         DetailPanel.Visibility = _detailsOpen && _selectedItem is not null ? Visibility.Visible : Visibility.Collapsed;
@@ -153,6 +159,7 @@ public partial class MainWindow
     private void NavigationFilterChanged()
     {
         if (!_featuresReady || _updatingNavigation) return;
+        LeaveToday();
         if (_navigationReady) { _familyHome = false; _detailsOpen = false; }
         ApplyFilters();
     }

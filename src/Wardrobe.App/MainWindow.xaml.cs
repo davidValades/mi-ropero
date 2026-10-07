@@ -49,6 +49,7 @@ public partial class MainWindow : Window
         InitializeFeatures();
         LoadCatalog();
         InitializeNavigation();
+        InitializeTodayNavigation();
         ApplyMode();
         StatusText.Text = "Catálogo listo. Las fotos existentes se conservan sin cambios.";
     }
@@ -72,6 +73,7 @@ public partial class MainWindow : Window
         RefreshFamilies();
         ApplyFilters(retainEdited: true);
         CatalogSummary.Text = $"{_allRows.Count} prendas · datos y fotos guardados en local";
+        if (_todayView is not null) _ = _todayView.RefreshAsync();
     }
 
     private void ApplyFilters(bool retainEdited = false)
