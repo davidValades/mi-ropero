@@ -395,7 +395,7 @@
                                                                 </Style>
                                                             </TextBlock.Style>
                                                         </TextBlock>
-                                                        <Image Source="{Binding PreviewPath, Converter={StaticResource PhotoPathConverter}}" Stretch="Uniform" />
+                                                        <Image Source="{Binding Row.PreviewPath, Converter={StaticResource PhotoPathConverter}}" Stretch="Uniform" />
                                                     </Grid>
                                                 </Button>
                                                 <StackPanel Grid.Column="1" Margin="8,0,0,0">

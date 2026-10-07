@@ -28,9 +28,13 @@ public partial class PhotoViewer : UserControl
         RemakeButton.Visibility = canRemake ? Visibility.Visible : Visibility.Collapsed;
         _index = Math.Max(0, photos.ToList().FindIndex(photo => photo.DisplayPath == selectedPath || photo.OriginalPath == selectedPath || photo.StudioPath == selectedPath));
         GarmentTitle.Text = title;
-        if (photos.Count > 0 && (choice?.RelativePath == photos[_index].Photo.RelativePath && choice.Variant == PhotoVariant.Original ||
-            selectedPath == photos[_index].OriginalPath || !photos[_index].StudioAvailable && photos[_index].OriginalAvailable))
+        if (photos.Count > 0 && photos[_index].OriginalAvailable &&
+            (choice?.RelativePath == photos[_index].Photo.RelativePath && choice.Variant == PhotoVariant.Original ||
+            selectedPath == photos[_index].OriginalPath || !photos[_index].StudioAvailable))
             OriginalToggle.IsChecked = true;
+        if (choice is not null && photos.Count > 0 && choice.RelativePath == photos[_index].Photo.RelativePath &&
+            (choice.Variant == PhotoVariant.Original ? !photos[_index].OriginalAvailable : !photos[_index].StudioAvailable))
+            ShowPrimaryStatus("La foto elegida no está disponible. Se muestra una alternativa; tu elección se conserva.");
     }
 
     private void Viewer_Loaded(object sender, RoutedEventArgs e)

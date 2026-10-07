@@ -139,7 +139,7 @@ public partial class MainWindow : Window
         if (!_editorOpen) PopulateEditor(row.Item);
         UpdateItemFacts();
         UpdateWearSummary();
-        PhotoSummary.Text = row.PhotoSummary;
+        PhotoSummary.Text = row.PhotoSummary + (row.PhotoNotice is null ? "" : " · " + row.PhotoNotice);
         HeroImage.Source = LoadPreview(row.PreviewPath);
         if (HeroImage.Source is null && row.Photos.Count > 0) PhotoSummary.Text += " · Foto no disponible; puedes revisar las demás en el visor.";
         HeroPhotoButton.IsEnabled = row.Photos.Count > 0;
@@ -407,9 +407,9 @@ public sealed class PhotoCard
         try
         {
             PrimaryPhotoPreferencesStoreForApp.ValidatePhotoPaths(photosRoot, photo.RelativePath, itemId);
-            OriginalAvailable = File.Exists(sourcePath);
+            OriginalAvailable = File.Exists(sourcePath) && PhotoBitmapLoader.CanLoad(sourcePath);
             StudioAvailable = File.Exists(studioPath) && new StudioApprovalStore(photosRoot).GetStatus(photo.RelativePath,
-                StudioPublicationService.Hash(studioPath)) is StudioApprovalStatus.Approved or StudioApprovalStatus.LegacyApproved;
+                StudioPublicationService.Hash(studioPath)) is StudioApprovalStatus.Approved or StudioApprovalStatus.LegacyApproved && PhotoBitmapLoader.CanLoad(studioPath);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         DisplayPath = preferredVariant == PhotoVariant.Original && OriginalAvailable ? sourcePath :
@@ -432,11 +432,18 @@ public sealed class PhotoCard
     public string RoleLabel { get; }
 }
 
-public sealed class SuggestionRow
+public sealed class SuggestionRow : System.ComponentModel.INotifyPropertyChanged
 {
+    public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
     public SuggestionRow(OutfitSuggestion suggestion, string photosRoot)
     {
         Row = new ItemRow(suggestion.Item, photosRoot);
+        Row.PropertyChanged += (_, changed) =>
+        {
+            if (changed.PropertyName != nameof(ItemRow.PreviewPath)) return;
+            PropertyChanged?.Invoke(this, new(nameof(PreviewPath)));
+            PropertyChanged?.Invoke(this, new(nameof(HasPhoto)));
+        };
         Title = string.IsNullOrWhiteSpace(suggestion.Item.Brand)
             ? suggestion.Item.Category
             : $"{suggestion.Item.Brand} · {suggestion.Item.Category}";
