@@ -129,6 +129,8 @@ public partial class WardrobeDashboard : UserControl
                     if (!draft.IsLocked(slot)) draft.Choose(slot, item.Id);
                 }
                 _composer = draft;
+                _builderIntent = proposal.Intent;
+                _markedPieces.Clear();
                 BuilderNameBox.Text = name.Text;
                 BuilderHint.Text = proposal.Name + ": cambia una pieza con Elegir prenda; las demás se conservan. La prenda base está fijada.";
                 RenderBuilder(); ShowEditor(); BuilderScroll.ScrollToTop();

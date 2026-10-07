@@ -77,6 +77,14 @@ internal static partial class Program
             Require(composer.Selected(OutfitSlot.Base)?.Id == "W901" && composer.Selected(OutfitSlot.Bottoms)?.Id == "W902" && composer.Selected(OutfitSlot.Outerwear) is null && mode!.SelectedValue is PaletteIntent.Related,
                 "Changing marked footwear preserves base, unmarked trousers, empty outerwear and Tonal");
             Require(composer.Selected(OutfitSlot.Footwear)?.Id == "W905", "Marked footwear changes to another tonal-compatible garment");
+            var proposalPanel = new WardrobeDashboard(store, photos, store.GetById("W901"), 0);
+            host.Content = proposalPanel; ((Grid)main.FindName("PhotoOverlay")).Visibility = Visibility.Visible;
+            ((TabControl)proposalPanel.FindName("Sections")).SelectedIndex = 4; Pump();
+            Descendants<Button>((Panel)proposalPanel.FindName("OutfitCards")).First(b => b.Content as string == "Personalizar por piezas")
+                .RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
+            Require(((ComboBox)proposalPanel.FindName("BuilderPaletteBox")).SelectedValue is PaletteIntent.Balanced,
+                "Personalizing an explicit Easy proposal preserves Easy instead of replacing it with the saved Tonal default");
+            host.Content = null; ((Grid)main.FindName("PhotoOverlay")).Visibility = Visibility.Collapsed; ((Grid)main.FindName("CatalogContent")).IsEnabled = true;
             Require(store.GetPendingSyncOperations().Count == outboxBefore && System.Text.Json.JsonSerializer.Serialize(store.GetAll()) == catalogBefore,
                 "Statistics, preferences, tabs and outfit preview never mutate inventory or outbox");
             Console.WriteLine("PASS: Native Today navigation, visual counts, persisted preferences, details tabs, marked changes and logical200% rendering.");

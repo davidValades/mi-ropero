@@ -5,6 +5,7 @@
   <TextBlock Text="Valores iniciales para este ordenador. No cambian tus prendas ni se sincronizan." Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,20"/>
   <TextBlock Text="Ocasión predeterminada" Margin="0,0,0,8"/>
   <ComboBox x:Name="DefaultOccasionBox" DisplayMemberPath="Label" SelectedValuePath="Value" MaxWidth="380" HorizontalAlignment="Stretch" AutomationProperties.Name="Ocasión predeterminada"/>
+  <TextBlock Text="Sin una preferencia guardada, la ocasión se adapta a tu prenda base. Al guardarla aquí, tendrá prioridad." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="0,8,0,0"/>
   <TextBlock Text="Cómo combinar" Margin="0,20,0,8"/>
   <ComboBox x:Name="DefaultPaletteBox" DisplayMemberPath="Label" SelectedValuePath="Value" MaxWidth="380" HorizontalAlignment="Stretch" AutomationProperties.Name="Modo cromático predeterminado"/>
   <TextBlock Text="Fácil: equilibrio con neutros. Tonal: tonos cercanos. Contraste: un acento de color." Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,10,0,20"/>

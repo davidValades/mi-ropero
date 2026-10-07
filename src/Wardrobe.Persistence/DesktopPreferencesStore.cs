@@ -13,21 +13,22 @@ public sealed class DesktopPreferencesStore(string root)
     private string FilePath => Path.Combine(_root, "desktop-preferences.json");
     public event Action? Changed;
     public string? ReadNotice { get; private set; }
+    public bool HasSavedPreferences { get; private set; }
     public DesktopPreferences Read()
     {
         try
         {
             var result = Exclusive(() =>
             {
-                if (!File.Exists(FilePath)) return Defaults;
+                if (!File.Exists(FilePath)) { HasSavedPreferences = false; return Defaults; }
                 var value = JsonSerializer.Deserialize<DesktopPreferences>(File.ReadAllText(FilePath), Json);
                 if (value is null || !Enum.IsDefined(value.Occasion) || !Enum.IsDefined(value.Palette)) throw new InvalidDataException("Preferencia no válida.");
-                return value;
+                HasSavedPreferences = true; return value;
             });
             ReadNotice = null; return result;
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or JsonException)
-        { ReadNotice = "No se pudieron leer las preferencias. Se usan Diario y Fácil; el archivo se conserva."; return Defaults; }
+        { HasSavedPreferences = false; ReadNotice = "No se pudieron leer las preferencias. Se usan Diario y Fácil; el archivo se conserva."; return Defaults; }
     }
     public void Save(DesktopPreferences preferences)
     {
@@ -44,7 +45,7 @@ public sealed class DesktopPreferencesStore(string root)
             finally { if (File.Exists(temp)) File.Delete(temp); }
             return true;
         });
-        ReadNotice = null; Changed?.Invoke();
+        HasSavedPreferences = true; ReadNotice = null; Changed?.Invoke();
     }
     public void Reset() => Save(Defaults);
     private T Exclusive<T>(Func<T> action)

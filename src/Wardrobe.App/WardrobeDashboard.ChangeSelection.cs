@@ -11,8 +11,11 @@ public partial class WardrobeDashboard
     private bool _renderingPalette;
     private void ApplyInitialBuilderPreferences()
     {
-        var preferences = new DesktopPreferencesStore(Path.GetDirectoryName(_photosRoot)!).Read();
-        _composer?.SetOccasion(preferences.Occasion); _builderIntent = preferences.Palette; _markedPieces.Clear();
+        var store = new DesktopPreferencesStore(Path.GetDirectoryName(_photosRoot)!); var preferences = store.Read();
+        // A saved user choice wins. Without one, retain the established garment-context
+        // occasion; blank/manual drafts still begin with the Daily default.
+        if (store.HasSavedPreferences || _composer?.Reference is null) _composer?.SetOccasion(preferences.Occasion);
+        _builderIntent = preferences.Palette; _markedPieces.Clear();
     }
     private bool CanMark(OutfitSlot slot) => _composer is not null && !_composer.IsLocked(slot) && _composer.Selected(slot) is { } item && item.Id != _composer.Reference?.Id;
     private void AddChangeChoice(Panel body, OutfitSlot slot)
