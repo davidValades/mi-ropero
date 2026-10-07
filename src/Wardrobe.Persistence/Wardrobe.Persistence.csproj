@@ -6,6 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Wardrobe.Domain\Wardrobe.Domain.csproj" />
+    <ProjectReference Include="..\Wardrobe.Today\Wardrobe.Today.csproj" />
     <ProjectReference Include="..\Wardrobe.Contracts\Wardrobe.Contracts.csproj" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.12" />
   </ItemGroup>
