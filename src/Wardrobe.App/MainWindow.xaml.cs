@@ -48,24 +48,17 @@ public partial class MainWindow : Window
         LoadCatalog();
         InitializeNavigation();
         ApplyMode();
-        StatusText.Text = "Catálogo listo. Preparando presentación de estudio en segundo plano...";
+        StatusText.Text = "Catálogo listo. Las fotos existentes se conservan sin cambios.";
     }
 
-    private async void Window_Loaded(object sender, RoutedEventArgs e)
+    private void Window_Loaded(object sender, RoutedEventArgs e)
     {
-        _mediaBusy = true;
         try
         {
-            var report = await Task.Run(() => new StudioPhotoProcessor().ProcessLibrary(_photosRoot));
-            if (report.Processed > 0) RefreshPreservingDraft();
-            StatusText.Text = report.Failed == 0
-                ? $"Fotos de estudio listas: {report.Processed} nuevas, {report.Skipped} ya preparadas."
-                : $"Fotos de estudio: {report.Processed} preparadas y {report.Failed} con error.";
-            UpdateReviewState(report.ReviewItems.Count);
+            UpdateReviewState(new StudioReviewStore().Load(_photosRoot).Count);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        { StatusText.Text = "No se pudo preparar alguna foto: " + ex.Message; }
-        finally { _mediaBusy = false; }
+        { StatusText.Text = "No se pudo leer la lista de fotos pendientes: " + ex.Message; }
     }
 
     private void LoadCatalog()
@@ -275,7 +268,7 @@ public partial class MainWindow : Window
     private void ReviewButton_Click(object sender, RoutedEventArgs e)
     {
         var selectedId = _selectedItem?.Id;
-        var reviewWindow = new ReviewWindow(_photosRoot) { Owner = this };
+        var reviewWindow = new ReviewWindow(_photosRoot, _store) { Owner = this };
         reviewWindow.ShowDialog();
         LoadCatalog();
         if (selectedId is not null) SelectItem(selectedId);

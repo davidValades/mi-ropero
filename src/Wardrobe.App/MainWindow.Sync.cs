@@ -136,6 +136,10 @@ public partial class MainWindow : ISyncSetupController
                 ? "Sincronizado correctamente."
                 : "Hay cambios que necesitan revisión antes de sincronizarse.";
         }
+        catch (DesktopPhotoReviewRequiredException exception)
+        {
+            SyncStatusText.Text = exception.Message;
+        }
         catch (Exception exception) when (exception is DesktopSyncApiException or HttpRequestException or IOException or InvalidOperationException or OperationCanceledException)
         {
             SyncStatusText.Text = "No se pudo sincronizar. Tus cambios locales siguen guardados para reintentarlo.";
@@ -177,6 +181,10 @@ public partial class MainWindow : ISyncSetupController
             SyncStatusText.Text = report.Verified
                 ? "Migración verificada. La copia local original se conserva intacta."
                 : "La migración necesita revisión.";
+        }
+        catch (DesktopPhotoReviewRequiredException exception)
+        {
+            SyncStatusText.Text = exception.Message;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException or DesktopSyncApiException or HttpRequestException or OperationCanceledException)
         {
