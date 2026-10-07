@@ -25,5 +25,6 @@
   <ItemGroup>
     <Compile Include="../../src/Wardrobe.App/StudioPublicationService.cs" Link="Desktop/StudioPublicationService.cs" />
     <Compile Include="../../src/Wardrobe.App/GarmentSaveService.cs" Link="Desktop/GarmentSaveService.cs" />
+    <Compile Include="../../src/Wardrobe.App/GarmentPhotoPreparation.cs" Link="Desktop/GarmentPhotoPreparation.cs" />
   </ItemGroup>
 </Project>

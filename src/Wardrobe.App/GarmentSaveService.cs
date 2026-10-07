@@ -9,6 +9,66 @@ namespace Wardrobe.App;
 /// <summary>Stages new photos before publishing them. Existing originals and studio images are never overwritten.</summary>
 public static class GarmentSaveService
 {
+    public static int SaveReviewed(WardrobeStore store, ClothingItem item, string photosRoot,
+        IReadOnlyList<ReviewedGarmentPhoto> photos)
+    {
+        if (photos.Count == 0) { store.Save(item); return 0; }
+        foreach (var photo in photos) photo.Prepared.Validate();
+        var approvals = new StudioApprovalStore(photosRoot);
+        var publisher = new StudioPublicationService(photosRoot, approvals);
+        var receipts = new List<PhotoPublicationReceipt>();
+        var sources = new List<string>();
+        var added = new List<ClothingPhoto>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            foreach (var reviewed in photos)
+            {
+                var prepared = reviewed.Prepared;
+                var entry = prepared.Imported;
+                var key = approvals.ValidateRelativePath(entry.Photo.RelativePath);
+                if (!seen.Add(key) || key.Split('/')[0] != item.Id) throw new IOException("La foto no pertenece a esta prenda.");
+                prepared.Validate();
+                var source = Path.Combine(photosRoot, key.Replace('/', Path.DirectorySeparatorChar));
+                var studio = Path.Combine(Path.GetDirectoryName(source)!, "studio", Path.GetFileName(source));
+                var existsInItem = item.Photos.Any(photo => photo.RelativePath.Equals(key, StringComparison.OrdinalIgnoreCase));
+                if (!existsInItem)
+                {
+                    if (File.Exists(studio)) throw new IOException("Ya existe una foto de estudio con ese nombre. No se reemplazará.");
+                    Directory.CreateDirectory(Path.GetDirectoryName(source)!);
+                    File.Copy(entry.LocalSourcePath, source, overwrite: false);
+                    sources.Add(source);
+                    if (StudioPublicationService.Hash(source) != prepared.SourceSha256)
+                        throw new IOException("La original ha cambiado durante el guardado. No se aplicará la foto.");
+                    item.AddPhoto(entry.Photo);
+                    added.Add(entry.Photo);
+                }
+                receipts.Add(publisher.Publish(key, prepared.CandidatePath, prepared.CandidateSha256));
+            }
+            // One durable mutation for the complete photo session, not one Upsert per photograph.
+            store.Save(item);
+        }
+        catch
+        {
+            foreach (var receipt in receipts.AsEnumerable().Reverse()) publisher.RollBack(receipt);
+            foreach (var photo in added) item.Photos.Remove(photo);
+            foreach (var source in sources)
+            {
+                try { File.Delete(source); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+            throw;
+        }
+        foreach (var receipt in receipts)
+        {
+            try { publisher.Complete(receipt); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+        return photos.Count;
+    }
+
     public static void SaveReplacement(WardrobeStore store, string photosRoot, string relativePath,
         string candidatePath, string expectedCandidateSha256)
     {

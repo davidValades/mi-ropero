@@ -122,6 +122,12 @@ public partial class MainWindow : Window
 
     private void ItemsList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        if (_mediaBusy)
+        {
+            if (ItemsList.SelectedItem is ItemRow busyRow && busyRow.Item.Id != _selectedItem?.Id)
+                ItemsList.SelectedItem = _allRows.FirstOrDefault(row => row.Item.Id == _selectedItem?.Id);
+            return;
+        }
         if (ItemsList.SelectedItem is not ItemRow row) return;
         _selectedItem = row.Item;
         UpdateFavoriteDetail();
@@ -148,16 +154,29 @@ public partial class MainWindow : Window
         try { item = ReadEditor(); }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or Microsoft.Data.Sqlite.SqliteException)
         { EditorStatus.Text = ex.Message; return; }
+        var focusBeforeSave = Keyboard.FocusedElement;
         _editorBusy = true;
         EditorFields.IsEnabled = EditorCloseButton.IsEnabled = SaveButton.IsEnabled = false;
         EditorStatus.Text = "Guardando ficha y fotografías…";
         var isNew = _editorIsNew;
         var pending = _pendingPhotoPaths.ToArray();
+        DirectoryInfo? photoStage = null;
         try
         {
-            var imported = pending.Length == 0
-                ? GarmentSaveService.Save(_store, item, _photosRoot, pending)
-                : await Task.Run(() => GarmentSaveService.Save(_store, item, _photosRoot, pending));
+            var imported = 0;
+            if (pending.Length == 0) _store.Save(item);
+            else
+            {
+                _mediaBusy = true;
+                photoStage = Directory.CreateTempSubdirectory("wardrobe-photo-review-");
+                EditorStatus.Text = "Preparando la vista previa. Ninguna foto se guarda hasta que la revises…";
+                var prepared = await Task.Run(() => new GarmentPhotoPreparation().Prepare(item.Id, photoStage.FullName, pending, item.Photos));
+                var reviewed = await ReviewPreparedPhotosAsync(prepared);
+                if (reviewed is null)
+                { EditorStatus.Text = "Fotos canceladas. La ficha sigue abierta y no se ha guardado ningún cambio."; return; }
+                imported = await Task.Run(() => GarmentSaveService.SaveReviewed(_store, item, _photosRoot, reviewed));
+            }
+            _mediaBusy = false;
             _retainedAfterEditId = item.Id;
             if (isNew)
             {
@@ -177,8 +196,20 @@ public partial class MainWindow : Window
         }
         finally
         {
+            if (photoStage is not null)
+            {
+                try { photoStage.Delete(recursive: true); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+            _mediaBusy = false;
             _editorBusy = false;
             EditorFields.IsEnabled = EditorCloseButton.IsEnabled = SaveButton.IsEnabled = true;
+            if (_editorOpen)
+            {
+                if (focusBeforeSave is not null) Keyboard.Focus(focusBeforeSave);
+                if (!EditorOverlay.IsKeyboardFocusWithin) BrandBox.Focus();
+            }
         }
     }
 
@@ -205,7 +236,8 @@ public partial class MainWindow : Window
         if (PhotoModalContent.Content is PhotoViewer) return;
         if (PhotoModalContent.Content is WardrobeDashboard dashboard) _dashboardBehindPhoto = dashboard;
         else _focusBeforePhoto = Keyboard.FocusedElement;
-        var viewer = new PhotoViewer(row.Title, row.Photos, selectedPath);
+        var viewer = new PhotoViewer(row.Title, row.Photos, selectedPath, !_editorOpen && _dashboardBehindPhoto is null);
+        viewer.RemakeRequested += async (_, photo) => await RemakePhotoAsync(row.Item.Id, photo);
         viewer.CloseRequested += ClosePhotos;
         PhotoModalContent.Content = viewer;
         EditorOverlay.IsEnabled = false;
@@ -215,6 +247,8 @@ public partial class MainWindow : Window
 
     private void ClosePhotos(object? sender, EventArgs e)
     {
+        if (PhotoModalContent.Content is PhotoPreparationReview review) { review.Cancel(); return; }
+        if (_mediaBusy) return;
         if (PhotoModalContent.Content is PhotoViewer viewer) viewer.CloseRequested -= ClosePhotos;
         if (_dashboardBehindPhoto is not null)
         {
@@ -248,6 +282,7 @@ public partial class MainWindow : Window
 
     private void AddPhotos_Click(object sender, RoutedEventArgs e)
     {
+        if (_editorBusy || _mediaBusy) return;
         if (!_editorOpen || _editorBusy) return;
         var dialog = new OpenFileDialog
         {
@@ -350,6 +385,7 @@ public sealed class PhotoCard
 {
     public PhotoCard(ClothingPhoto photo, string photosRoot, string itemId)
     {
+        Photo = photo;
         var sourcePath = Path.Combine(photosRoot, photo.RelativePath.Replace('/', Path.DirectorySeparatorChar));
         var studioPath = Path.Combine(Path.GetDirectoryName(sourcePath) ?? photosRoot, "studio", Path.GetFileName(sourcePath));
         DisplayPath = File.Exists(studioPath) ? studioPath : sourcePath;
@@ -365,6 +401,7 @@ public sealed class PhotoCard
     }
 
     public string DisplayPath { get; }
+    public ClothingPhoto Photo { get; }
     public string OriginalPath { get; }
     public string StudioPath { get; }
     public string RoleLabel { get; }

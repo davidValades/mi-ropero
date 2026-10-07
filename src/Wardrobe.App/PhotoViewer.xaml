@@ -20,6 +20,7 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
         <DockPanel Margin="0,0,0,12">
+            <Button x:Name="RemakeButton" DockPanel.Dock="Right" Content="Rehacer esta foto" Click="Remake_Click" Visibility="Collapsed" />
             <Button x:Name="CloseButton" DockPanel.Dock="Right" Content="Cerrar · Esc" Click="Close_Click" />
             <StackPanel>
                 <TextBlock x:Name="GarmentTitle" FontSize="22" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}" TextTrimming="CharacterEllipsis" />
