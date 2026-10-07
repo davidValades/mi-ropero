@@ -13,6 +13,13 @@ public partial class WardrobeDashboard : UserControl
 {
     private readonly WardrobeStore _store;
     private readonly string _photosRoot;
+    private readonly List<WeakReference<ItemRow>> _photoRows = [];
+    public void RefreshPhotoPresentation(string itemId)
+    {
+        _photoRows.RemoveAll(reference => !reference.TryGetTarget(out _));
+        foreach (var reference in _photoRows)
+            if (reference.TryGetTarget(out var row) && row.Item.Id == itemId) row.RefreshPhotoPresentation();
+    }
     private ClothingItem? _anchor;
     private readonly string _backupRoot;
     private bool _ready;
@@ -366,18 +373,13 @@ public partial class WardrobeDashboard : UserControl
         foreach (var item in items)
         {
             var row = new ItemRow(item, _photosRoot);
+            _photoRows.Add(new(row));
             var column = new StackPanel { Width = 155, Margin = new Thickness(0, 0, 12, 8) };
             var button = new Button { Width = 150, Height = 187.5, Padding = new Thickness(0), Tag = row,
                 Background = (Brush)FindResource("CanvasBrush"), ToolTip = "Ampliar " + row.Title };
             var image = new Image { Stretch = Stretch.Uniform };
-            try
-            {
-                if (row.PreviewPath is not null && File.Exists(row.PreviewPath))
-                {
-                    image.Source = PhotoBitmapLoader.Load(row.PreviewPath, 300);
-                }
-            }
-            catch (Exception ex) when (ex is IOException or NotSupportedException or ArgumentException or UnauthorizedAccessException) { }
+            image.SetBinding(Image.SourceProperty, new System.Windows.Data.Binding(nameof(ItemRow.PreviewPath))
+                { Source = row, Converter = new PhotoPathConverter() });
             button.Content = image.Source is null ? Label("Sin foto disponible") : image;
             button.IsEnabled = image.Source is not null;
             button.Click += (_, _) => PhotoRequested?.Invoke(this, row);
