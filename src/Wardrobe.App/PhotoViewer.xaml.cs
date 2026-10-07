@@ -32,8 +32,9 @@ public partial class PhotoViewer : UserControl
             (choice?.RelativePath == photos[_index].Photo.RelativePath && choice.Variant == PhotoVariant.Original ||
             selectedPath == photos[_index].OriginalPath || !photos[_index].StudioAvailable))
             OriginalToggle.IsChecked = true;
-        if (choice is not null && photos.Count > 0 && choice.RelativePath == photos[_index].Photo.RelativePath &&
-            (choice.Variant == PhotoVariant.Original ? !photos[_index].OriginalAvailable : !photos[_index].StudioAvailable))
+        if (choice is not null && photos.Count > 0 && (!photos.Any(photo => photo.Photo.RelativePath == choice.RelativePath) ||
+            choice.RelativePath == photos[_index].Photo.RelativePath &&
+            (choice.Variant == PhotoVariant.Original ? !photos[_index].OriginalAvailable : !photos[_index].StudioAvailable)))
             ShowPrimaryStatus("La foto elegida no está disponible. Se muestra una alternativa; tu elección se conserva.");
     }
 
@@ -48,12 +49,12 @@ public partial class PhotoViewer : UserControl
         if (_photos.Count == 0) return;
         var photo = _photos[_index];
         var current = new PhotoCard(photo.Photo, Path.GetDirectoryName(Path.GetDirectoryName(photo.OriginalPath))!,
-            photo.Photo.RelativePath.Replace('\\', '/').Split('/')[0]);
+            photo.ItemId);
         OriginalToggle.IsEnabled = current.OriginalAvailable;
         StudioToggle.IsEnabled = current.StudioAvailable;
         OriginalToggle.ToolTip = current.OriginalAvailable ? "Comparar la foto original" : "La foto original no está disponible.";
         StudioToggle.ToolTip = current.StudioAvailable ? "Comparar la foto de estudio" : "La foto de estudio no está disponible o está pendiente de revisión.";
-        RemakeButton.IsEnabled = _canRemake && File.Exists(photo.OriginalPath);
+        RemakeButton.IsEnabled = _canRemake && current.OriginalAvailable;
         RemakeButton.ToolTip = File.Exists(photo.OriginalPath) ? "Preparar y comparar una nueva versión, conservando ambas fotos anteriores." : "La original no está disponible.";
         var original = OriginalToggle.IsChecked == true;
         var path = original ? photo.OriginalPath : photo.StudioPath;
@@ -121,7 +122,7 @@ public partial class PhotoViewer : UserControl
     }
     private void ResetPrimary_Click(object sender, RoutedEventArgs e) => ResetPrimaryPhotoRequested?.Invoke(this, EventArgs.Empty);
     private void Remake_Click(object sender, RoutedEventArgs e)
-    { if (_canRemake && _photos.Count > 0 && File.Exists(_photos[_index].OriginalPath)) RemakeRequested?.Invoke(this, _photos[_index]); }
+    { if (_canRemake && RemakeButton.IsEnabled && _photos.Count > 0 && File.Exists(_photos[_index].OriginalPath)) RemakeRequested?.Invoke(this, _photos[_index]); }
     private void PhotoScroll_SizeChanged(object sender, SizeChangedEventArgs e) => ResizePhoto();
     private void PhotoScroll_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {

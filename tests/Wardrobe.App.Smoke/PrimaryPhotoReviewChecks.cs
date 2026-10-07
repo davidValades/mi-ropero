@@ -59,7 +59,21 @@ internal static partial class Program
             var list = (ListBox)main.FindName("ItemsList"); list.SelectedItem = list.Items.Cast<ItemRow>().Single(row => row.Item.Id == item.Id);
             typeof(MainWindow).GetMethod("ShowSelectedDetail", flags)!.Invoke(main, null); Pump();
             var row = (ItemRow)list.SelectedItem;
-            if (finding == 3)
+            if (finding == 5)
+            {
+                var otherStudio = Path.Combine(photos, "W902", "studio", "front.webp");
+                Directory.CreateDirectory(Path.GetDirectoryName(otherStudio)!);
+                File.Copy(studio, otherStudio); File.Copy(source, Path.Combine(photos, "W902", "front.webp"));
+                var foreignCard = new PhotoCard(new("W902/front.webp", PhotoRole.Front, "front.webp", "front.webp"), photos, "W901");
+                Require(!foreignCard.OriginalAvailable && !foreignCard.StudioAvailable, "Card rejects a photo owned by a different garment");
+                var viewer = new PhotoViewer("W901", new[] { foreignCard }, otherStudio, true);
+                ((ContentControl)main.FindName("PhotoModalContent")).Content = viewer;
+                ((Grid)main.FindName("PhotoOverlay")).Visibility = Visibility.Visible; Pump();
+                Require(((System.Windows.Controls.Image)viewer.FindName("DetailImage")).Source is null &&
+                    !((Button)viewer.FindName("UsePrimaryButton")).IsEnabled && !((Button)viewer.FindName("RemakeButton")).IsEnabled,
+                    "Viewer retains the actual garment owner during availability rechecks");
+            }
+            else if (finding == 3)
             {
                 Require(((TextBlock)main.FindName("PhotoSummary")).Text.Contains("elección se conserva"),
                     "Normal detail selection explains restart fallback to studio");
@@ -79,6 +93,17 @@ internal static partial class Program
                     "Reopened viewer shows the resolved fallback instead of corrupt stored original");
                 Require(!string.IsNullOrWhiteSpace(((TextBlock)viewer.FindName("PrimaryStatus")).Text), "Viewer explains unavailable stored choice");
                 Require(new PrimaryPhotoPreferencesStore(data).Read(item.Id) == choice, "Fallback never erases stored choice");
+                ((Button)viewer.FindName("CloseButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                var remadeStudio = Path.Combine(photos, "W901", "studio", "remade.webp"); File.Copy(studio, remadeStudio);
+                item.Photos.Clear(); item.AddPhoto(new("W901/remade.webp", PhotoRole.Front, "remade.webp", "remade.webp")); store.Save(item);
+                typeof(MainWindow).GetMethod("LoadCatalog", flags)!.Invoke(main, null);
+                list.SelectedItem = list.Items.Cast<ItemRow>().Single(r => r.Item.Id == item.Id); Pump();
+                var remadeRow = (ItemRow)list.SelectedItem;
+                Require(remadeRow.PreviewPath == remadeStudio && remadeRow.PhotoNotice is not null,
+                    "Replacing a photo record keeps a visible fallback instead of leaving the hero blank");
+                typeof(MainWindow).GetMethod("OpenPhotos", flags)!.Invoke(main, [remadeRow, remadeRow.PreviewPath]); Pump();
+                viewer = (PhotoViewer)((ContentControl)main.FindName("PhotoModalContent")).Content!;
+                Require(!string.IsNullOrWhiteSpace(((TextBlock)viewer.FindName("PrimaryStatus")).Text), "Viewer explains a replaced stored photo without erasing its preference");
             }
             else if (finding == 2)
             {

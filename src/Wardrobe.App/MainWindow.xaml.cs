@@ -377,7 +377,12 @@ public sealed class ItemRow : System.ComponentModel.INotifyPropertyChanged
             PreviewPath = resolved.DisplayPath; PhotoNotice = resolved.Notice ?? preferences.ReadNotice;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        { PreviewPath = null; PhotoNotice = "No se puede mostrar la foto principal: " + ex.Message; }
+        {
+            PreviewPath = null;
+            PhotoNotice = "La foto elegida no está disponible; tu elección se conserva. " + ex.Message;
+            try { PreviewPath = new PrimaryPhotoResolver(new(_photosRoot), PhotoBitmapLoader.CanLoad).Resolve(Item, _photosRoot, null).DisplayPath; }
+            catch (Exception fallbackError) when (fallbackError is IOException or UnauthorizedAccessException) { }
+        }
         Photos = Item.Photos.Select(photo => new PhotoCard(photo, _photosRoot, Item.Id,
             choice?.RelativePath.Equals(photo.RelativePath, StringComparison.OrdinalIgnoreCase) == true ? choice.Variant : PhotoVariant.Studio)).ToList();
         foreach (var name in new[] { nameof(PreviewPath), nameof(Photos), nameof(PhotoNotice) })
@@ -400,6 +405,7 @@ public sealed class PhotoCard
     public PhotoCard(ClothingPhoto photo, string photosRoot, string itemId, PhotoVariant preferredVariant = PhotoVariant.Studio)
     {
         Photo = photo;
+        ItemId = itemId;
         var sourcePath = Path.Combine(photosRoot, photo.RelativePath.Replace('/', Path.DirectorySeparatorChar));
         var studioPath = Path.Combine(Path.GetDirectoryName(sourcePath) ?? photosRoot, "studio", Path.GetFileName(sourcePath));
         OriginalPath = sourcePath;
@@ -424,6 +430,7 @@ public sealed class PhotoCard
     }
 
     public string DisplayPath { get; }
+    public string ItemId { get; }
     public bool OriginalAvailable { get; }
     public bool StudioAvailable { get; }
     public ClothingPhoto Photo { get; }
