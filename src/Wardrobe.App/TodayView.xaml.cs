@@ -19,6 +19,8 @@ public partial class TodayView : UserControl, IDisposable
     private readonly CancellationTokenSource _lifetime = new();
     private readonly List<ItemRow> _rows = [];
     private bool _closed, _ready, _weatherAction;
+    private long _weatherActionCycle;
+    private long _citySearchCycle;
     public event Action<string>? ActionRequested;
     public event Action<TodayOutfitProposal>? ProposalRequested;
     public event Action<GapIdea, GapExample>? GapRequested;
@@ -109,43 +111,47 @@ public partial class TodayView : UserControl, IDisposable
     }
     public void RefreshPhotoPresentation(string id)
     { foreach (var row in _rows.Where(r => r.Item.Id == id)) row.RefreshPhotoPresentation(); }
-    private async Task WeatherAction(Func<Task> action)
+    private async Task WeatherAction(Func<Task> action, bool supersede = false)
     {
-        if (_closed || _weatherAction) return;
+        if (_closed || _weatherAction && !supersede) return;
+        var cycle = ++_weatherActionCycle;
         _weatherAction = true;
-        try { await action(); if (!_closed) await RefreshAsync(); }
+        try { await action(); if (!_closed && cycle == _weatherActionCycle) await RefreshAsync(); }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
-        { if (!_closed) WeatherStatus.Text = "No se pudo consultar el tiempo. Puedes elegir una ciudad o reintentar."; }
-        finally { _weatherAction = false; }
+        { if (!_closed && cycle == _weatherActionCycle) WeatherStatus.Text = "No se pudo consultar el tiempo. Puedes elegir una ciudad o reintentar."; }
+        finally { if (!_closed && cycle == _weatherActionCycle) _weatherAction = false; }
     }
     private async void Location_Click(object sender, RoutedEventArgs e)
     { _environment.PermitPermissionRequest(); await WeatherAction(() => _weather.ActivateLocationAsync(_lifetime.Token)); }
     private async void WeatherRefresh_Click(object sender, RoutedEventArgs e) => await WeatherAction(() => _weather.RefreshAsync(_lifetime.Token));
-    private async void Forget_Click(object sender, RoutedEventArgs e) => await WeatherAction(() => _weather.ForgetAsync(_lifetime.Token));
+    private async void Forget_Click(object sender, RoutedEventArgs e) => await WeatherAction(() => _weather.ForgetAsync(_lifetime.Token), supersede: true);
     private async void IdeasRefresh_Click(object sender, RoutedEventArgs e) => await RefreshAsync();
     private async void Occasion_Changed(object sender, SelectionChangedEventArgs e) { if (_ready) await RefreshAsync(); }
     private void Action_Click(object sender, RoutedEventArgs e) { if (sender is Button { Tag: string action }) ActionRequested?.Invoke(action); }
     private async void SearchCity_Click(object sender, RoutedEventArgs e)
     {
+        if (_closed) return;
+        var searchCycle = ++_citySearchCycle; var query = CityQuery.Text.Trim();
         CityResults.Children.Clear();
-        if (CityQuery.Text.Trim().Length < 2) { WeatherStatus.Text = "Escribe al menos dos letras."; return; }
+        if (query.Length < 2) { WeatherStatus.Text = "Escribe al menos dos letras."; return; }
         try
         {
-            var query = CityQuery.Text.Trim(); var results = await _weather.SearchCitiesAsync(query, _lifetime.Token);
-            if (_closed || query != CityQuery.Text.Trim()) return;
+            var results = await _weather.SearchCitiesAsync(query, _lifetime.Token);
+            if (_closed || searchCycle != _citySearchCycle || query != CityQuery.Text.Trim()) return;
             foreach (var city in results)
             {
                 var button = new Button { Content = string.Join(" · ", new[] { city.Name, city.Region, city.Country }.Where(s => !string.IsNullOrWhiteSpace(s))), Margin = new(0, 4, 0, 0) };
-                button.Click += async (_, _) => { CityResults.Children.Clear(); await WeatherAction(() => _weather.ChooseCityAsync(city, _lifetime.Token)); };
+                button.Click += async (_, _) => { _citySearchCycle++; CityResults.Children.Clear(); await WeatherAction(() => _weather.ChooseCityAsync(city, _lifetime.Token), supersede: true); };
                 CityResults.Children.Add(button);
             }
             if (results.Count == 0) WeatherStatus.Text = "No se encontraron ciudades. Prueba otro nombre.";
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
-        catch (Exception ex) when (ex is IOException or System.Net.Http.HttpRequestException or InvalidOperationException)
-        { if (!_closed) WeatherStatus.Text = "No se pudieron buscar ciudades. Reintenta cuando tengas conexión."; }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or System.Net.Http.HttpRequestException or InvalidOperationException or
+            OperationCanceledException or System.Text.Json.JsonException or KeyNotFoundException or FormatException or ArgumentException)
+        { if (!_closed && searchCycle == _citySearchCycle && query == CityQuery.Text.Trim()) WeatherStatus.Text = "No se pudieron buscar ciudades. Puedes reintentar o usar tu ubicación."; }
     }
     public void Dispose()
-    { if (_closed) return; _closed = true; _lifetime.Cancel(); _controller.Changed -= ControllerChanged; _weather.Changed -= WeatherChanged; _weather.Leave(); _controller.Dispose(); _lifetime.Dispose(); }
+    { if (_closed) return; _closed = true; _weatherActionCycle++; _weatherAction = false; _lifetime.Cancel(); _controller.Changed -= ControllerChanged; _weather.Changed -= WeatherChanged; _weather.Leave(); _controller.Dispose(); _lifetime.Dispose(); }
 }

@@ -42,6 +42,32 @@ public sealed class SharedWeatherCoordinatorTests : IDisposable
         Assert.Null((await store.ReadAsync(_identity.Id!.Value, default)).Forecast); Assert.Equal(0, changes);
     }
 
+    [Fact]
+    public async Task FailedForecastAfterProfileSwitchCannotPresentPreviousCache()
+    {
+        using var store = Store; await using var state = State(store);
+        await state.ChooseCityAsync(City(40.4, -3.7, "Madrid"), default); Assert.Equal(21, state.Display.Forecast!.TemperatureC);
+        var pending = new TaskCompletionSource<ForecastSnapshot>(); _client.Pending = pending;
+        var refresh = state.RefreshAsync(default); _identity.Id = Guid.NewGuid();
+        var publications = new List<WeatherDisplay>(); state.Changed += () => publications.Add(state.Display);
+        pending.SetException(new System.Net.Http.HttpRequestException("Synthetic delayed network failure")); await refresh;
+        Assert.Equal(WeatherDisplay.Empty, state.Display);
+        Assert.All(publications, display => { Assert.Null(display.Forecast); Assert.Null(display.Selection.Area); });
+        Assert.Null((await store.ReadAsync(_identity.Id.Value, default)).Forecast);
+    }
+
+    [Fact]
+    public async Task CancelWithoutLeaveClearsBusyAndAllowsRetry()
+    {
+        using var store = Store; await using var state = State(store); await state.EnterAsync(default);
+        var pending = new TaskCompletionSource<ForecastSnapshot>(); _client.Pending = pending;
+        using var cancellation = new CancellationTokenSource();
+        var operation = state.ChooseCityAsync(City(40.4, -3.7, "Madrid"), cancellation.Token); Assert.True(state.Display.IsBusy);
+        cancellation.Cancel(); pending.SetResult(Forecast(new(new(40.4, -3.7), "Madrid · ES"))); await operation;
+        Assert.False(state.Display.IsBusy); Assert.Null(state.Display.Forecast);
+        _client.Pending = null; await state.RefreshAsync(default); Assert.Equal(21, state.Display.Forecast!.TemperatureC);
+    }
+
     [Theory]
     [InlineData(0)] [InlineData(1)] [InlineData(2)]
     public async Task WrongDayAreaAndBackwardsClockDisableClimate(int invalidation)

@@ -41,10 +41,28 @@ public sealed class TodayWeatherCoordinator : IAsyncDisposable
             await operation(cycle,token);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-        catch (Exception) { if (Current(cycle,token)) Set(Display with {IsBusy=false,Error="No se pudo actualizar el tiempo. Tu armario sigue disponible; puedes reintentar o elegir una ciudad."}); }
-        finally { if (Current(cycle,token)) Set(Display with {IsBusy=false}); }
+        catch (Exception) { if (Current(cycle,token)) Set(WeatherDisplay.Empty with {Error="No se pudo actualizar el tiempo. Tu armario sigue disponible; puedes reintentar o elegir una ciudad."}); }
+        finally
+        {
+            // Cancellation prevents data publication, not finalization by the current
+            // owner. A superseding cycle or destroyed view must never be finalized here.
+            if (Owns(cycle))
+            {
+                try
+                {
+                    var latest = await _identity.ReadProfileIdAsync(CancellationToken.None);
+                    if (Owns(cycle))
+                    {
+                        if (_deviceId is { } owner && latest != owner) ResetForSignOut();
+                        else Set(Display with {IsBusy=false});
+                    }
+                }
+                catch { if (Owns(cycle)) ResetForSignOut(); }
+            }
+        }
     }
-    private bool Current(long cycle,CancellationToken ct) => _active && cycle==_cycle && !ct.IsCancellationRequested;
+    private bool Owns(long cycle) => _active && cycle==_cycle;
+    private bool Current(long cycle,CancellationToken ct) => Owns(cycle) && !ct.IsCancellationRequested;
     private async Task<bool> LeaseValid(long cycle,CancellationToken ct)
     {
         if (!Current(cycle,ct) || _deviceId is not { } id || _record is null) return false;
@@ -131,13 +149,17 @@ public sealed class TodayWeatherCoordinator : IAsyncDisposable
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (Exception)
         {
-            if (Current(cycle,ct)) { await Present(previous,true,locationConfirmed,cycle,ct); Set(Display with {Error="No se pudo descargar la previsión. Puedes reintentar."}); }
+            if (await LeaseValid(cycle,ct))
+            {
+                await Present(previous,true,locationConfirmed,cycle,ct);
+                if (await LeaseValid(cycle,ct)) Set(Display with {Error="No se pudo descargar la previsión. Puedes reintentar."});
+            }
         }
     }
     private async Task Present(ForecastSnapshot? forecast,bool saved,bool confirmed,long cycle,CancellationToken ct)
     {
         var day=forecast is null ? null : await _browser.GetDateAsync(forecast.TimeZone,_clock.GetUtcNow(),ct);
-        if (!Current(cycle,ct)) return;
+        if (!await LeaseValid(cycle,ct)) return;
         _savedForecast=saved;
         var usable=forecast is not null && _record?.Selection.Area is { } area && TodayWeatherRules.CanGuideOutfits(forecast,area,day,_clock.GetUtcNow(),confirmed);
         var status=forecast is null ? "Tiempo no disponible sin conexión" : !confirmed ? "Última zona consultada" : usable ? saved ? "Última previsión descargada" : "Previsión de hoy" : "Previsión antigua · no usada para el clima actual";

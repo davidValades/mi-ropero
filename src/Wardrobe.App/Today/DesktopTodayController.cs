@@ -39,7 +39,11 @@ public sealed class DesktopTodayController(DesktopTodayCatalog catalog, TodayWea
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or InvalidOperationException or Microsoft.Data.Sqlite.SqliteException)
         { if (Current(cycle, token)) Status = "No se pudieron preparar las ideas. Tu armario sigue disponible."; }
-        finally { if (Current(cycle, token)) { IsBusy = false; Changed?.Invoke(); } }
+        finally
+        {
+            if (!_disposed && cycle == _cycle)
+            { IsBusy = false; if (token.IsCancellationRequested) Status = "Preparación cancelada. Puedes actualizar las ideas."; Changed?.Invoke(); }
+        }
     }
     private bool Current(long cycle, CancellationToken ct) => !_disposed && cycle == _cycle && !ct.IsCancellationRequested;
     private bool Valid()

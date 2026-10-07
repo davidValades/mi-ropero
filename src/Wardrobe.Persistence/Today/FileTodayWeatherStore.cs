@@ -9,7 +9,7 @@ namespace Wardrobe.Persistence.Today;
 public sealed class FileTodayWeatherStore : ITodayWeatherStore, IDisposable
 {
     private static readonly ConcurrentDictionary<string, List<WeakReference<FileTodayWeatherStore>>> Watchers = new();
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { RespectRequiredConstructorParameters = true };
     private readonly string _path, _key, _mutexName;
     private readonly List<WeakReference<FileTodayWeatherStore>> _watchers;
     private bool _disposed;
@@ -95,12 +95,12 @@ public sealed class FileTodayWeatherStore : ITodayWeatherStore, IDisposable
     private static void ValidateSelection(WeatherSelection next)
     {
         if (next is null || !Enum.IsDefined(next.Mode) || next.Mode == WeatherLocationMode.None && next.Area is not null ||
-            next.Mode != WeatherLocationMode.None && (next.Area?.Cell.IsValid != true || string.IsNullOrWhiteSpace(next.Area.Label)))
+            next.Mode != WeatherLocationMode.None && (next.Area?.Cell?.IsValid != true || string.IsNullOrWhiteSpace(next.Area.Label)))
             throw new InvalidDataException("Zona meteorológica no válida.");
     }
     private static void ValidateForecast(ForecastSnapshot forecast)
     {
-        if (forecast is null || forecast.Area?.Cell.IsValid != true || string.IsNullOrWhiteSpace(forecast.TimeZone) ||
+        if (forecast is null || forecast.Area?.Cell?.IsValid != true || string.IsNullOrWhiteSpace(forecast.Area.Label) || string.IsNullOrWhiteSpace(forecast.TimeZone) ||
             new[] { forecast.TemperatureC, forecast.ApparentC, forecast.MinC, forecast.MaxC }.Any(v => v is { } n && (!double.IsFinite(n) || n is < -100 or > 70)) ||
             forecast.RainProbability is { } rain && (!double.IsFinite(rain) || rain is < 0 or > 100) ||
             forecast.WindKmh is { } wind && (!double.IsFinite(wind) || wind is < 0 or > 400) || forecast.MinC > forecast.MaxC)
