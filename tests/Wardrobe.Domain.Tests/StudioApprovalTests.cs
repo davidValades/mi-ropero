@@ -5,6 +5,7 @@ using Wardrobe.Domain;
 using Microsoft.Data.Sqlite;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.PixelFormats;
+using Wardrobe.DesktopSync;
 using Xunit;
 
 namespace Wardrobe.Domain.Tests;
@@ -107,7 +108,7 @@ public sealed class StudioApprovalTests : IDisposable
         File.WriteAllBytes(candidate, [2]);
         var publisher = new StudioPublicationService(_root, Store);
         var receipt = publisher.Publish(Relative, candidate, Hash(2));
-        Assert.Equal(StudioApprovalStatus.Approved, Store.GetStatus(Relative, Hash(2)));
+        Assert.Equal(StudioApprovalStatus.Pending, Store.GetStatus(Relative, Hash(2)));
         Assert.True(publisher.RollBack(receipt));
         Assert.Equal(new byte[] { 1 }, File.ReadAllBytes(destination));
         Assert.Equal(StudioApprovalStatus.Approved, Store.GetStatus(Relative, Hash(1)));
@@ -143,6 +144,77 @@ public sealed class StudioApprovalTests : IDisposable
         Assert.NotNull(error);
         Assert.Equal(new byte[] { 1 }, File.ReadAllBytes(destination));
         Assert.Equal(StudioApprovalStatus.LegacyApproved, Store.GetStatus(Relative, Hash(1)));
+    }
+
+    [Fact]
+    public async Task SynchronizationAfterPublishCannotApproveFailedCatalogSave()
+    {
+        var database = Path.Combine(_root, "wardrobe.db");
+        var store = new Wardrobe.Persistence.WardrobeStore(database);
+        store.Initialize();
+        var item = ClothingItem.Create("W901", "Camisa");
+        item.AddPhoto(new(Relative, PhotoRole.Front, "front.webp", Relative));
+        store.Save(item);
+        var destination = Path.Combine(_root, "W901", "studio", "front.webp");
+        Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+        File.WriteAllBytes(destination, [1]);
+        var initial = Store.MarkPending(Relative);
+        Assert.True(Store.TryApprove(Relative, initial.Generation, Hash(1)));
+        var candidate = Path.Combine(_root, "candidate.webp");
+        File.WriteAllBytes(candidate, [2]);
+        var publisher = new StudioPublicationService(_root, Store);
+        var receipt = publisher.Publish(Relative, candidate, Hash(2));
+        PreparedDesktopOperation? upload = null;
+        Exception? uploadError = null;
+        try
+        {
+            try { upload = await new LocalPhotoProvider(_root).PrepareAsync(Assert.Single(store.GetPendingSyncOperations()), CancellationToken.None); }
+            catch (Exception exception) { uploadError = exception; }
+            using var connection = new SqliteConnection("Data Source=" + database + ";Pooling=False");
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "CREATE TRIGGER fail_photo_save BEFORE UPDATE ON clothing_items BEGIN SELECT RAISE(ABORT, 'synthetic save failure'); END;";
+            command.ExecuteNonQuery();
+            Assert.Throws<SqliteException>(() => store.Save(item));
+            var rollbackError = Record.Exception(() => publisher.RollBack(receipt));
+            Assert.NotEqual(StudioApprovalStatus.Approved, Store.GetStatus(Relative, Hash(2)));
+            Assert.IsType<DesktopPhotoReviewRequiredException>(uploadError);
+            Assert.Null(upload);
+            Assert.Null(rollbackError);
+            Assert.Equal(new byte[] { 1 }, File.ReadAllBytes(destination));
+            Assert.Single(store.GetPendingSyncOperations());
+        }
+        finally { if (upload is not null) foreach (var media in upload.MediaUploads) await media.Content.DisposeAsync(); }
+    }
+
+    [Fact]
+    public async Task BusyApprovalWriterCannotMasqueradeAsCleanupFailure()
+    {
+        var candidate = Path.Combine(_root, "candidate.webp");
+        File.WriteAllBytes(candidate, [2]);
+        var publisher = new StudioPublicationService(_root, Store);
+        var receipt = publisher.Publish(Relative, candidate, Hash(2));
+        var canonical = Path.TrimEndingDirectorySeparator(Path.GetFullPath(_root));
+        if (OperatingSystem.IsWindows()) canonical = canonical.ToUpperInvariant();
+        var name = "WardrobeStudioApproval-" + Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(canonical)));
+        using var ready = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        var blocker = Task.Run(() =>
+        {
+            using var mutex = new Mutex(false, name);
+            mutex.WaitOne(); ready.Set();
+            try { release.Wait(); }
+            finally { mutex.ReleaseMutex(); }
+        });
+        try
+        {
+            Assert.True(ready.Wait(TimeSpan.FromSeconds(5)));
+            var error = Record.Exception(() => publisher.Complete(receipt));
+            Assert.IsType<StudioPublicationApprovalException>(error);
+            Assert.True(File.Exists(receipt.DestinationPath));
+        }
+        finally { release.Set(); await blocker; }
+        Assert.Equal(StudioApprovalStatus.Pending, Store.GetStatus(Relative, Hash(2)));
     }
 
     private sealed class FailAfterMove : StudioPublicationFiles

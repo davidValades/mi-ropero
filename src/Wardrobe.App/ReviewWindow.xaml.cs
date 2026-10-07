@@ -78,13 +78,13 @@ public partial class ReviewWindow : Window
                 throw new IOException("La original ha cambiado. Vuelve a revisar la foto.");
             var pendingPath = cropWindow.PreparedOutputPath;
             GarmentSaveService.SaveReplacement(_catalog, _photosRoot, _selectedEntry.RelativeSourcePath,
-                pendingPath, StudioPublicationService.Hash(pendingPath));
+                pendingPath, StudioPublicationService.Hash(pendingPath), new StudioDestinationExpectation(_shownStudioHash));
             _reviewStore.Approve(_photosRoot, _selectedEntry.RelativeSourcePath);
 
             ActionStatus.Text = "Encuadre aplicado. La fuente local se conserva sin cambios.";
             LoadReviews();
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or Microsoft.Data.Sqlite.SqliteException)
         {
             ActionStatus.Text = "No se pudo aplicar el encuadre: " + exception.Message;
         }
@@ -104,7 +104,8 @@ public partial class ReviewWindow : Window
             var studio = Path.Combine(Path.GetDirectoryName(source)!, "studio", Path.GetFileName(source));
             if (_shownSourceHash is not null && StudioPublicationService.Hash(source) != _shownSourceHash)
                 throw new IOException("La original ha cambiado. Vuelve a revisar la foto.");
-            GarmentSaveService.SaveReplacement(_catalog, _photosRoot, _selectedEntry.RelativeSourcePath, studio, _shownStudioHash);
+            GarmentSaveService.SaveReplacement(_catalog, _photosRoot, _selectedEntry.RelativeSourcePath, studio, _shownStudioHash,
+                new StudioDestinationExpectation(_shownStudioHash));
             _reviewStore.Approve(_photosRoot, _selectedEntry.RelativeSourcePath);
             ActionStatus.Text = "Presentación aprobada. La fuente local se conserva.";
             LoadReviews();

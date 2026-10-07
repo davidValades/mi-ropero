@@ -86,6 +86,59 @@ internal static partial class Program
                     "Failed review restores pending consent");
             }
             finally { failedReview.Close(); }
+            command.CommandText = "DROP TRIGGER fail_photo_save"; command.ExecuteNonQuery();
+            var staleReview = new ReviewWindow(photos, store) { Owner = main, Left = -10000, Top = -10000 };
+            staleReview.Show(); Pump();
+            string? newerHash = null;
+            var cropTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
+            cropTimer.Tick += (_, _) =>
+            {
+                var crop = app.Windows.OfType<ManualCropWindow>().FirstOrDefault(window => window.IsVisible);
+                if (crop is null) return;
+                cropTimer.Stop();
+                using (var image = new Image<Rgba32>(40, 50, new Rgba32(22, 130, 200))) image.SaveAsWebp(studio);
+                newerHash = StudioPublicationService.Hash(studio);
+                var approvals = new StudioApprovalStore(photos);
+                var next = approvals.MarkPending("W901/front.webp");
+                approvals.TryApprove("W901/front.webp", next.Generation, newerHash);
+                ((Button)crop.FindName("ApplyButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            };
+            cropTimer.Start();
+            try
+            {
+                ((Button)staleReview.FindName("AdjustCropButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Require(newerHash is not null && StudioPublicationService.Hash(studio) == newerHash,
+                    "Legacy crop rejects stale studio destination and preserves later writer bytes");
+                Require(((TextBlock)staleReview.FindName("ActionStatus")).Text.Contains("ha cambiado"), "Stale framing reports re-review required");
+                Require(store.GetPendingSyncOperations().Count == pending + 1, "Stale framing leaves outbox unchanged");
+            }
+            finally { cropTimer.Stop(); staleReview.Close(); }
+            new StudioReviewStore().Replace(photos, new[] { new StudioReviewEntry("W901/front.webp", "Synthetic crop Save failure") });
+            new StudioApprovalStore(photos).MarkPending("W901/front.webp");
+            command.CommandText = "CREATE TRIGGER fail_photo_save BEFORE UPDATE ON clothing_items BEGIN SELECT RAISE(ABORT, 'synthetic crop failure'); END;";
+            command.ExecuteNonQuery();
+            var cropFailureReview = new ReviewWindow(photos, store) { Owner = main, Left = -10000, Top = -10000 };
+            cropFailureReview.Show(); Pump();
+            var failureTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
+            failureTimer.Tick += (_, _) =>
+            {
+                var crop = app.Windows.OfType<ManualCropWindow>().FirstOrDefault(window => window.IsVisible);
+                if (crop is null) return;
+                failureTimer.Stop();
+                ((Button)crop.FindName("ApplyButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            };
+            failureTimer.Start();
+            try
+            {
+                Exception? cropError = null;
+                try { ((Button)cropFailureReview.FindName("AdjustCropButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); }
+                catch (Exception exception) { cropError = exception; }
+                Require(cropError is null, "Actual legacy crop SQLite failure stays recoverable without WPF crash");
+                Require(((TextBlock)cropFailureReview.FindName("ActionStatus")).Text.Contains("No se pudo"), "Failed crop does not report success");
+                Require(StudioPublicationService.Hash(studio) == newerHash && store.GetPendingSyncOperations().Count == pending + 1,
+                    "Failed legacy crop restores later studio bytes and leaves outbox unchanged");
+            }
+            finally { failureTimer.Stop(); cropFailureReview.Close(); }
             Console.WriteLine("PASS: Safe startup keeps original, studio and pending consent unchanged.");
         }
         finally { main.Close(); app.Shutdown(); Directory.SetCurrentDirectory(oldCwd); }

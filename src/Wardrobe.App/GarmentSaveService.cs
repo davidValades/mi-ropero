@@ -63,14 +63,14 @@ public static class GarmentSaveService
         foreach (var receipt in receipts)
         {
             try { publisher.Complete(receipt); }
-            catch (IOException) { }
+            catch (IOException ex) when (ex is not StudioPublicationApprovalException) { }
             catch (UnauthorizedAccessException) { }
         }
         return photos.Count;
     }
 
     public static void SaveReplacement(WardrobeStore store, string photosRoot, string relativePath,
-        string candidatePath, string expectedCandidateSha256)
+        string candidatePath, string expectedCandidateSha256, StudioDestinationExpectation? expectedDestination = null)
     {
         var approvals = new StudioApprovalStore(photosRoot);
         var key = approvals.ValidateRelativePath(relativePath);
@@ -80,7 +80,7 @@ public static class GarmentSaveService
             ?? throw new IOException("La foto ya no pertenece a una prenda disponible en este catálogo.");
         _ = Owner();
         var publisher = new StudioPublicationService(photosRoot, approvals);
-        var receipt = publisher.Publish(key, candidatePath, expectedCandidateSha256);
+        var receipt = publisher.Publish(key, candidatePath, expectedCandidateSha256, expectedDestination);
         try { store.Save(Owner()); }
         catch
         {
@@ -89,7 +89,7 @@ public static class GarmentSaveService
         }
         // Cleanup is after the durable Save; its failure must never roll back committed catalog data.
         try { publisher.Complete(receipt); }
-        catch (IOException) { /* Own backup retained for recovery, no user source removed. */ }
+        catch (IOException ex) when (ex is not StudioPublicationApprovalException) { /* Own backup retained for recovery, no user source removed. */ }
         catch (UnauthorizedAccessException) { }
     }
 

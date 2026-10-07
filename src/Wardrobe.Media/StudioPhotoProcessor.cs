@@ -189,7 +189,7 @@ public sealed class StudioPhotoProcessor
             for (var x = 0; x < source.Width; x++)
             {
                 var classValue = mask.Get<byte>(y, x);
-                rawForeground[y, x] = !borderBackground[y, x] && classValue is 1 or 3;
+                rawForeground[y, x] = !borderBackground.Mask[y, x] && classValue is 1 or 3;
             }
         }
 
@@ -217,7 +217,8 @@ public sealed class StudioPhotoProcessor
         }
 
         var ratio = (double)foregroundPixels / (source.Width * source.Height);
-        if (foregroundPixels == 0 || ratio < 0.08 || ratio > 0.97 ||
+        if (HasAmbiguousRemovedSurroundings(selection.Mask, borderBackground.Ambiguous) ||
+            foregroundPixels == 0 || ratio < 0.08 || ratio > 0.97 ||
             (double)(maxX - minX + 1) / source.Width < 0.20 ||
             (double)(maxY - minY + 1) / source.Height < 0.30 ||
             (double)foregroundPixels / ((maxX - minX + 1) * (maxY - minY + 1)) < 0.18)
@@ -316,9 +317,10 @@ public sealed class StudioPhotoProcessor
         return Math.Max(horizontal, vertical);
     }
 
-    private static bool[,] FindBorderConnectedBackground(Mat input)
+    private static (bool[,] Mask, bool[,] Ambiguous) FindBorderConnectedBackground(Mat input)
     {
         var background = new bool[input.Height, input.Width];
+        var ambiguous = new bool[input.Height, input.Width];
         var seedColors = new Vec3b[input.Height, input.Width];
         var queue = new Queue<(int X, int Y)>();
         var seeds = new List<(int X, int Y)>();
@@ -354,12 +356,42 @@ public sealed class StudioPhotoProcessor
                 if (ColorDistance(currentPixel, neighborPixel) > 38 ||
                     ColorDistance(seedColor, neighborPixel) > 38) continue;
                 background[neighbor.Y, neighbor.X] = true;
+                // A connected, slightly different interior region may be pale fabric, not backdrop.
+                // Record ambiguity instead of allowing a large surviving print to certify a garment.
+                ambiguous[neighbor.Y, neighbor.X] = neighbor.X >= input.Width / 10 && neighbor.X < input.Width * 9 / 10 &&
+                    neighbor.Y >= input.Height / 10 && neighbor.Y < input.Height * 9 / 10 && ColorDistance(seedColor, neighborPixel) >= 8;
                 seedColors[neighbor.Y, neighbor.X] = seedColor;
                 queue.Enqueue(neighbor);
             }
         }
 
-        return background;
+        return (background, ambiguous);
+    }
+
+    private static bool HasAmbiguousRemovedSurroundings(bool[,] kept, bool[,] ambiguous)
+    {
+        var height = kept.GetLength(0);
+        var width = kept.GetLength(1);
+        var ambiguousPixels = 0;
+        for (var y = 0; y < height; y++)
+            for (var x = 0; x < width; x++)
+                if (ambiguous[y, x] && !kept[y, x]) ambiguousPixels++;
+        // A compression halo is not an extended near-background region around a printed object.
+        if (ambiguousPixels < width * (double)height * 0.02) return false;
+        var adjacent = new HashSet<(int X, int Y)>();
+        var minimum = Math.Max(12, (width + height) / 50);
+        for (var y = 0; y < height; y++)
+            for (var x = 0; x < width; x++)
+            {
+                if (!kept[y, x]) continue;
+                foreach (var neighbor in Neighbors8(x, y, width, height))
+                    if (!kept[neighbor.Y, neighbor.X] && ambiguous[neighbor.Y, neighbor.X])
+                    {
+                        adjacent.Add(neighbor);
+                        if (adjacent.Count >= minimum) return true;
+                    }
+            }
+        return false;
     }
 
     private static IEnumerable<(int X, int Y)> Neighbors(int x, int y, int width, int height)
