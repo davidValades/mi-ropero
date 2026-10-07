@@ -62,6 +62,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         { StatusText.Text = "No se pudo leer la lista de fotos pendientes: " + ex.Message; }
+        Today_Click(this, e);
     }
 
     private void LoadCatalog()
@@ -73,7 +74,7 @@ public partial class MainWindow : Window
         RefreshFamilies();
         ApplyFilters(retainEdited: true);
         CatalogSummary.Text = $"{_allRows.Count} prendas · datos y fotos guardados en local";
-        if (_todayView is not null) _ = _todayView.RefreshAsync();
+        if (_todayView is not null) _ = _todayView.CatalogChangedAsync();
     }
 
     private void ApplyFilters(bool retainEdited = false)
@@ -148,6 +149,7 @@ public partial class MainWindow : Window
         PhotoGallery.ItemsSource = row.Photos;
         _paletteColor = null;
         RefreshPalette();
+        UpdateGarmentDetailsTabs();
         StatusText.Text = "";
     }
 

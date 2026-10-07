@@ -20,6 +20,7 @@ public partial class WardrobeDashboard
         }
         BuilderNameBox.Text = "Mi conjunto";
         BuilderHint.Text = anchor is not null && anchor.Availability == Availability.Available &&
+        ApplyInitialBuilderPreferences();
             OutfitComposer.Slots.Contains(OutfitSlots.Resolve(anchor.Category))
             ? "Tu prenda inicial está fijada. Al elegir otra pieza, el selector la ordena por armonía cromática. Fija lo que quieras conservar; la chaqueta es opcional."
             : "Elige las prendas de tu outfit. Después de elegir una, las siguientes se ordenarán por armonía cromática. Solo se guardarán las piezas que tú elijas; la chaqueta es opcional.";
@@ -65,10 +66,11 @@ public partial class WardrobeDashboard
             pin.Click += (_, _) => BuilderAction(() => { _composer.SetLocked(group, pin.IsChecked == true); RenderBuilder(); });
             body.Children.Add(pin);
             if (selected is not null) body.Children.Add(PhotoStrip([selected]));
+            AddChangeChoice(body, group);
             else body.Children.Add(Label(group == OutfitSlot.Outerwear ? "Conjunto sin chaqueta." : "Elige una prenda disponible.", 12));
             var change = ActionButton("Cambiar esta pieza", () =>
             {
-                var changed = _composer.Change(group); RenderBuilder();
+                var changed = ChangeOnlyPieces([group]) > 0; RenderBuilder();
                 PanelStatus.Text = changed ? "Pieza cambiada. Las demás se conservan." : "No hay otra prenda disponible para esta pieza.";
             });
             change.Tag = group;
@@ -87,6 +89,7 @@ public partial class WardrobeDashboard
             OutfitStyleRules.Assess(_composer.Occasion, reference!, alternative.Outfit.Items).IsCompatible &&
             !alternative.Outfit.Items.Select(item => item.Id).ToHashSet().SetEquals(outfit.Items.Select(item => item.Id));
     }
+        RenderChangeControls();
 
     private void Occasion_Changed(object sender, SelectionChangedEventArgs e)
     {
@@ -182,8 +185,8 @@ public partial class WardrobeDashboard
     private void ShufflePieces_Click(object sender, RoutedEventArgs e) => BuilderAction(() =>
     {
         if (_composer is null) return;
-        var changed = _composer.ChangeUnlocked(); RenderBuilder();
-        PanelStatus.Text = changed == 0 ? "No hay alternativas para las piezas sin fijar." : $"{changed} pieza(s) cambiadas; las fijadas se conservan.";
+        var changed = ChangeOnlyPieces(_markedPieces); RenderBuilder();
+        PanelStatus.Text = changed == 0 ? "No hay otra alternativa en este modo para las piezas marcadas." : $"{changed} pieza(s) marcadas cambiadas; el resto se conserva.";
     });
 
     private void SaveBuiltOutfit_Click(object sender, RoutedEventArgs e)

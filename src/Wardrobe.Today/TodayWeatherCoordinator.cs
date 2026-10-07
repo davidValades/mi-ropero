@@ -78,6 +78,14 @@ public sealed class TodayWeatherCoordinator : IAsyncDisposable
         if (_record!.Selection.Mode==WeatherLocationMode.Automatic) await Locate(cycle,token,true);
         else await Forecast(cycle,token,true,_record.Selection.Mode==WeatherLocationMode.Manual);
     },ct);
+    // Read-only lifetime boundary for native catalog/foreground updates. It cancels a
+    // pending query but neither asks for a position nor downloads another forecast.
+    public Task RefreshPresentationAsync(CancellationToken ct) => Run((cycle,token) =>
+    {
+        var confirmed = _record!.Selection.Mode == WeatherLocationMode.Manual ||
+            _record.Selection.Mode == WeatherLocationMode.Automatic && _confirmedCell == _record.Selection.Area?.Cell;
+        return Present(_record.Forecast, _savedForecast, confirmed, cycle, token);
+    },ct);
     private async Task Locate(long cycle,CancellationToken ct,bool force)
     {
         var position=await _browser.GetPositionAsync(ct);

@@ -16,7 +16,13 @@ public partial class MainWindow
     private FileTodayWeatherStore? _todayWeatherStore;
     private OpenMeteoWeatherClient? _todayWeatherClient;
     private bool _todayOpen;
-    private void InitializeTodayNavigation() => Closed += (_, _) => LeaveToday();
+    private System.Windows.Threading.DispatcherTimer? _todayTimer;
+    private void InitializeTodayNavigation()
+    {
+        _todayTimer = new(TimeSpan.FromMinutes(1), System.Windows.Threading.DispatcherPriority.Background,
+            (_, _) => { if (_todayOpen && IsActive) _todayWeatherStore?.Revalidate(); }, Dispatcher);
+        _todayTimer.Stop(); Activated += (_, _) => _todayWeatherStore?.Revalidate(); Closed += (_, _) => LeaveToday();
+    }
     private async void Today_Click(object sender, RoutedEventArgs e)
     {
         if (_editorOpen || _editorBusy || _mediaBusy || PhotoOverlay.Visibility == Visibility.Visible) return;
@@ -35,6 +41,7 @@ public partial class MainWindow
             var view = new TodayView(controller, _todayWeather, environment, _store, _photosRoot, clock);
             _todayView = view; view.ActionRequested += TodayAction; view.ProposalRequested += OpenTodayProposal; view.GapRequested += OpenTodayGap;
             _todayOpen = true; TodayHost.Content = view; ShowNavigationPage();
+            _todayTimer?.Start();
             await view.EnterAsync();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.Security.Cryptography.CryptographicException)
@@ -43,6 +50,7 @@ public partial class MainWindow
     private void LeaveToday()
     {
         _todayOpen = false;
+        _todayTimer?.Stop();
         if (_todayView is { } view)
         { view.ActionRequested -= TodayAction; view.ProposalRequested -= OpenTodayProposal; view.GapRequested -= OpenTodayGap; view.Dispose(); }
         _todayView = null; TodayHost.Content = null; TodayHost.Visibility = Visibility.Collapsed;
@@ -62,9 +70,21 @@ public partial class MainWindow
             case "preferences": OpenTodayPreferences(); break;
         }
     }
-    // Task4 replaces these two destinations with the dedicated native views.
-    private void OpenTodayStatistics() => ShowDashboard(2);
-    private void OpenTodayPreferences() => NavigationStatus.Text = "Las preferencias de estilo se incorporan en el siguiente bloque.";
+    private void OpenTodayStatistics()
+    {
+        var view = new StatisticsView(_store); view.CloseRequested += ClosePhotos; ShowTodaySection(view);
+    }
+    private void OpenTodayPreferences()
+    {
+        var view = new PreferencesView(new(_dataRoot)); view.CloseRequested += ClosePhotos;
+        view.Saved += preferences => _todayView?.ApplyPreferences(preferences); ShowTodaySection(view);
+    }
+    private void ShowTodaySection(UserControl view)
+    {
+        _focusBeforePhoto = Keyboard.FocusedElement; PhotoModalContent.Content = view;
+        CatalogContent.IsEnabled = false; PhotoOverlay.Visibility = Visibility.Visible;
+        view.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
+    }
     private void OpenTodayProposal(TodayOutfitProposal proposal)
     {
         if (_editorOpen || _mediaBusy || PhotoOverlay.Visibility == Visibility.Visible) return;

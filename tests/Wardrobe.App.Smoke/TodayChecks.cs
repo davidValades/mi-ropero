@@ -49,6 +49,7 @@ internal static partial class Program
         using var viewController = new DesktopTodayController(catalog, weather, clock); AwaitToday(viewController.RefreshAsync(OutfitOccasion.Smart, default));
         var view = (UserControl)Activator.CreateInstance(viewType!, viewController, weather, nativeEnvironment, store, photos, clock)!;
         var window = new Window { Content = view, Width = 760, Height = 600, Left = -10000, Top = -10000 }; window.Show(); Pump();
+        Require(Descendants<TextBlock>(view).Any(t => t.Text.Contains("cada vez que abras Hoy") && t.Text.Contains("segundo plano")), "Native location consent discloses reuse before activation without background tracking");
         var photo = Descendants<System.Windows.Controls.Image>(view).FirstOrDefault(i => i.Tag is ItemRow r && r.Item.Id == "T1");
         Require(photo?.Source is BitmapSource bitmap && IsPrimaryRed(bitmap), "PhotoChoiceUsedOnTodayCards");
         var target = Path.Combine(outputRoot, "artifacts", "desktop-today", "native"); Directory.CreateDirectory(target);
@@ -56,6 +57,16 @@ internal static partial class Program
         ((ScrollViewer)view.Content).ScrollToVerticalOffset(500); Pump(); Render(window, Path.Combine(target, "today-ideas.png"));
         window.Width = 1000; window.Height = 760; view.LayoutTransform = new System.Windows.Media.ScaleTransform(2, 2);
         Pump(); ((ScrollViewer)view.Content).ScrollToEnd(); Pump(); Render(window, Path.Combine(target, "today-200.png"));
+        clock.Now = clock.Now.AddDays(1); cache.Revalidate(); Pump();
+        Require(((TextBlock)view.FindName("TodayDate")).Text.Contains("8") && weather.Display.Climate.Band == ThermalBand.None, "Foreground cache revalidation updates the native date without HTTP or GPS");
+        clock.Now = DateTimeOffset.Parse("2026-10-07T10:00:00Z"); cache.Revalidate(); Pump();
+        client.Pending = new TaskCompletionSource<ForecastSnapshot>();
+        Descendants<Button>(view).Single(b => b.Content as string == "Actualizar tiempo").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var changedCatalog = viewType!.GetMethod("CatalogChangedAsync"); Require(changedCatalog is not null, "Native catalog refresh cancels pending weather without starting another query");
+        AwaitToday((Task)changedCatalog!.Invoke(view, null)!);
+        Require(!weather.Display.IsBusy, "Catalog cancellation works during the actual native weather button action");
+        client.Pending.SetResult(new(new(new(40.4, -3.7), "Madrid · España"), new(2026, 10, 7), "Europe/Madrid", clock.Now, 26, 26, 18, 26, 1, 5, 0)); Pump();
+        Require(weather.Display.Forecast?.TemperatureC == 21, "A late forecast cannot replace weather after the catalog boundary"); client.Pending = null;
         window.Close(); ((IDisposable)view).Dispose();
         var proposal = controller.TryOpenProposal(controller.Proposals[0].Key)!;
         var dashboard = new WardrobeDashboard(store, photos, null, 0);
@@ -130,10 +141,11 @@ internal sealed class TodaySmokeEnvironment : IWeatherEnvironment
     public bool Online = true;
     public Task<GeoLocationResult> GetPositionAsync(CancellationToken ct) => throw new InvalidOperationException("Synthetic Today must not request GPS");
     public Task<bool> IsOnlineAsync(CancellationToken ct) => Task.FromResult(Online);
-    public Task<DateOnly?> GetDateAsync(string? zone, DateTimeOffset instant, CancellationToken ct) => Task.FromResult<DateOnly?>(new(2026, 10, 7));
+    public Task<DateOnly?> GetDateAsync(string? zone, DateTimeOffset instant, CancellationToken ct) => Task.FromResult<DateOnly?>(DateOnly.FromDateTime(instant.UtcDateTime.AddHours(2)));
 }
 internal sealed class TodaySmokeClient : IWeatherClient
 {
-    public Task<ForecastSnapshot> GetForecastAsync(WeatherArea area, CancellationToken ct) => Task.FromResult(new ForecastSnapshot(area, new(2026, 10, 7), "Europe/Madrid", DateTimeOffset.Parse("2026-10-07T10:00:00Z"), 21, 21, 17, 23, 1, 5, 0));
+    public TaskCompletionSource<ForecastSnapshot>? Pending;
+    public Task<ForecastSnapshot> GetForecastAsync(WeatherArea area, CancellationToken ct) => Pending?.Task ?? Task.FromResult(new ForecastSnapshot(area, new(2026, 10, 7), "Europe/Madrid", DateTimeOffset.Parse("2026-10-07T10:00:00Z"), 21, 21, 17, 23, 1, 5, 0));
     public Task<IReadOnlyList<CityChoice>> SearchCitiesAsync(string text, CancellationToken ct) => Task.FromResult<IReadOnlyList<CityChoice>>([]);
 }

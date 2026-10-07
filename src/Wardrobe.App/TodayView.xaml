@@ -15,6 +15,7 @@
       <Button Content="Actualizar tiempo" Click="WeatherRefresh_Click" Margin="0,0,8,8"/>
       <Button Content="Olvidar zona" Click="Forget_Click" Margin="0,0,8,8"/>
      </WrapPanel>
+     <TextBlock Text="Al activarla, consultaremos tu zona aproximada cada vez que abras Hoy. Sin seguimiento en segundo plano." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,8"/>
      <TextBlock Text="O elige una ciudad" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,6"/>
      <DockPanel>
       <Button x:Name="SearchCityButton" Content="Buscar ciudad" Click="SearchCity_Click" DockPanel.Dock="Right" Margin="8,0,0,0"/>

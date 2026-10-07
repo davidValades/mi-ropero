@@ -55,7 +55,8 @@ public partial class MainWindow
     }
 
     private void ClearPalette_Click(object sender, RoutedEventArgs e) { _paletteColor = null; RefreshPalette(); }
-    private void GoToPalette_Click(object sender, RoutedEventArgs e) => ContextualPalettePanel.BringIntoView(new Rect(0, 0, ContextualPalettePanel.ActualWidth, 100));
+    private void GoToPalette_Click(object sender, RoutedEventArgs e)
+    { GarmentOutfitTab.IsChecked = true; ContextualPalettePanel.BringIntoView(new Rect(0, 0, ContextualPalettePanel.ActualWidth, 100)); }
 }
 
 public sealed record PaletteGroupRow(string Title, string Description, IReadOnlyList<PaletteChipRow> Colors);

@@ -15,6 +15,7 @@ public partial class TodayView : UserControl, IDisposable
     private readonly DesktopWeatherEnvironment _environment;
     private readonly WardrobeStore _store;
     private readonly string _photos;
+    private readonly TimeProvider _clock;
     private readonly CancellationTokenSource _lifetime = new();
     private readonly List<ItemRow> _rows = [];
     private bool _closed, _ready, _weatherAction;
@@ -24,13 +25,20 @@ public partial class TodayView : UserControl, IDisposable
     public TodayView(DesktopTodayController controller, TodayWeatherCoordinator weather, DesktopWeatherEnvironment environment,
         WardrobeStore store, string photos, TimeProvider clock)
     {
-        _controller = controller; _weather = weather; _environment = environment; _store = store; _photos = photos;
+        _controller = controller; _weather = weather; _environment = environment; _store = store; _photos = photos; _clock = clock;
         InitializeComponent(); TodayDate.Text = clock.GetLocalNow().ToString("dddd, d MMMM");
-        TodayOccasion.ItemsSource = FeatureOptions.Occasions; TodayOccasion.SelectedValue = OutfitOccasion.Daily;
+        TodayOccasion.ItemsSource = FeatureOptions.Occasions; TodayOccasion.SelectedValue = new DesktopPreferencesStore(Path.GetDirectoryName(photos)!).Read().Occasion;
         _ready = true; controller.Changed += ControllerChanged; weather.Changed += WeatherChanged;
         RenderWeather(); RenderIdeas();
     }
     public async Task EnterAsync() => await WeatherAction(() => _weather.EnterAsync(_lifetime.Token));
+    public async Task CatalogChangedAsync()
+    {
+        if (_closed) return;
+        try { await _weather.RefreshPresentationAsync(_lifetime.Token); if (!_closed) await RefreshAsync(); }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+    }
+    public void ApplyPreferences(DesktopPreferences preferences) => TodayOccasion.SelectedValue = preferences.Occasion;
     public async Task RefreshAsync()
     {
         if (_closed) return;
@@ -46,6 +54,7 @@ public partial class TodayView : UserControl, IDisposable
     }
     private void RenderWeather()
     {
+        TodayDate.Text = _clock.GetLocalNow().ToString("dddd, d MMMM");
         var display = _weather.Display; var forecast = display.Forecast;
         WeatherTitle.Text = display.Selection.Area?.Label ?? "Elige tu zona";
         WeatherSummary.Text = forecast is null ? "Tu armario también funciona sin el tiempo." :

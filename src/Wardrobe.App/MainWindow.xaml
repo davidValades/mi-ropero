@@ -287,6 +287,7 @@
                             <Button x:Name="HeroPhotoButton" Height="310" Style="{StaticResource PhotoButton}" Click="HeroPhoto_Click">
                                 <Image x:Name="HeroImage" Stretch="Uniform" />
                             </Button>
+                            <StackPanel x:Name="GarmentPhotoActions">
                             <TextBlock Text="Pulsa una foto para ampliar y ver los detalles" Foreground="{StaticResource MutedBrush}" Margin="2,8,0,0" TextWrapping="Wrap" />
                             <TextBlock x:Name="PhotoSummary" Text="Selecciona una prenda para ver sus fotos" Foreground="{StaticResource MutedBrush}" Margin="2,12,0,0" TextWrapping="Wrap" />
 
@@ -307,14 +308,19 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
+                            </StackPanel>
                         </StackPanel>
                         <StackPanel Grid.Column="2">
                             <TextBlock x:Name="ItemIdentifier" Text="SELECCIONA UNA PRENDA" FontSize="12" FontWeight="Bold" Foreground="{StaticResource AccentBrush}" />
                             <TextBlock x:Name="ItemTitle" Text="Tu ficha de ropa" FontSize="28" FontWeight="SemiBold" Margin="0,5,0,2" />
                             <TextBlock x:Name="ItemDescription" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+                            <WrapPanel Margin="0,12,0,8">
+                                <RadioButton x:Name="GarmentInformationTab" Content="Información" GroupName="GarmentDetailTab" IsChecked="True" Checked="GarmentDetailTab_Changed" Style="{StaticResource ModeButton}"/>
+                                <RadioButton x:Name="GarmentOutfitTab" Content="Conjunto" GroupName="GarmentDetailTab" Checked="GarmentDetailTab_Changed" Style="{StaticResource ModeButton}"/>
+                            </WrapPanel>
+                            <StackPanel x:Name="GarmentInformationContent">
                             <Button x:Name="ItemFavoriteButton" Content="☆  Guardar en favoritas" Style="{StaticResource QuietButton}" Click="ItemFavorite_Click" HorizontalAlignment="Left" Margin="0,10,0,0"/>
                             <StackPanel x:Name="DailyActions">
-                            <Button x:Name="OutfitsButton" Content="Combinar esta prenda" Style="{StaticResource PrimaryButton}" Click="Outfits_Click" HorizontalAlignment="Left" Margin="0,14,0,0" />
                             <Button Content="Ver colores que combinan ↓" Click="GoToPalette_Click" HorizontalAlignment="Left" Margin="0,8,0,0" />
                             <TextBlock x:Name="WearSummary" Margin="0,10,0,0" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" />
                             <WrapPanel Margin="0,8,0,0">
@@ -333,6 +339,9 @@
                             </StackPanel>
                             <TextBlock x:Name="StatusText" Foreground="{StaticResource MutedBrush}" Margin="0,12,0,0" TextWrapping="Wrap" />
                             <TextBlock x:Name="StudioReviewText" Foreground="{StaticResource AccentBrush}" Margin="0,8,0,0" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <StackPanel x:Name="GarmentOutfitContent" Visibility="Collapsed">
+                            <Button x:Name="OutfitsButton" Content="Combinar esta prenda" Style="{StaticResource PrimaryButton}" Click="Outfits_Click" HorizontalAlignment="Left" Margin="0,14,0,0" />
                             <StackPanel x:Name="WardrobeGuidance">
                             <StackPanel x:Name="ContextualPalettePanel" Margin="0,24,0,0">
                                 <TextBlock Text="Colores que combinan con esta prenda" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
@@ -430,6 +439,7 @@
                             </ItemsControl>
                             </StackPanel>
                             </Expander>
+                            </StackPanel>
                             </StackPanel>
                         </StackPanel>
                     </Grid>
