@@ -19,8 +19,8 @@ public partial class WardrobeDashboard
             _composer.SetLocked(group, true);
         }
         BuilderNameBox.Text = "Mi conjunto";
-        BuilderHint.Text = anchor is not null && anchor.Availability == Availability.Available &&
         ApplyInitialBuilderPreferences();
+        BuilderHint.Text = anchor is not null && anchor.Availability == Availability.Available &&
             OutfitComposer.Slots.Contains(OutfitSlots.Resolve(anchor.Category))
             ? "Tu prenda inicial está fijada. Al elegir otra pieza, el selector la ordena por armonía cromática. Fija lo que quieras conservar; la chaqueta es opcional."
             : "Elige las prendas de tu outfit. Después de elegir una, las siguientes se ordenarán por armonía cromática. Solo se guardarán las piezas que tú elijas; la chaqueta es opcional.";
@@ -65,8 +65,8 @@ public partial class WardrobeDashboard
                 IsChecked = _composer.IsLocked(group), Margin = new Thickness(0, 6, 0, 4) };
             pin.Click += (_, _) => BuilderAction(() => { _composer.SetLocked(group, pin.IsChecked == true); RenderBuilder(); });
             body.Children.Add(pin);
-            if (selected is not null) body.Children.Add(PhotoStrip([selected]));
             AddChangeChoice(body, group);
+            if (selected is not null) body.Children.Add(PhotoStrip([selected]));
             else body.Children.Add(Label(group == OutfitSlot.Outerwear ? "Conjunto sin chaqueta." : "Elige una prenda disponible.", 12));
             var change = ActionButton("Cambiar esta pieza", () =>
             {
@@ -88,8 +88,8 @@ public partial class WardrobeDashboard
         ShufflePiecesButton.IsEnabled = alternative is not null && alternative.Outfit.MissingGroups.Count <= outfit.MissingGroups.Count &&
             OutfitStyleRules.Assess(_composer.Occasion, reference!, alternative.Outfit.Items).IsCompatible &&
             !alternative.Outfit.Items.Select(item => item.Id).ToHashSet().SetEquals(outfit.Items.Select(item => item.Id));
-    }
         RenderChangeControls();
+    }
 
     private void Occasion_Changed(object sender, SelectionChangedEventArgs e)
     {
