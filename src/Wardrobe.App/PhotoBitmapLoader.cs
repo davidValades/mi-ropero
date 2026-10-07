@@ -7,6 +7,12 @@ namespace Wardrobe.App;
 
 internal static class PhotoBitmapLoader
 {
+    public static bool CanLoad(string path)
+    {
+        try { Load(path, 32); return true; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or
+            UnknownImageFormatException or InvalidImageContentException) { return false; }
+    }
     public static BitmapImage Load(string path, int? decodePixelWidth = null)
     {
         using var image = Image.Load<Rgba32>(path);

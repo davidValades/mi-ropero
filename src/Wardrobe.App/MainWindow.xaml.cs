@@ -10,6 +10,7 @@ using Microsoft.Win32;
 using Wardrobe.Domain;
 using Wardrobe.Media;
 using Wardrobe.Persistence;
+using Wardrobe.Persistence.Photos;
 using Condition = Wardrobe.Domain.Condition;
 
 namespace Wardrobe.App;
@@ -35,6 +36,7 @@ public partial class MainWindow : Window
         InitializeSidebar(_dataRoot);
         _store = new WardrobeStore(Path.Combine(_dataRoot, "wardrobe.db"));
         _store.Initialize();
+        InitializePhotoPreferences();
         InitializeSynchronization();
         Closed += (_, _) => _syncHttpClient?.Dispose();
         WardrobeSeedData.ImportInto(_store, _photosRoot);
@@ -236,7 +238,10 @@ public partial class MainWindow : Window
         if (PhotoModalContent.Content is PhotoViewer) return;
         if (PhotoModalContent.Content is WardrobeDashboard dashboard) _dashboardBehindPhoto = dashboard;
         else _focusBeforePhoto = Keyboard.FocusedElement;
-        var viewer = new PhotoViewer(row.Title, row.Photos, selectedPath, !_editorOpen && _dashboardBehindPhoto is null);
+        var viewer = new PhotoViewer(row.Title, row.Photos, selectedPath, !_editorOpen && _dashboardBehindPhoto is null,
+            _primaryPhotoPreferences.Read(row.Item.Id));
+        viewer.PrimaryPhotoRequested += (_, choice) => SavePrimaryPhoto(viewer, row.Item.Id, choice);
+        viewer.ResetPrimaryPhotoRequested += (_, _) => SavePrimaryPhoto(viewer, row.Item.Id, null);
         viewer.RemakeRequested += async (_, photo) => await RemakePhotoAsync(row.Item.Id, photo);
         viewer.CloseRequested += ClosePhotos;
         PhotoModalContent.Content = viewer;
@@ -335,6 +340,7 @@ public partial class MainWindow : Window
 
 public sealed class ItemRow : System.ComponentModel.INotifyPropertyChanged
 {
+    private readonly string _photosRoot;
     private bool _isFavorite;
     public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
     public bool IsFavorite
@@ -353,44 +359,61 @@ public sealed class ItemRow : System.ComponentModel.INotifyPropertyChanged
     public ItemRow(ClothingItem item, string photosRoot)
     {
         Item = item;
-        var preview = item.Photos.FirstOrDefault(photo => photo.Role == PhotoRole.Front) ?? item.Photos.FirstOrDefault();
-        if (preview is null)
-        {
-            PreviewPath = null;
-        }
-        else
-        {
-            var sourcePath = Path.Combine(photosRoot, preview.RelativePath.Replace('/', Path.DirectorySeparatorChar));
-            var studioPath = Path.Combine(Path.GetDirectoryName(sourcePath) ?? photosRoot, "studio", Path.GetFileName(sourcePath));
-            PreviewPath = File.Exists(studioPath) ? studioPath : sourcePath;
-        }
+        _photosRoot = photosRoot;
         Title = string.IsNullOrWhiteSpace(item.Brand) ? item.Category : $"{item.Brand} · {item.Category}";
         Subtitle = item.Colors ?? item.Category;
         ConditionLabel = ConditionOptions.LabelFor(item.Condition);
         PhotoSummary = item.Photos.Count == 0 ? "Todavía no hay fotos asignadas." : $"{item.Photos.Count} foto(s) local(es): " + string.Join(", ", item.Photos.Select(photo => photo.Role.ToString().ToLowerInvariant()));
-        Photos = item.Photos.Select(photo => new PhotoCard(photo, photosRoot, item.Id)).ToList();
+        RefreshPhotoPresentation();
+    }
+
+    public void RefreshPhotoPresentation()
+    {
+        var preferences = new PrimaryPhotoPreferencesStore(Path.GetDirectoryName(_photosRoot)!);
+        var choice = preferences.Read(Item.Id);
+        try
+        {
+            var resolved = new PrimaryPhotoResolver(new(_photosRoot), PhotoBitmapLoader.CanLoad).Resolve(Item, _photosRoot, choice);
+            PreviewPath = resolved.DisplayPath; PhotoNotice = resolved.Notice ?? preferences.ReadNotice;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        { PreviewPath = null; PhotoNotice = "No se puede mostrar la foto principal: " + ex.Message; }
+        Photos = Item.Photos.Select(photo => new PhotoCard(photo, _photosRoot, Item.Id,
+            choice?.RelativePath.Equals(photo.RelativePath, StringComparison.OrdinalIgnoreCase) == true ? choice.Variant : PhotoVariant.Studio)).ToList();
+        foreach (var name in new[] { nameof(PreviewPath), nameof(Photos), nameof(PhotoNotice) })
+            PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(name));
     }
 
     public ClothingItem Item { get; }
-    public string? PreviewPath { get; }
+    public string? PreviewPath { get; private set; }
+    public string? PhotoNotice { get; private set; }
     public string Title { get; }
     public string Subtitle { get; }
     public string ConditionLabel { get; }
     public string PhotoSummary { get; }
-    public IReadOnlyList<PhotoCard> Photos { get; }
+    public IReadOnlyList<PhotoCard> Photos { get; private set; } = [];
     public string SearchText => $"{Item.Id} {Item.Category} {Item.Brand} {Item.Model} {Item.Colors} {Item.Uses}";
 }
 
 public sealed class PhotoCard
 {
-    public PhotoCard(ClothingPhoto photo, string photosRoot, string itemId)
+    public PhotoCard(ClothingPhoto photo, string photosRoot, string itemId, PhotoVariant preferredVariant = PhotoVariant.Studio)
     {
         Photo = photo;
         var sourcePath = Path.Combine(photosRoot, photo.RelativePath.Replace('/', Path.DirectorySeparatorChar));
         var studioPath = Path.Combine(Path.GetDirectoryName(sourcePath) ?? photosRoot, "studio", Path.GetFileName(sourcePath));
-        DisplayPath = File.Exists(studioPath) ? studioPath : sourcePath;
         OriginalPath = sourcePath;
         StudioPath = studioPath;
+        try
+        {
+            PrimaryPhotoPreferencesStoreForApp.ValidatePhotoPaths(photosRoot, photo.RelativePath, itemId);
+            OriginalAvailable = File.Exists(sourcePath);
+            StudioAvailable = File.Exists(studioPath) && new StudioApprovalStore(photosRoot).GetStatus(photo.RelativePath,
+                StudioPublicationService.Hash(studioPath)) is StudioApprovalStatus.Approved or StudioApprovalStatus.LegacyApproved;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        DisplayPath = preferredVariant == PhotoVariant.Original && OriginalAvailable ? sourcePath :
+            StudioAvailable ? studioPath : OriginalAvailable ? sourcePath : "";
         RoleLabel = photo.Role switch
         {
             PhotoRole.Front => "Frontal",
@@ -401,6 +424,8 @@ public sealed class PhotoCard
     }
 
     public string DisplayPath { get; }
+    public bool OriginalAvailable { get; }
+    public bool StudioAvailable { get; }
     public ClothingPhoto Photo { get; }
     public string OriginalPath { get; }
     public string StudioPath { get; }

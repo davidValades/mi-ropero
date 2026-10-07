@@ -3,7 +3,7 @@ using System.Security.Cryptography;
 
 namespace Wardrobe.Persistence.Photos;
 
-public sealed class PrimaryPhotoResolver(StudioApprovalStore approvals)
+public sealed class PrimaryPhotoResolver(StudioApprovalStore approvals, Func<string, bool>? canDisplay = null)
 {
     public ResolvedPhoto Resolve(ClothingItem item, string photosRoot, PrimaryPhotoChoice? choice)
     {
@@ -46,7 +46,7 @@ public sealed class PrimaryPhotoResolver(StudioApprovalStore approvals)
                 var status = approvals.GetStatus(choice.RelativePath, Convert.ToHexString(SHA256.HashData(stream)));
                 if (status is not (StudioApprovalStatus.Approved or StudioApprovalStatus.LegacyApproved)) return null;
             }
-            return path;
+            return canDisplay is null || canDisplay(path) ? path : null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
     }
