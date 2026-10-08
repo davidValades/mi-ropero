@@ -8,6 +8,14 @@ public sealed class HttpWardrobeApiClient(HttpClient http) : IWardrobeApiClient
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
+    public async Task<SyncCapabilities> GetCapabilitiesAsync(CancellationToken cancellationToken)
+    {
+        using var response = await http.GetAsync("/health", cancellationToken);
+        await EnsureSuccessAsync(response, cancellationToken);
+        return await response.Content.ReadFromJsonAsync<SyncCapabilities>(Json, cancellationToken)
+            ?? new SyncCapabilities(0, 0);
+    }
+
     public async Task<IReadOnlyList<SyncOperationReceipt>> PushAsync(SyncPushRequest request, CancellationToken cancellationToken)
     {
         using var response = await http.PostAsJsonAsync("/api/sync/push", request, Json, cancellationToken);

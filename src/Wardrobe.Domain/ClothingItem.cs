@@ -28,6 +28,15 @@ public sealed class ClothingItem
     public string? Notes { get; set; }
     public Availability Availability { get; set; } = Availability.Available;
     public LaundryHold? Laundry { get; set; }
+    internal ClothingItem ForAvailabilityEvaluation(DateTimeOffset now)
+    {
+        if (Laundry is null) return this;
+        var copy = (ClothingItem)MemberwiseClone();
+        copy.Availability = LaundryPolicy.EffectiveAvailability(Availability, Laundry, now);
+        // Read-only search snapshot: nested searches must use the same evaluation instant.
+        copy.Laundry = null;
+        return copy;
+    }
     public SleeveLength SleeveLength { get; set; } = SleeveLength.Unknown;
     public GarmentStyleProfile StyleProfile { get; private set; } = GarmentStyleProfile.Unknown;
     public List<ClothingPhoto> Photos { get; } = [];

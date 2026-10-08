@@ -8,6 +8,35 @@ namespace Wardrobe.Web.Tests;
 public sealed partial class PublishedPwaOfflineTests
 {
     [Fact]
+    public async Task LegacyLaundryOmissionCanCompareAndSwapWithoutLosingCatalog()
+    {
+        await WithEditorPage(async (page, context, host) =>
+        {
+            await page.GotoAsync(host.Url + "/armario");
+            await page.GetByText("Al día", new() { Exact = true }).WaitForAsync();
+            await context.SetOfflineAsync(true);
+            var result = await page.EvaluateAsync<string>("""
+                async () => {
+                    const m = await import('/js/wardrobe-indexeddb.js');
+                    const old = JSON.parse(await m.read());
+                    for (const garment of Object.values(old.state.garments)) delete garment.laundry;
+                    await m.saveSnapshot(JSON.stringify(old.state), JSON.stringify(old.outbox));
+                    const expected = JSON.parse(await m.read());
+                    for (const garment of Object.values(expected.state.garments)) garment.laundry = null;
+                    const next = structuredClone(expected);
+                    next.state.favoriteItemIds = ['W002'];
+                    const accepted = await m.trySaveSnapshot(JSON.stringify(expected), JSON.stringify(next));
+                    return JSON.stringify({accepted, count:Object.keys(old.state.garments).length, stored:JSON.parse(await m.read())});
+                }
+                """);
+            using var doc = JsonDocument.Parse(result);
+            Assert.True(doc.RootElement.GetProperty("accepted").GetBoolean());
+            var saved = doc.RootElement.GetProperty("stored").GetProperty("state");
+            Assert.Equal(doc.RootElement.GetProperty("count").GetInt32(), saved.GetProperty("garments").EnumerateObject().Count());
+            Assert.Equal("W002", saved.GetProperty("favoriteItemIds")[0].GetString());
+        });
+    }
+    [Fact]
     public async Task LegacyWebSnapshotRefetchesProfilesEvenAfterOldClientAdvancedCursor()
     {
         await WithEditorPage(async (page, context, host) =>

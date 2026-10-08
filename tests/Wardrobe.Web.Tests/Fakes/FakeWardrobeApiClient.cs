@@ -135,6 +135,12 @@ internal sealed class FakeWardrobeApiClient : IIdentityApiClient, IWardrobeApiCl
         return Task.FromResult(receipts);
     }
 
+    public Task<SyncCapabilities> GetCapabilitiesAsync(CancellationToken cancellationToken)
+    {
+        EnsureSyncAvailable();
+        return Task.FromResult(new SyncCapabilities(1, 1));
+    }
+
     public Task<SyncPullResponse> PullAsync(long afterRevision, CancellationToken cancellationToken)
     {
         EnsureSyncAvailable();

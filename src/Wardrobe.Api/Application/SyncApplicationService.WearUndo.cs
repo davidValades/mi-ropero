@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Wardrobe.Api.Storage;
 using Wardrobe.Contracts;
+using Wardrobe.Domain;
 
 namespace Wardrobe.Api.Application;
 
@@ -25,7 +26,7 @@ public sealed partial class SyncApplicationService
         var source = await db.SyncOperations.AsNoTracking().SingleOrDefaultAsync(o =>
             o.OwnerId == ownerId && o.OperationId == undo.OriginalOperationId &&
             o.EntityKind == SyncEntityKind.Wear && o.EntityId == operation.EntityId &&
-            o.Kind == SyncOperationKind.Upsert && o.Status == SyncApplyStatus.Applied, ct);
+            (o.Kind == SyncOperationKind.Upsert || o.Kind == SyncOperationKind.WearWithLaundry) && o.Status == SyncApplyStatus.Applied, ct);
         if (source is null || source.ServerRevision <= 0)
             throw new OperationRejectedException("undo_source_not_accepted");
         var originalRevision = await db.SyncRevisions.AsNoTracking().SingleOrDefaultAsync(r =>
@@ -60,20 +61,41 @@ public sealed partial class SyncApplicationService
             throw new OperationRejectedException("undo_target_changed");
         await db.Entry(state).ReloadAsync(ct);
 
-        db.SyncOperations.Add(new SyncOperationEntity
+        var savedOperation = new SyncOperationEntity
         {
             OperationId = operation.OperationId, OwnerId = ownerId, DeviceId = deviceId,
             EntityKind = SyncEntityKind.Wear, EntityId = operation.EntityId, Kind = SyncOperationKind.UndoWear,
             BaseVersion = operation.BaseVersion, ClientChangedAtUtc = operation.ClientChangedAtUtc,
             PayloadJson = operation.PayloadJson, ServerRevision = revision, AcceptedAtUtc = acceptedAt,
             Status = SyncApplyStatus.Applied
-        });
+        };
+        db.SyncOperations.Add(savedOperation);
         db.SyncRevisions.Add(new SyncRevisionEntity
         {
             Revision = revision, OwnerId = ownerId, OperationId = operation.OperationId,
             EntityKind = SyncEntityKind.Wear, EntityId = operation.EntityId, Kind = SyncOperationKind.Delete,
             EntityVersion = version, AcceptedAtUtc = acceptedAt, PayloadJson = payload
         });
-        return new(operation.OperationId, SyncApplyStatus.Applied, revision, null);
+        string? detail = null;
+        if (source.Kind == SyncOperationKind.WearWithLaundry)
+        {
+            var garmentState = await db.EntityStates.SingleOrDefaultAsync(s => s.OwnerId == ownerId &&
+                s.EntityKind == SyncEntityKind.Garment && s.EntityId == undo.ItemId, ct);
+            var garment = garmentState is null ? null : JsonSerializer.Deserialize<GarmentSnapshot>(garmentState.PayloadJson, Json);
+            if (garmentState is { IsDeleted: false } && garment is { Availability: Availability.Laundry } &&
+                garment.Laundry?.SourceWearOperationId == undo.OriginalOperationId)
+            {
+                // Persist the wear revision before allocating the companion garment revision,
+                // still inside the same transaction/savepoint as the original authorized Undo.
+                await db.SaveChangesAsync(ct);
+                await WriteLaundryRevisionAsync(ownerId, operation.OperationId, garmentState, v =>
+                    JsonSerializer.Serialize(garment with { Version = v, Availability = Availability.Available, Laundry = null }, Json),
+                    operation.ClientChangedAtUtc, ct);
+            }
+            else if (garmentState is { IsDeleted: false } && garment is { Laundry: not null })
+                detail = "laundry_preserved";
+        }
+        savedOperation.Detail = detail;
+        return new(operation.OperationId, SyncApplyStatus.Applied, revision, detail);
     }
 }

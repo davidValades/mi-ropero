@@ -10,7 +10,8 @@ public enum SyncStatus
     OfflineWithPendingChanges,
     AuthenticationRequired,
     Failed,
-    PendingChanges
+    PendingChanges,
+    CompatibilityRequired
 }
 
 public sealed class WebSyncClient(IWardrobeApiClient api, ILocalWardrobeStore local)
@@ -24,6 +25,9 @@ public sealed class WebSyncClient(IWardrobeApiClient api, ILocalWardrobeStore lo
         try
         {
             IReadOnlyList<SyncOperationReceipt> receipts = [];
+            if (current.Outbox.Any(o => o.Kind is SyncOperationKind.WearWithLaundry or SyncOperationKind.SetLaundryAvailability) &&
+                (await api.GetCapabilitiesAsync(cancellationToken)).OutfitLaundryProtocol < 1)
+                return new(SyncStatus.CompatibilityRequired, []);
             if (current.Outbox.Count > 0)
                 receipts = await api.PushAsync(new SyncPushRequest(current.Outbox), cancellationToken);
 

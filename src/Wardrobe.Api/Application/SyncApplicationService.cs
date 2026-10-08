@@ -52,7 +52,10 @@ public sealed partial class SyncApplicationService(WardrobeDbContext db, IClock 
                 await transaction.CreateSavepointAsync("laundry_group", cancellationToken);
                 try
                 {
-                    receipts.AddRange(await ApplyWearLaundryGroupAsync(ownerId, deviceId, members, cancellationToken));
+                    var positions = request.Operations.Select((o, index) => (o, index))
+                        .Where(p => members.Contains(p.o)).Select(p => p.index).ToArray();
+                    var contiguous = positions.Length <= 1 || positions[^1] - positions[0] + 1 == positions.Length;
+                    receipts.AddRange(await ApplyWearLaundryGroupAsync(ownerId, deviceId, members, cancellationToken, contiguous));
                 }
                 catch (OperationRejectedException rejection)
                 {

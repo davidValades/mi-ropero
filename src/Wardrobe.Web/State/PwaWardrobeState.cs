@@ -51,8 +51,8 @@ public sealed partial class PwaWardrobeState(ILocalWardrobeStore local, WebSyncC
             ?? throw new ArgumentException("La prenda base no está disponible en este dispositivo.", nameof(garmentId));
 
         SelectedBaseId = baseGarment.Id;
-        Groups = StyledOutfitEngine.GetFor(baseGarment, VisibleGarments, includeSwimwear: true);
-        Composer = new OutfitComposer(VisibleGarments, baseGarment.Id);
+        Groups = StyledOutfitEngine.GetFor(baseGarment, VisibleGarments, includeSwimwear: true, now: _timeProvider.GetUtcNow());
+        Composer = new OutfitComposer(VisibleGarments, baseGarment.Id, clock: _timeProvider);
         return Task.CompletedTask;
     }
 
@@ -115,14 +115,14 @@ public sealed partial class PwaWardrobeState(ILocalWardrobeStore local, WebSyncC
             !existing.ItemIds.Order(StringComparer.Ordinal).SequenceEqual(expected.ItemIds.Order(StringComparer.Ordinal))))
             throw new OutfitChangedException();
         if (submittedIds.Any(id =>
-            !current.Garments.TryGetValue(id, out var item) || item.IsDeleted || item.Availability != Availability.Available))
+            !current.Garments.TryGetValue(id, out var item) || item.IsDeleted || EffectiveAvailability(item) != Availability.Available))
             throw new InvalidOperationException("Una pieza ya no está disponible. Reemplázala o quítala antes de guardar.");
         if (draft.AnchorId is { } anchorId &&
             (!current.Garments.TryGetValue(anchorId, out var anchor) || anchor.IsDeleted ||
-             anchor.Availability != Availability.Available || anchor.Category != draft.AnchorCategory ||
+             EffectiveAvailability(anchor) != Availability.Available || anchor.Category != draft.AnchorCategory ||
              !draft.Build().Items.Any(item => item.Id == anchorId)))
             throw new InvalidOperationException("La prenda base ya no está disponible. Vuelve a abrirla antes de crear el outfit.");
-        draft.RefreshWardrobe(WebCatalogMapper.ToDomain(current.Garments.Values));
+        draft.RefreshWardrobe(WebCatalogMapper.ToDomain(current.Garments.Values.Select(g => g with { Availability = EffectiveAvailability(g) })));
         var built = draft.Build();
         if (!submittedIds.Order(StringComparer.Ordinal).SequenceEqual(built.Items.Select(item => item.Id).Order(StringComparer.Ordinal)))
             throw new InvalidOperationException("Una pieza ha cambiado y ya no encaja en este conjunto. Reemplázala o quítala explícitamente antes de guardar.");
@@ -210,7 +210,8 @@ public sealed partial class PwaWardrobeState(ILocalWardrobeStore local, WebSyncC
     {
         if (Local.DeviceId != localState.DeviceId) _observedSyncReceipts.Clear();
         Local = localState.Normalize();
-        VisibleGarments = WebCatalogMapper.ToDomain(Local.Garments.Values);
+        VisibleGarments = WebCatalogMapper.ToDomain(Local.Garments.Values.Select(g => g with
+            { Availability = LaundryPolicy.EffectiveAvailability(g.Availability, g.Laundry, _timeProvider.GetUtcNow()) }));
         Changed?.Invoke();
 
         if (SelectedBaseId is null)
@@ -225,8 +226,8 @@ public sealed partial class PwaWardrobeState(ILocalWardrobeStore local, WebSyncC
             return;
         }
 
-        Groups = StyledOutfitEngine.GetFor(selected, VisibleGarments, includeSwimwear: true);
-        Composer ??= new OutfitComposer(VisibleGarments, selected.Id);
+        Groups = StyledOutfitEngine.GetFor(selected, VisibleGarments, includeSwimwear: true, now: _timeProvider.GetUtcNow());
+        Composer ??= new OutfitComposer(VisibleGarments, selected.Id, clock: _timeProvider);
         Composer.RefreshWardrobe(VisibleGarments);
     }
 }

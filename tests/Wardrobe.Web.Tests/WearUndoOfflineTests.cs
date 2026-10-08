@@ -104,7 +104,7 @@ public sealed class WearUndoOfflineTests
         Assert.Equal(2, status.ConfirmedCount);
         Assert.Equal(new[] { "W002" }, status.PreservedItemIds);
         Assert.Equal("W002", Assert.Single((await store.ReadAsync(default)).WearHistory).ItemId);
-        Assert.All(api.Submitted.Where(o => o.Kind != SyncOperationKind.Upsert), o => Assert.Equal(SyncOperationKind.UndoWear, o.Kind));
+        Assert.All(api.Submitted.Where(o => o.Kind is not (SyncOperationKind.Upsert or SyncOperationKind.WearWithLaundry)), o => Assert.Equal(SyncOperationKind.UndoWear, o.Kind));
         var rejected = Assert.Single((await store.ReadAsync(default)).ChangeReviews);
         await state.DiscardReviewAsync(rejected.OperationId, default);
         Assert.Equal(WearUndoPhase.NeedsReview, state.GetOutfitWearUndoStatus(result).Phase);
@@ -147,6 +147,7 @@ public sealed class WearUndoOfflineTests
 
     private sealed class ReceiptApi : IWardrobeApiClient
     {
+        public Task<SyncCapabilities> GetCapabilitiesAsync(CancellationToken ct) => Task.FromResult(new SyncCapabilities(1, 1));
         private readonly List<SyncChange> _changes = [];
         public List<SyncOperation> Submitted { get; } = [];
         public string? RejectItem { get; init; }
@@ -162,9 +163,9 @@ public sealed class WearUndoOfflineTests
                 var version = _changes.Count(c => c.EntityId == op.EntityId) + 1;
                 var wear = op.Kind == SyncOperationKind.UndoWear
                     ? new WearSnapshot(op.EntityId.Split('|')[0], new(2026, 10, 6), true, version)
-                    : JsonSerializer.Deserialize<WearSnapshot>(op.PayloadJson, Json)! with { Version = version };
+                    : WearOperationPayload.Read(op.Kind, op.EntityId, op.PayloadJson, version);
                 _changes.Add(new(_changes.Count + 1, SyncEntityKind.Wear, op.EntityId,
-                    op.Kind == SyncOperationKind.UndoWear ? SyncOperationKind.Delete : op.Kind, version, op.ClientChangedAtUtc, JsonSerializer.Serialize(wear, Json)));
+                    op.Kind == SyncOperationKind.UndoWear ? SyncOperationKind.Delete : SyncOperationKind.Upsert, version, op.ClientChangedAtUtc, JsonSerializer.Serialize(wear, Json)));
                 receipts.Add(new(op.OperationId, SyncApplyStatus.Applied, _changes.Count, null));
             }
             return Task.FromResult<IReadOnlyList<SyncOperationReceipt>>(receipts);

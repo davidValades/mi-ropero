@@ -9,7 +9,10 @@ namespace Wardrobe.Web.State;
 public sealed record OutfitWearChange(string ItemId, Guid OperationId, Guid UndoOperationId);
 public sealed record OutfitWearResult(Guid DeviceId, DateOnly Date, IReadOnlyList<OutfitWearChange> Changes, int AlreadyRecorded);
 public enum WearUndoPhase { Pending, Confirmed, NeedsReview, Unknown }
-public sealed record OutfitWearUndoStatus(WearUndoPhase Phase, int ConfirmedCount, IReadOnlyList<string> PreservedItemIds);
+public sealed record OutfitWearUndoStatus(WearUndoPhase Phase, int ConfirmedCount, IReadOnlyList<string> PreservedItemIds)
+{
+    public IReadOnlyList<string> PreservedLaundryItemIds { get; init; } = [];
+}
 
 public sealed partial class PwaWardrobeState
 {
@@ -20,6 +23,7 @@ public sealed partial class PwaWardrobeState
         var pending = false;
         var unknown = false;
         var preserved = new List<string>();
+        var preservedLaundry = new List<string>();
         foreach (var change in result.Changes)
         {
             if (Local.Outbox.Any(o => o.EntityKind == SyncEntityKind.Wear && o.EntityId == WearId(change.ItemId, result.Date)))
@@ -30,11 +34,15 @@ public sealed partial class PwaWardrobeState
             if (receipt.Status == SyncApplyStatus.Rejected || active) { preserved.Add(change.ItemId); continue; }
             if (receipt.Status is SyncApplyStatus.Applied or SyncApplyStatus.AlreadyApplied && receipt.ServerRevision > 0 &&
                 Local.Cursor >= receipt.ServerRevision && Local.WearVersions.GetValueOrDefault(WearId(change.ItemId, result.Date)) > 0)
+            {
                 confirmed++;
+                if (receipt.Detail == "laundry_preserved") preservedLaundry.Add(change.ItemId);
+            }
             else unknown = true;
         }
         return new(preserved.Count > 0 ? WearUndoPhase.NeedsReview : pending ? WearUndoPhase.Pending :
-            unknown ? WearUndoPhase.Unknown : WearUndoPhase.Confirmed, confirmed, preserved.AsReadOnly());
+            unknown ? WearUndoPhase.Unknown : WearUndoPhase.Confirmed, confirmed, preserved.AsReadOnly())
+            { PreservedLaundryItemIds = preservedLaundry.AsReadOnly() };
     }
     public async Task<OutfitWearResult> RecordOutfitWearTodayAsync(IReadOnlyList<string> itemIds, OutfitSnapshot? expectedOutfit, CancellationToken cancellationToken)
     {
@@ -49,6 +57,8 @@ public sealed partial class PwaWardrobeState
         var date = await GetTodayAsync(cancellationToken);
         var operationIds = ids.ToDictionary(id => id, _ => Guid.NewGuid(), StringComparer.Ordinal);
         var undoIds = ids.ToDictionary(id => id, _ => Guid.NewGuid(), StringComparer.Ordinal);
+        var groupId = Guid.NewGuid();
+        var startedAt = _timeProvider.GetUtcNow();
         for (var attempt = 0; attempt < 5; attempt++)
         {
             var current = await local.ReadAsync(cancellationToken);
@@ -62,7 +72,9 @@ public sealed partial class PwaWardrobeState
             // Validate every piece before projecting anything; the entire local batch has one CAS write.
             foreach (var id in ids)
             {
-                if (!current.Garments.TryGetValue(id, out var garment) || garment.IsDeleted || garment.Availability != Availability.Available)
+                if (current.WearHistory.Any(wear => wear.ItemId == id && wear.Date == date && !wear.IsDeleted)) continue;
+                if (!current.Garments.TryGetValue(id, out var garment) || garment.IsDeleted ||
+                    LaundryPolicy.EffectiveAvailability(garment.Availability, garment.Laundry, startedAt) != Availability.Available)
                     throw new InvalidOperationException("Una prenda ya no está disponible. Revisa la selección antes de confirmar.");
                 if (current.ChangeReviews.Any(review => review.Attempted.EntityKind == SyncEntityKind.Wear && review.Attempted.EntityId == WearId(id, date)))
                     throw new InvalidOperationException("Hay un uso de este día pendiente de revisión. Revísalo antes de registrar el outfit.");
@@ -70,13 +82,17 @@ public sealed partial class PwaWardrobeState
             var changes = new List<OutfitWearChange>();
             var operations = new List<SyncOperation>();
             var bases = new Dictionary<Guid, string>(current.PendingBasePayloads);
+            var manifest = ids.Where(id => !current.WearHistory.Any(w => w.ItemId == id && w.Date == date && !w.IsDeleted))
+                .Select(id => operationIds[id]).OrderBy(id => id.ToString("N"), StringComparer.Ordinal).ToArray();
             foreach (var id in ids)
             {
                 if (current.WearHistory.Any(wear => wear.ItemId == id && wear.Date == date && !wear.IsDeleted)) continue;
                 var entityId = WearId(id, date);
                 var version = current.WearVersions.GetValueOrDefault(entityId);
                 var payload = new WearSnapshot(id, date, false, version);
-                var operation = NewOperation(current, operationIds[id], device, SyncEntityKind.Wear, entityId, SyncOperationKind.Upsert, version, payload);
+                var envelope = new WearWithLaundrySnapshot(payload, groupId, manifest, PlannedGarmentVersion(current, id, startedAt),
+                    startedAt, startedAt.AddHours(96));
+                var operation = NewOperation(current, operationIds[id], device, SyncEntityKind.Wear, entityId, SyncOperationKind.WearWithLaundry, version, envelope);
                 changes.Add(new(id, operation.OperationId, undoIds[id]));
                 operations.Add(operation);
                 bases[operation.OperationId] = JsonSerializer.Serialize(payload with { IsDeleted = true }, Json);

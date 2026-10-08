@@ -10,6 +10,7 @@ public enum OutfitEditMode { Create, Edit, Duplicate }
 public sealed class OutfitEditorSession
 {
     private LocalWardrobeState _catalog;
+    private readonly TimeProvider _clock;
     private string? _baseId;
     private string[] _intendedIds = [];
     private string _baseline = "";
@@ -22,10 +23,11 @@ public sealed class OutfitEditorSession
     private readonly HashSet<OutfitSlot> _changeSlots = [];
     private VariationUndo? _variationUndo;
     private sealed record VariationUndo(string[] BeforeIds, string[] AfterIds, IReadOnlyDictionary<OutfitSlot, string> BeforePieces, PaletteIntent? Style);
-    private IReadOnlyCollection<ClothingItem> Wardrobe => _wardrobe ??= WebCatalogMapper.ToDomain(_catalog.Garments.Values);
+    private IReadOnlyCollection<ClothingItem> Wardrobe => _wardrobe ??= LaundryPolicy.Project(WebCatalogMapper.ToDomain(_catalog.Garments.Values), _clock.GetUtcNow());
     private static readonly OutfitSlot[] BasePriority = [OutfitSlot.Swimwear, OutfitSlot.Base, OutfitSlot.MidLayer, OutfitSlot.Bottoms, OutfitSlot.Footwear, OutfitSlot.Outerwear];
 
-    private OutfitEditorSession(LocalWardrobeState catalog) => _catalog = catalog;
+    private OutfitEditorSession(LocalWardrobeState catalog, TimeProvider? clock = null) { _catalog = catalog; _clock = clock ?? TimeProvider.System; }
+    private bool IsAvailable(GarmentSnapshot item) => LaundryPolicy.EffectiveAvailability(item.Availability, item.Laundry, _clock.GetUtcNow()) == Availability.Available;
     public OutfitEditMode Mode { get; private set; }
     public string Name { get; set; } = "";
     public OutfitComposer? Composer { get; private set; }
@@ -140,10 +142,10 @@ public sealed class OutfitEditorSession
 
     private void ClearVariationUndo() { _variationUndo = null; LastChangedSlots = []; }
 
-    public static OutfitEditorSession Create(LocalWardrobeState catalog, string baseId)
+    public static OutfitEditorSession Create(LocalWardrobeState catalog, string baseId, TimeProvider? clock = null)
     {
-        var session = new OutfitEditorSession(catalog) { Mode = OutfitEditMode.Create, _baseId = baseId };
-        session.Composer = new OutfitComposer(session.Wardrobe, baseId);
+        var session = new OutfitEditorSession(catalog, clock) { Mode = OutfitEditMode.Create, _baseId = baseId };
+        session.Composer = new OutfitComposer(session.Wardrobe, baseId, clock: session._clock);
         session._occasion = session.Composer.Occasion;
         if (session.Composer.AnchorId is null) throw new ArgumentException("Elige una prenda disponible que pueda ser base.", nameof(baseId));
         session.RequiredRepairGroup = OutfitSlots.Resolve(session.Composer.AnchorCategory!);
@@ -153,11 +155,11 @@ public sealed class OutfitEditorSession
         return session;
     }
 
-    public static OutfitEditorSession FromProposal(LocalWardrobeState catalog, string baseId, IReadOnlyList<string> itemIds, OutfitOccasion occasion)
+    public static OutfitEditorSession FromProposal(LocalWardrobeState catalog, string baseId, IReadOnlyList<string> itemIds, OutfitOccasion occasion, TimeProvider? clock = null)
     {
         if (!Enum.IsDefined(occasion)) throw new ArgumentOutOfRangeException(nameof(occasion));
         if (!itemIds.Contains(baseId, StringComparer.Ordinal)) throw new ArgumentException("La propuesta debe incluir su base.", nameof(baseId));
-        var session = new OutfitEditorSession(catalog) { Mode = OutfitEditMode.Create, _baseId = baseId,
+        var session = new OutfitEditorSession(catalog, clock) { Mode = OutfitEditMode.Create, _baseId = baseId,
             _intendedIds = itemIds.Distinct(StringComparer.Ordinal).ToArray(), _occasion = occasion, _occasionExplicit = true };
         session.RequiredRepairGroup = catalog.Garments.TryGetValue(baseId, out var garment) ? OutfitSlots.Resolve(garment.Category) : null;
         session.Rebuild();
@@ -165,11 +167,11 @@ public sealed class OutfitEditorSession
         return session;
     }
 
-    public static OutfitEditorSession Open(LocalWardrobeState catalog, string outfitId, OutfitEditMode mode)
+    public static OutfitEditorSession Open(LocalWardrobeState catalog, string outfitId, OutfitEditMode mode, TimeProvider? clock = null)
     {
         if (mode == OutfitEditMode.Create) throw new ArgumentException("Utiliza Create para un nuevo outfit.", nameof(mode));
         var source = catalog.Outfits.GetValueOrDefault(outfitId) is { IsDeleted: false } outfit ? outfit : throw new ArgumentException("El outfit ya no está disponible.", nameof(outfitId));
-        var session = new OutfitEditorSession(catalog) { Mode = mode, Source = Clone(source), Name = source.Name + (mode == OutfitEditMode.Duplicate ? " — copia" : ""), _intendedIds = source.ItemIds.ToArray() };
+        var session = new OutfitEditorSession(catalog, clock) { Mode = mode, Source = Clone(source), Name = source.Name + (mode == OutfitEditMode.Duplicate ? " — copia" : ""), _intendedIds = source.ItemIds.ToArray() };
         session._baseId = source.ItemIds.Where(catalog.Garments.ContainsKey)
             .OrderBy(id => Array.IndexOf(BasePriority, OutfitSlots.Resolve(catalog.Garments[id].Category)) is var rank && rank >= 0 ? rank : int.MaxValue)
             .ThenBy(id => id, StringComparer.Ordinal).FirstOrDefault();
@@ -233,7 +235,7 @@ public sealed class OutfitEditorSession
 
     public void RepairBase(string garmentId)
     {
-        if (!CanEdit || !_catalog.Garments.TryGetValue(garmentId, out var item) || item.IsDeleted || item.Availability != Availability.Available ||
+        if (!CanEdit || !_catalog.Garments.TryGetValue(garmentId, out var item) || item.IsDeleted || !IsAvailable(item) ||
             RequiredRepairGroup is { } group && OutfitSlots.Resolve(item.Category) != group)
             throw new ArgumentException("Elige una base disponible del mismo tipo.", nameof(garmentId));
         _intendedIds = _intendedIds.Where(id => id != _baseId).Append(garmentId).ToArray();
@@ -254,7 +256,7 @@ public sealed class OutfitEditorSession
     public void Reload(LocalWardrobeState catalog)
     {
         if (Source is null) throw new InvalidOperationException("Este borrador todavía no está guardado.");
-        var loaded = Open(catalog, Source.Id, OutfitEditMode.Edit);
+        var loaded = Open(catalog, Source.Id, OutfitEditMode.Edit, _clock);
         _catalog = catalog; Mode = loaded.Mode; Name = loaded.Name; Source = loaded.Source;
         _wardrobe = null; _proposals = null;
         if (!_occasionExplicit) _occasion = loaded.Occasion;
@@ -263,7 +265,7 @@ public sealed class OutfitEditorSession
     }
     public OutfitEditorSession CaptureForSave()
     {
-        var capture = new OutfitEditorSession(_catalog) { Mode = Mode, Name = Name, Source = Source is null ? null : Clone(Source),
+        var capture = new OutfitEditorSession(_catalog, _clock) { Mode = Mode, Name = Name, Source = Source is null ? null : Clone(Source),
             _baseId = _baseId, _intendedIds = _intendedIds.ToArray(), RequiredRepairGroup = RequiredRepairGroup, ActiveStyle = ActiveStyle,
             _occasion = Occasion, _occasionExplicit = _occasionExplicit };
         capture.Rebuild();
@@ -279,7 +281,7 @@ public sealed class OutfitEditorSession
     }
     public OutfitEditorSession CopyDraft()
     {
-        var copy = new OutfitEditorSession(_catalog) { Mode = OutfitEditMode.Duplicate, Name = Name + " — copia", Source = Source is null ? null : Clone(Source),
+        var copy = new OutfitEditorSession(_catalog, _clock) { Mode = OutfitEditMode.Duplicate, Name = Name + " — copia", Source = Source is null ? null : Clone(Source),
             _baseId = _baseId, _intendedIds = _intendedIds.ToArray(), RequiredRepairGroup = RequiredRepairGroup, ActiveStyle = ActiveStyle,
             _occasion = Occasion, _occasionExplicit = _occasionExplicit };
         // A recovery copy is still unsaved, even if its first persistence attempt fails.
@@ -294,9 +296,9 @@ public sealed class OutfitEditorSession
         var groups = known.Select(i => OutfitSlots.Resolve(i.Category)).ToArray();
         _blocked = groups.Any(g => !BasePriority.Contains(g)) || groups.GroupBy(g => g).Any(g => g.Count() > 1) ||
             groups.Contains(OutfitSlot.Swimwear) && groups.Any(g => g is OutfitSlot.Bottoms or OutfitSlot.Outerwear or OutfitSlot.MidLayer);
-        if (!_blocked && _baseId is { } id && _catalog.Garments.TryGetValue(id, out var anchor) && !anchor.IsDeleted && anchor.Availability == Availability.Available)
+        if (!_blocked && _baseId is { } id && _catalog.Garments.TryGetValue(id, out var anchor) && !anchor.IsDeleted && IsAvailable(anchor))
         {
-            Composer = new OutfitComposer(Wardrobe, id, _occasion);
+            Composer = new OutfitComposer(Wardrobe, id, _occasion, _clock);
             _occasion ??= Composer.Occasion;
             if (Composer.AnchorId is null) { Composer = null; _blocked = true; }
             else
@@ -319,7 +321,7 @@ public sealed class OutfitEditorSession
         var issues = new List<string>();
         if (_blocked) issues.Add("Este conjunto contiene piezas que no pueden editarse sin perder información. Crea un outfit nuevo.");
         else if (Composer is null) issues.Add("La prenda base ya no está disponible. Elige otra base para continuar.");
-        foreach (var id in _intendedIds.Where(id => !_catalog.Garments.TryGetValue(id, out var item) || item.IsDeleted || item.Availability != Availability.Available))
+        foreach (var id in _intendedIds.Where(id => !_catalog.Garments.TryGetValue(id, out var item) || item.IsDeleted || !IsAvailable(item)))
             issues.Add($"La prenda {id} no está disponible; reemplázala antes de guardar.");
         Issues = issues;
     }

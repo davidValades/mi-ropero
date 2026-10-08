@@ -96,6 +96,73 @@ public sealed class OutfitLaundrySyncTests
             SyncFixtures.GarmentOperation(h.DeviceId, Guid.NewGuid(), garmentId: "W002")]), default);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task UndoLaundrySourceReleasesOnlyItsOwnHold(bool newerHold)
+    {
+        await using var h = await GarmentSyncHarness.CreateAsync(Now);
+        await Seed(h);
+        var ops = Group(h.DeviceId);
+        await h.Service.PushAsync(h.OwnerId, h.DeviceId, new(ops), default);
+        var source = ops[0];
+        var item = JsonSerializer.Deserialize<WearWithLaundrySnapshot>(source.PayloadJson, JsonSerializerOptions.Web)!.Wear.ItemId;
+        var before = Read(h, item);
+        if (newerHold)
+        {
+            var id = Guid.NewGuid();
+            before = before with { Laundry = new(id, id, Now.AddHours(1), Now.AddHours(97)) };
+            h.Db.EntityStates.Single(s => s.EntityKind == SyncEntityKind.Garment && s.EntityId == item).PayloadJson = JsonSerializer.Serialize(before, JsonSerializerOptions.Web);
+            await h.Db.SaveChangesAsync();
+        }
+        var undo = new SyncOperation(Guid.NewGuid(), h.DeviceId, SyncEntityKind.Wear, source.EntityId, SyncOperationKind.UndoWear, 1, Now.AddMinutes(1),
+            JsonSerializer.Serialize(new WearUndoSnapshot(item, new(2026, 10, 8), source.OperationId), JsonSerializerOptions.Web));
+        var receipt = Assert.Single(await h.Service.PushAsync(h.OwnerId, h.DeviceId, new([undo]), default));
+        Assert.Equal(SyncApplyStatus.Applied, receipt.Status);
+        var after = Read(h, item);
+        Assert.Equal(newerHold ? before.Laundry : null, after.Laundry);
+        Assert.Equal(newerHold ? Availability.Laundry : Availability.Available, after.Availability);
+        Assert.Equal(newerHold ? "laundry_preserved" : null, receipt.Detail);
+        Assert.True(h.Db.EntityStates.Single(s => s.EntityKind == SyncEntityKind.Wear && s.EntityId == source.EntityId).IsDeleted);
+    }
+
+    [Fact]
+    public async Task InterleavedGroupCannotMoveAcrossAnOrdinaryOperation()
+    {
+        await using var h = await GarmentSyncHarness.CreateAsync(Now);
+        await Seed(h);
+        var group = Group(h.DeviceId);
+        var ordinary = SyncFixtures.GarmentOperation(h.DeviceId, Guid.NewGuid(), garmentId: "W003");
+        var result = await h.Service.PushAsync(h.OwnerId, h.DeviceId, new([group[0], ordinary, group[1]]), default);
+        Assert.Equal(SyncApplyStatus.Applied, result.Single(r => r.OperationId == ordinary.OperationId).Status);
+        Assert.All(result.Where(r => r.OperationId != ordinary.OperationId), r => Assert.Equal("laundry_group_interleaved", r.Detail));
+        Assert.Empty(h.Db.EntityStates.Where(s => s.EntityKind == SyncEntityKind.Wear));
+        Assert.Null(Read(h, "W001").Laundry);
+    }
+
+    [Fact]
+    public async Task NewWearAfterExpiryUsesTheReconciledVersionWithoutAnExtraPull()
+    {
+        await using var h = await GarmentSyncHarness.CreateAsync(Now);
+        await Seed(h);
+        await h.Service.PushAsync(h.OwnerId, h.DeviceId, new(Group(h.DeviceId)), default);
+        h.Clock.Advance(TimeSpan.FromHours(96));
+        var nextStart = Now.AddHours(96);
+        var next = Group(h.DeviceId).Select(o =>
+        {
+            var payload = JsonSerializer.Deserialize<WearWithLaundrySnapshot>(o.PayloadJson, JsonSerializerOptions.Web)!;
+            return o with { EntityId = $"{payload.Wear.ItemId}|2026-10-12", ClientChangedAtUtc = nextStart,
+                PayloadJson = JsonSerializer.Serialize(payload with {
+                    Wear = payload.Wear with { Date = new(2026, 10, 12) }, GarmentBaseVersion = 3,
+                    StartedAtUtc = nextStart, AvailableAtUtc = nextStart.AddHours(96) }, JsonSerializerOptions.Web) };
+        }).ToArray();
+        var receipts = await h.Service.PushAsync(h.OwnerId, h.DeviceId, new(next), default);
+        Assert.All(receipts, r => Assert.Equal(SyncApplyStatus.Applied, r.Status));
+        Assert.Equal(4, h.Db.EntityStates.Count(s => s.EntityKind == SyncEntityKind.Wear && !s.IsDeleted));
+        Assert.Equal(4, Read(h, "W001").Version);
+        Assert.Equal(Now.AddHours(192), Read(h, "W001").Laundry!.AvailableAtUtc);
+    }
+
     internal static SyncOperation[] Group(Guid device)
     {
         var ids = new[] { Guid.NewGuid(), Guid.NewGuid() }.OrderBy(id => id.ToString("N"), StringComparer.Ordinal).ToArray();

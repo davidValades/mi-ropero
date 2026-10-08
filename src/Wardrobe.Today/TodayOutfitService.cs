@@ -5,9 +5,9 @@ using Wardrobe.Today.Models;
 namespace Wardrobe.Today;
 public sealed class TodayOutfitService
 {
-    public IReadOnlyList<TodayOutfitProposal> Generate(TodayCatalogInput catalog,TodayClimateContext climate,DateOnly day,OutfitOccasion occasion)
+    public IReadOnlyList<TodayOutfitProposal> Generate(TodayCatalogInput catalog,TodayClimateContext climate,DateOnly day,OutfitOccasion occasion,DateTimeOffset? now=null)
     {
-        var wardrobe=catalog.Garments.Where(i=>i.Availability==Availability.Available &&
+        var wardrobe=LaundryPolicy.Project(catalog.Garments,now ?? TimeProvider.System.GetUtcNow()).Where(i=>i.Availability==Availability.Available &&
             OutfitSlots.Resolve(i.Category) is not (OutfitSlot.Swimwear or OutfitSlot.Unknown) && i.StyleProfile!=GarmentStyleProfile.Unknown).ToArray();
         var byId=wardrobe.ToDictionary(i=>i.Id,StringComparer.Ordinal);
         var proposals=new List<TodayOutfitProposal>();

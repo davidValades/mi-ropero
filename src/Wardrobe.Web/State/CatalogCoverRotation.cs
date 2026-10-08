@@ -34,7 +34,9 @@ public sealed class CatalogCoverRotation
         return next;
     }
 
-    public static bool IsCoverCandidate(GarmentSnapshot garment) => !garment.IsDeleted && garment.Availability == Availability.Available &&
+    public static bool IsCoverCandidate(GarmentSnapshot garment) => IsCoverCandidate(garment, TimeProvider.System.GetUtcNow());
+    public static bool IsCoverCandidate(GarmentSnapshot garment, DateTimeOffset now) => !garment.IsDeleted &&
+        LaundryPolicy.EffectiveAvailability(garment.Availability, garment.Laundry, now) == Availability.Available &&
         garment.Photos.Any(IsStudioFront);
 
     public static bool IsStudioFront(PhotoSnapshot photo)

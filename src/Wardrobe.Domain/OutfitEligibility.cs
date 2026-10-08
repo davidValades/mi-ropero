@@ -9,9 +9,10 @@ public static class OutfitEligibility
             ? [OutfitSlot.Base, OutfitSlot.Swimwear, OutfitSlot.Footwear]
             : OutfitComposer.Slots;
 
-    public static bool IsEligible(ClothingItem item, OutfitSlot slot, IReadOnlyList<OutfitSlot> activeSlots)
+    public static bool IsEligible(ClothingItem item, OutfitSlot slot, IReadOnlyList<OutfitSlot> activeSlots, DateTimeOffset? now = null)
     {
-        if (item.Availability != Availability.Available || OutfitSlots.Resolve(item.Category) != slot || !activeSlots.Contains(slot)) return false;
+        if (LaundryPolicy.EffectiveAvailability(item.Availability, item.Laundry, now ?? TimeProvider.System.GetUtcNow()) != Availability.Available ||
+            OutfitSlots.Resolve(item.Category) != slot || !activeSlots.Contains(slot)) return false;
         if (!activeSlots.Contains(OutfitSlot.Swimwear) || slot == OutfitSlot.Swimwear) return true;
         var winter = Regex.IsMatch(item.Season ?? "", @"\b(invierno|winter)\b", RegexOptions.IgnoreCase);
         var warmOrAllYear = Regex.IsMatch(item.Season ?? "", @"\b(verano|summer|todo el año|all year)\b", RegexOptions.IgnoreCase);

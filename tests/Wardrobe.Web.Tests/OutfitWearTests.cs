@@ -58,6 +58,7 @@ public class OutfitWearTests
         var (store, state, date) = await Setup();
         var result = await state.RecordOutfitWearTodayAsync(["W001"], null, default);
         date.Today = new(2026, 10, 6);
+        await state.ReleaseLaundryAsync("W001", (await store.ReadAsync(default)).Garments["W001"].Laundry!.Id, default);
         await state.RecordWearTodayAsync("W001", true, default);
         await state.UndoOutfitWearAsync(result, default);
         Assert.Equal(new DateOnly(2026, 10, 6), Assert.Single((await store.ReadAsync(default)).WearHistory).Date);
@@ -131,6 +132,7 @@ public class OutfitWearTests
         var (store, state, _) = await Setup();
         var result = await state.RecordOutfitWearTodayAsync(["W001", "W002"], null, default);
         await state.RecordWearTodayAsync("W002", false, default);
+        await state.ReleaseLaundryAsync("W002", (await store.ReadAsync(default)).Garments["W002"].Laundry!.Id, default);
         await state.RecordWearTodayAsync("W002", true, default);
         var before = store.RawJson;
         await Assert.ThrowsAsync<InvalidOperationException>(() => state.UndoOutfitWearAsync(result, default));

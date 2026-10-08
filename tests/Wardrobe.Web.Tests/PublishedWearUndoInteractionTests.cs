@@ -99,7 +99,7 @@ public sealed partial class PublishedPwaOfflineTests
             await dialog.GetByRole(AriaRole.Status).GetByText("Solicitud de Deshacer guardada", new() { Exact = false }).WaitForAsync();
             await Assertions.Expect(dialog.GetByText("Uso del outfit deshecho y sincronizado", new() { Exact = false })).ToHaveCountAsync(0);
             using var saved = JsonDocument.Parse(await ReadHoyCatalog(page));
-            Assert.All(saved.RootElement.GetProperty("outbox").EnumerateArray().Where(o => o.GetProperty("kind").GetInt32() != 0),
+            Assert.All(saved.RootElement.GetProperty("outbox").EnumerateArray().Where(o => o.GetProperty("kind").GetInt32() is not (0 or 4)),
                 o => Assert.Equal(3, o.GetProperty("kind").GetInt32()));
             await dialog.GetByRole(AriaRole.Button, new() { Name = "Guardar outfit", Exact = true }).ClickAsync();
             await dialog.GetByText("Outfit guardado", new() { Exact = false }).First.WaitForAsync();

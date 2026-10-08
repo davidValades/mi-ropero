@@ -16,6 +16,9 @@ public static class WearOperationPayload
             if (undo.OriginalOperationId == Guid.Empty) throw new InvalidDataException("Falta la operación original de Deshacer.");
             wear = new(undo.ItemId, undo.Date, true, version);
         }
+        else if (kind == SyncOperationKind.WearWithLaundry)
+            wear = JsonSerializer.Deserialize<WearWithLaundrySnapshot>(payloadJson, Json)?.Wear
+                ?? throw new InvalidDataException("Falta el uso del grupo de lavado.");
         else
             wear = JsonSerializer.Deserialize<WearSnapshot>(payloadJson, Json)
                 ?? throw new InvalidDataException("El uso sincronizado no es válido.");

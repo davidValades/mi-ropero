@@ -5,8 +5,11 @@ public sealed record StyledOutfit(PaletteIntent Intent, string Name, string Expl
 public static class StyledOutfitEngine
 {
     public static IReadOnlyList<StyledOutfit> GetFor(ClothingItem anchor, IReadOnlyCollection<ClothingItem> wardrobe,
-        bool includeSwimwear = false, OutfitOccasion? occasion = null, IReadOnlyCollection<ClothingItem>? fixedItems = null)
+        bool includeSwimwear = false, OutfitOccasion? occasion = null, IReadOnlyCollection<ClothingItem>? fixedItems = null, DateTimeOffset? now = null)
     {
+        var instant = now ?? TimeProvider.System.GetUtcNow();
+        wardrobe = LaundryPolicy.Project(wardrobe, instant);
+        fixedItems = fixedItems is null ? null : LaundryPolicy.Project(fixedItems, instant);
         var current = wardrobe.FirstOrDefault(i => i.Id == anchor.Id);
         if (current is null || current.Availability != Availability.Available || GarmentColor.For(current) == ColorFamily.Unknown) return [];
         if (!includeSwimwear && OutfitSlots.Resolve(current.Category) == OutfitSlot.Swimwear) return [];

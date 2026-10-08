@@ -9,6 +9,7 @@ public sealed class OutfitComposer
     public string? AnchorId { get; }
     public string? AnchorCategory { get; }
     private IReadOnlyCollection<ClothingItem> _wardrobe;
+    private readonly TimeProvider _clock;
     private readonly Dictionary<OutfitSlot, ClothingItem> _selected = [];
     private readonly HashSet<OutfitSlot> _locked = [];
     private string? _referenceId;
@@ -22,8 +23,10 @@ public sealed class OutfitComposer
         ? OutfitStyleRules.Assess(Occasion, anchor, _selected.Values.ToArray())
         : new(false, true, 0, "Elige una prenda base.");
 
-    public OutfitComposer(IReadOnlyCollection<ClothingItem> wardrobe, string? anchorId, OutfitOccasion? occasion = null)
+    public OutfitComposer(IReadOnlyCollection<ClothingItem> wardrobe, string? anchorId, OutfitOccasion? occasion = null, TimeProvider? clock = null)
     {
+        _clock = clock ?? TimeProvider.System;
+        wardrobe = LaundryPolicy.Project(wardrobe, _clock.GetUtcNow());
         _wardrobe = wardrobe;
         var anchor = wardrobe.FirstOrDefault(i => i.Id == anchorId && i.Availability == Availability.Available);
         ActiveSlots = OutfitEligibility.ActiveSlotsFor(anchor);
@@ -44,6 +47,7 @@ public sealed class OutfitComposer
 
     public int RefreshWardrobe(IReadOnlyCollection<ClothingItem> wardrobe)
     {
+        wardrobe = LaundryPolicy.Project(wardrobe, _clock.GetUtcNow());
         _wardrobe = wardrobe;
         var removed = 0;
         foreach (var group in _selected.Keys.ToArray())

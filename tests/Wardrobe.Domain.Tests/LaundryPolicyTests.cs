@@ -9,6 +9,29 @@ public sealed class LaundryPolicyTests
     private static readonly DateTimeOffset Start = new(2026, 10, 8, 12, 0, 0, TimeSpan.Zero);
 
     [Fact]
+    public void ComposerUsesExplicitClockWithoutChangingStoredAvailability()
+    {
+        var source = ClothingItem.Create("T1", "Camisa");
+        source.Availability = Availability.Laundry;
+        source.Laundry = (LaundryHold)MakeHold(Start, Start.AddHours(96));
+        var clock = new LaundryClock { Now = Start.AddHours(96) };
+        var constructor = typeof(OutfitComposer).GetConstructor([typeof(IReadOnlyCollection<ClothingItem>), typeof(string), typeof(OutfitOccasion?), typeof(TimeProvider)]);
+        Assert.NotNull(constructor);
+        var composer = (OutfitComposer)constructor.Invoke([new[] { source }, "T1", null, clock]);
+        Assert.Equal("T1", composer.AnchorId);
+        Assert.Equal(Availability.Laundry, source.Availability);
+        clock.Now = Start.AddHours(96).AddTicks(-1);
+        var blocked = (OutfitComposer)constructor.Invoke([new[] { source }, "T1", null, clock]);
+        Assert.Null(blocked.AnchorId);
+    }
+
+    private sealed class LaundryClock : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; }
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
+    [Fact]
     public void TimedLaundryReturnsAt96Hours()
     {
         var hold = MakeHold(Start, Start.AddHours(96));

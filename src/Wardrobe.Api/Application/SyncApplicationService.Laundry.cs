@@ -26,7 +26,7 @@ public sealed partial class SyncApplicationService
     }
 
     private async Task<IReadOnlyList<SyncOperationReceipt>> ApplyWearLaundryGroupAsync(
-        Guid ownerId, Guid deviceId, IReadOnlyList<SyncOperation> operations, CancellationToken ct)
+        Guid ownerId, Guid deviceId, IReadOnlyList<SyncOperation> operations, CancellationToken ct, bool contiguous = true)
     {
         if (operations.Count is < 1 or > 100) throw new OperationRejectedException("invalid_laundry_group");
         var ids = operations.Select(o => o.OperationId).OrderBy(id => id.ToString("N"), StringComparer.Ordinal).ToArray();
@@ -67,6 +67,9 @@ public sealed partial class SyncApplicationService
                     op.PayloadJson == old.PayloadJson))) throw new OperationRejectedException("laundry_replay_mismatch");
             return operations.Select(op => previous.Single(old => old.OperationId == op.OperationId).ToReceipt()).ToArray();
         }
+        // Receipt recovery is read-only and permits any order. New effects must
+        // not move across an ordinary operation inside the supplied queue.
+        if (!contiguous) throw new OperationRejectedException("laundry_group_interleaved");
 
         var garments = new List<(EntityStateEntity State, GarmentSnapshot Snapshot)>();
         var wears = new List<EntityStateEntity?>();

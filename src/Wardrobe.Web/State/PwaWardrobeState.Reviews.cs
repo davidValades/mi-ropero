@@ -33,6 +33,8 @@ public sealed partial class PwaWardrobeState
             var current = await local.ReadAsync(cancellationToken);
             var review = current.ChangeReviews.FirstOrDefault(r => r.OperationId == operationId)
                 ?? throw new InvalidOperationException("Este cambio ya se ha resuelto.");
+            if (review.Attempted.Kind is SyncOperationKind.WearWithLaundry or SyncOperationKind.SetLaundryAvailability)
+                throw new InvalidOperationException("Revisa y descarta el grupo rechazado; vuelve a confirmar el outfit o el lavado desde su ficha. No se reenvía una parte del grupo.");
             var remoteJson = review.RemotePayloadJson;
             if (remoteJson is null && !(review.RemoteAbsenceConfirmed && review.Attempted.EntityKind == SyncEntityKind.Wear))
                 throw new InvalidOperationException("Sincroniza para obtener la versión remota antes de reenviar.");
@@ -52,7 +54,7 @@ public sealed partial class PwaWardrobeState
                 var wear = WearOperationPayload.Read(review.Attempted.Kind, review.Attempted.EntityId, review.Attempted.PayloadJson, review.RemoteVersion);
                 if (review.Attempted.Kind != SyncOperationKind.UndoWear &&
                     (wear.Date > today || !current.Garments.TryGetValue(wear.ItemId, out var garment) ||
-                    review.Attempted.Kind != SyncOperationKind.Delete && (garment.IsDeleted || garment.Availability != Availability.Available)))
+                    review.Attempted.Kind != SyncOperationKind.Delete && (garment.IsDeleted || EffectiveAvailability(garment) != Availability.Available)))
                     throw new InvalidOperationException("Este uso ya no se puede registrar. Revisa el día y la prenda.");
                 if (current.WearVersions.GetValueOrDefault(review.Attempted.EntityId) != review.RemoteVersion)
                     throw new InvalidOperationException("El uso remoto ha cambiado. Sincroniza y revísalo de nuevo.");

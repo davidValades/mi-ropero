@@ -75,6 +75,11 @@ function comparableEnvelope(envelope) {
     const defaults = emptyState();
     const upgraded = upgradeLegacyStyleSnapshot(envelope.state);
     const state = Object.fromEntries(Object.keys(defaults).map(key => [key, upgraded?.[key] ?? defaults[key]]));
+    // Missing nullable fields in a pre-laundry cache have the same meaning as
+    // the explicit null emitted by the C# reader. Normalize only comparison;
+    // retain real holds and do not force a catalog refresh or rewrite on read.
+    state.garments = Object.fromEntries(Object.entries(state.garments).map(([id, garment]) =>
+        [id, { ...garment, laundry: garment.laundry ?? null }]));
     state.wearVersions = { ...state.wearVersions };
     for (const wear of state.wearHistory) {
         const id = `${wear.itemId}|${wear.date}`;
