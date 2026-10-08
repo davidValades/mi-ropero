@@ -49,13 +49,16 @@ public sealed partial class PwaWardrobeState
             }
             else if (review.Attempted.EntityKind == SyncEntityKind.Wear)
             {
-                var wear = JsonSerializer.Deserialize<WearSnapshot>(review.Attempted.PayloadJson, Json)!;
-                if (wear.Date > today || !current.Garments.TryGetValue(wear.ItemId, out var garment) ||
-                    review.Attempted.Kind != SyncOperationKind.Delete && (garment.IsDeleted || garment.Availability != Availability.Available))
+                var wear = WearOperationPayload.Read(review.Attempted.Kind, review.Attempted.EntityId, review.Attempted.PayloadJson, review.RemoteVersion);
+                if (review.Attempted.Kind != SyncOperationKind.UndoWear &&
+                    (wear.Date > today || !current.Garments.TryGetValue(wear.ItemId, out var garment) ||
+                    review.Attempted.Kind != SyncOperationKind.Delete && (garment.IsDeleted || garment.Availability != Availability.Available)))
                     throw new InvalidOperationException("Este uso ya no se puede registrar. Revisa el día y la prenda.");
                 if (current.WearVersions.GetValueOrDefault(review.Attempted.EntityId) != review.RemoteVersion)
                     throw new InvalidOperationException("El uso remoto ha cambiado. Sincroniza y revísalo de nuevo.");
-                payload = wear with { Version = review.RemoteVersion };
+                payload = review.Attempted.Kind == SyncOperationKind.UndoWear
+                    ? JsonSerializer.Deserialize<WearUndoSnapshot>(review.Attempted.PayloadJson, Json)!
+                    : wear with { Version = review.RemoteVersion };
                 remoteJson ??= JsonSerializer.Serialize(wear with { IsDeleted = true, Version = 0 }, Json);
             }
             else throw new InvalidOperationException("Este tipo de cambio necesita revisión fuera de esta ficha.");

@@ -60,6 +60,30 @@ public sealed class SyncContractTests
         Assert.Throws<ArgumentException>(() => new SyncPushRequest([operation, operation]));
     }
 
+    [Theory]
+    [InlineData(SyncOperationKind.Upsert, 0)]
+    [InlineData(SyncOperationKind.Delete, 1)]
+    [InlineData(SyncOperationKind.Restore, 2)]
+    [InlineData(SyncOperationKind.UndoWear, 3)]
+    public void WireOperationKindsKeepTheirNumericCompatibility(SyncOperationKind kind, int number)
+    {
+        var operation = SyncFixtures.GarmentOperation() with { Kind = kind };
+        var wire = JsonSerializer.SerializeToNode(operation, WebJson)!;
+        Assert.Equal(number, wire["kind"]!.GetValue<int>());
+        Assert.Equal(kind, JsonSerializer.Deserialize<SyncOperation>(wire.ToJsonString(), WebJson)!.Kind);
+    }
+
+    [Fact]
+    public void UndoReferenceSurvivesSerialization()
+    {
+        const string payload = "{\"itemId\":\"W002\",\"date\":\"2026-10-06\",\"originalOperationId\":\"11111111-1111-1111-1111-111111111111\"}";
+        var undo = JsonSerializer.Deserialize<WearUndoSnapshot>(payload, WebJson)!;
+        Assert.Equal("W002", undo.ItemId);
+        Assert.Equal(new DateOnly(2026, 10, 6), undo.Date);
+        Assert.Equal(Guid.Parse("11111111-1111-1111-1111-111111111111"), undo.OriginalOperationId);
+        Assert.Equal(undo, JsonSerializer.Deserialize<WearUndoSnapshot>(JsonSerializer.Serialize(undo, WebJson), WebJson));
+    }
+
     [Fact]
     public void PhotoSnapshotKeepsSeparateStudioAndOriginalChecksumMetadata()
     {

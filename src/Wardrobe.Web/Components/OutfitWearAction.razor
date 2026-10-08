@@ -1,0 +1,154 @@
+@inject PwaWardrobeState Wardrobe
+@using Microsoft.JSInterop
+@inject Microsoft.JSInterop.IJSRuntime Javascript
+@implements IDisposable
+<section class="outfit-wear-action" aria-label="Registrar uso del outfit" aria-busy="@(_busy ? "true" : "false")">
+    <button type="button" id="@(IdPrefix + "-start")" class="button button-primary" disabled="@(_busy || Disabled || ItemIds.Count == 0 || _undo is not null && !_undoRequested)" aria-expanded="@(_confirming ? "true" : "false")" @onclick="ToggleConfirmationAsync">Me lo he puesto hoy</button>
+    @if (_confirming)
+    {
+        <div class="outfit-wear-confirmation" data-outfit-wear-confirmation @onkeydown="ConfirmationKey" @onkeydown:stopPropagation="true">
+            <h3 id="@(IdPrefix + "-question")" tabindex="-1">¿Qué prendas llevaste?</h3>
+            <p class="field-help">Desmarca las que no usaste. Las ya registradas hoy no se cuentan otra vez.</p>
+            <div class="outfit-wear-pieces">
+                @foreach (var id in _submittedIds)
+                {
+                    var garment = Wardrobe.FindGarmentSnapshot(id);
+                    var available = garment?.Availability == Availability.Available;
+                    <label class="outfit-wear-piece @(_selected.Contains(id) ? "is-selected" : "")">
+                        <StudioPhoto Photo="@(garment?.Photos.FirstOrDefault(p => p.Role == PhotoRole.Front))" Alt="@(garment?.Model ?? garment?.Category ?? id)" />
+                        <span class="outfit-wear-piece-choice"><input type="checkbox" aria-label="@($"Incluir {PieceName(id)} ({id})")" checked="@_selected.Contains(id)" disabled="@(_busy || !available)" @onchange="e => Toggle(id, e.Value is true)" /><span>@PieceName(id)</span></span>
+                        @if (!available) { <small>No disponible · @id</small> }
+                    </label>
+                }
+            </div>
+            <div class="hero-actions">
+                <button type="button" class="button button-primary" disabled="@(_busy || _selected.Count == 0)" @onclick="ConfirmAsync">@(_busy ? "Guardando…" : "Confirmar uso")</button>
+                <button type="button" class="button button-quiet" disabled="@_busy" @onclick="Cancel">Cancelar</button>
+            </div>
+        </div>
+    }
+    @if (_message is not null) { <p class="notice @(_error ? "notice-error" : "notice-success")" role="status">@_message</p> }
+    @if (_undo is { Changes.Count: > 0 } result)
+    { <p class="field-help">Uso del @result.Date.ToString("dd/MM/yyyy") · @string.Join(", ", result.Changes.Select(c => PieceName(c.ItemId)))</p> }
+    @if (_undo is { Changes.Count: > 0 } && !_undoRequested)
+    { <button type="button" id="@(IdPrefix + "-undo")" class="text-button" disabled="@(_busy || Disabled)" @onclick="UndoAsync">Deshacer uso del outfit</button> }
+</section>
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<string> ItemIds { get; set; } = [];
+    [Parameter] public OutfitSnapshot? ExpectedOutfit { get; set; }
+    [Parameter] public string IdPrefix { get; set; } = "outfit-wear";
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public EventCallback<bool> OnBusyChanged { get; set; }
+    [Parameter] public EventCallback OnChanged { get; set; }
+    private readonly HashSet<string> _selected = new(StringComparer.Ordinal);
+    private string[] _submittedIds = [];
+    private OutfitSnapshot? _submittedOutfit;
+    private OutfitWearResult? _undo;
+    private string? _key, _message, _pendingFocus;
+    private bool _confirming, _busy, _error, _disposed, _undoRequested;
+    protected override void OnInitialized() => Wardrobe.Changed += WardrobeChanged;
+    protected override void OnParametersSet()
+    {
+        var key = ExpectedOutfit?.Id + ":" + string.Join('|', ItemIds);
+        if (_key == key || _busy) return;
+        _key = key; _confirming = false;
+        if (_undo is null) _message = null;
+    }
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_busy && !_disposed && _pendingFocus is { } id)
+        {
+            _pendingFocus = null;
+            try { await Javascript.InvokeVoidAsync("wardrobeUi.focusWithinDialogById", id); }
+            catch (Microsoft.JSInterop.JSException) { }
+        }
+    }
+    private Task ToggleConfirmationAsync() { if (_confirming) { Cancel(); return Task.CompletedTask; } return PrepareAsync(); }
+    private async Task PrepareAsync()
+    {
+        if (_busy || Disabled || _undo is not null && !_undoRequested) return;
+        var ids = ItemIds.Distinct(StringComparer.Ordinal).ToArray();
+        var expected = ExpectedOutfit is null ? null : ExpectedOutfit with { ItemIds = ExpectedOutfit.ItemIds.ToArray() };
+        await SetBusyAsync(true);
+        _message = null; _error = false;
+        try
+        {
+            await Wardrobe.LoadAsync(CancellationToken.None);
+            if (_disposed) return;
+            _submittedIds = ids; _submittedOutfit = expected; _selected.Clear();
+            foreach (var id in ids) if (Wardrobe.FindGarmentSnapshot(id)?.Availability == Availability.Available) _selected.Add(id);
+            _confirming = true; _pendingFocus = IdPrefix + "-question";
+        }
+        catch { if (!_disposed) { _error = true; _message = "No se pudo abrir tu ropa guardada. Vuelve a intentarlo."; } }
+        finally { await SetBusyAsync(false); }
+    }
+    private void Toggle(string id, bool include) { if (_busy) return; if (include) _selected.Add(id); else _selected.Remove(id); }
+    private void Cancel() { if (_busy) return; _confirming = false; _message = null; _pendingFocus = IdPrefix + "-start"; }
+    private void ConfirmationKey(KeyboardEventArgs args) { if (args.Key == "Escape" && !_busy) Cancel(); }
+    private async Task ConfirmAsync()
+    {
+        if (_busy || !_confirming || _selected.Count == 0) return;
+        var ids = _submittedIds.Where(_selected.Contains).ToArray();
+        await SetBusyAsync(true); _error = false; _message = null;
+        try
+        {
+            var result = await Wardrobe.RecordOutfitWearTodayAsync(ids, _submittedOutfit, CancellationToken.None);
+            if (_disposed || Wardrobe.Local.DeviceId != result.DeviceId) return;
+            if (result.Changes.Count > 0) { _undo = result; _undoRequested = false; }
+            _confirming = false;
+            _pendingFocus = IdPrefix + (_undo is { Changes.Count: > 0 } ? "-undo" : "-start");
+            _message = result.Changes.Count == 0 ? "Estas prendas ya estaban registradas hoy. No se ha sumado otro uso."
+                : $"Uso guardado · {result.Date:dd/MM/yyyy}. {result.Changes.Count} {(result.Changes.Count == 1 ? "prenda actualizada" : "prendas actualizadas")} en este dispositivo. Pendiente de sincronización.";
+            await OnChanged.InvokeAsync();
+        }
+        catch (OutfitChangedException) { if (!_disposed) { _error = true; _message = "Este outfit ha cambiado. Ciérralo y vuelve a abrirlo antes de registrar el uso."; } }
+        catch (InvalidOperationException error) { if (!_disposed) { _error = true; _message = error.Message; } }
+        catch { if (!_disposed) { _error = true; _message = "No se ha podido guardar el uso. No se ha registrado ninguna prenda nueva; vuelve a intentarlo."; } }
+        finally { await SetBusyAsync(false); }
+    }
+    private async Task UndoAsync()
+    {
+        if (_busy || Disabled || _undo is null || _undoRequested) return;
+        var result = _undo;
+        await SetBusyAsync(true); _error = false;
+        try
+        {
+            await Wardrobe.UndoOutfitWearAsync(result, CancellationToken.None);
+            if (_disposed) return;
+            if (Wardrobe.Local.DeviceId != result.DeviceId) { _undo = null; _message = null; return; }
+            _undoRequested = true; _pendingFocus = IdPrefix + "-start"; UpdateUndoMessage();
+            await OnChanged.InvokeAsync();
+        }
+        catch (InvalidOperationException error) { if (!_disposed) { _error = true; _message = error.Message; } }
+        catch { if (!_disposed) { _error = true; _message = "No se pudo deshacer el uso. Tus registros se conservan; vuelve a intentarlo."; } }
+        finally { await SetBusyAsync(false); }
+    }
+    private async Task SetBusyAsync(bool value) { _busy = value; if (!_disposed) await OnBusyChanged.InvokeAsync(value); }
+    private string PieceName(string id)
+    {
+        var garment = Wardrobe.FindGarmentSnapshot(id);
+        return !string.IsNullOrWhiteSpace(garment?.Model) ? garment.Model : garment?.Category ?? id;
+    }
+    private void WardrobeChanged() => _ = InvokeAsync(() =>
+    {
+        if (_disposed) return;
+        if (_undo is not null && Wardrobe.Local.DeviceId != _undo.DeviceId)
+        { _undo = null; _undoRequested = false; _confirming = false; _message = null; }
+        else if (_undoRequested) UpdateUndoMessage();
+        StateHasChanged();
+    });
+    private void UpdateUndoMessage()
+    {
+        if (_undo is null) return;
+        var status = Wardrobe.GetOutfitWearUndoStatus(_undo);
+        _error = status.Phase is WearUndoPhase.NeedsReview or WearUndoPhase.Unknown;
+        _message = status.Phase switch
+        {
+            WearUndoPhase.Pending => "Solicitud de Deshacer guardada. Pendiente de sincronización.",
+            WearUndoPhase.Confirmed => "Uso del outfit deshecho y sincronizado. Los usos anteriores se han conservado.",
+            WearUndoPhase.NeedsReview => "Se han conservado usos que necesitan revisión: " + string.Join(", ", status.PreservedItemIds.Select(id => PieceName(id) + " (" + id + ")")) + ".",
+            _ => "No se pudo confirmar Deshacer; revisa la sincronización."
+        };
+    }
+    public void Dispose() { _disposed = true; Wardrobe.Changed -= WardrobeChanged; }
+}

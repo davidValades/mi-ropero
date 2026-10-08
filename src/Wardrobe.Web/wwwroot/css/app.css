@@ -430,3 +430,20 @@ button.color-chip { cursor: pointer; }
 .gap-review summary { cursor: pointer; min-height: 44px; padding: .7rem 0; }
 .gap-review button { display: block; }
 .gap-idea-modal { overscroll-behavior: contain; }
+
+/* Confirm what was actually worn without editing or duplicating the outfit. */
+.editor-mutation-controls { display: contents; min-width: 0; border: 0; padding: 0; margin: 0; }
+.outfit-wear-action { margin: 1rem 0; min-width: 0; }
+.outfit-wear-action > .button { width: 100%; min-height: 44px; }
+.outfit-wear-confirmation { margin-top: .75rem; padding: 1rem; background: #f2f5ef; border: 1px solid var(--line); border-radius: 1rem; }
+.outfit-wear-confirmation h3 { margin: 0 0 .5rem; font-size: 1rem; }
+.outfit-wear-pieces { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,7rem),1fr)); gap: .65rem; margin: 1rem 0; }
+.outfit-wear-piece { display: grid; align-content: start; min-width: 0; padding: .4rem; border: 2px solid transparent; border-radius: .75rem; background: var(--paper); cursor: pointer; }
+.outfit-wear-piece.is-selected { border-color: var(--forest); }
+.outfit-wear-piece .garment-image-frame { aspect-ratio: 4/5; border-radius: .5rem; }
+.outfit-wear-piece-choice { display: flex; align-items: center; gap: .4rem; min-height: 44px; font-size: .8rem; overflow-wrap: anywhere; }
+.outfit-wear-piece-choice input { width: 20px; height: 20px; flex: none; accent-color: var(--forest); }
+.outfit-wear-piece small { color: var(--muted); overflow-wrap: anywhere; }
+.outfit-wear-piece:focus-within { outline: 3px solid #597f6d; outline-offset: 2px; }
+.outfit-wear-action .text-button, .outfit-wear-action .hero-actions button { min-height: 44px; }
+.outfit-wear-action .notice { overflow-wrap: anywhere; }

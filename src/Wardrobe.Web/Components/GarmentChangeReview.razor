@@ -1,7 +1,7 @@
 @using System.Globalization
 @using System.Text.Json
 <section class="garment-change-review" aria-label="Revisión de cambio">
-    <h3>Revisar antes de sincronizar</h3>
+    <h3>@(ProtectedUndo ? "Deshacer protegido" : "Revisar antes de sincronizar")</h3>
     <p>El cambio no se aceptó. Tu intento sigue guardado aquí; no se reenviará automáticamente.</p>
     <p class="field-help">@Reason</p>
     @if (Review.RemotePayloadJson is null && !Review.RemoteAbsenceConfirmed)
@@ -19,7 +19,7 @@
     else if (_wear is not null)
     {
         <dl class="garment-details"><div><dt>Día del intento</dt><dd>@_wear.Date.ToString("d MMM yyyy", Spanish)</dd></div><div><dt>Tu intento</dt><dd>@(_wear.IsDeleted ? "Deshacer uso" : "Registrar uso")</dd></div><div><dt>En el armario remoto</dt><dd>@(Review.RemoteAbsenceConfirmed || _remoteWear?.IsDeleted == true ? "Sin uso registrado" : "Uso registrado")</dd></div></dl>
-        <button type="button" class="button button-primary" disabled="@(IsBusy || Review.RemotePayloadJson is null && !Review.RemoteAbsenceConfirmed)" @onclick="() => OnResend.InvokeAsync(null)">Reenviar uso revisado</button>
+        <button type="button" class="button button-primary" disabled="@(IsBusy || Review.RemotePayloadJson is null && !Review.RemoteAbsenceConfirmed)" @onclick="() => OnResend.InvokeAsync(null)">@(ProtectedUndo ? "Volver a solicitar Deshacer" : "Reenviar uso revisado")</button>
     }
     @if (_session is null) { <button type="button" class="text-button" disabled="@(IsBusy || Review.RemotePayloadJson is null && !Review.RemoteAbsenceConfirmed)" @onclick="() => OnDiscard.InvokeAsync(Review.OperationId)">Descartar mi intento</button> }
 </section>
@@ -35,9 +35,10 @@
     private Guid _id;
     private GarmentEditorSession? _session;
     private GarmentMetadataEditor? _editor;
+    private bool ProtectedUndo => Review.Attempted.Kind == SyncOperationKind.UndoWear;
     public bool HasPendingChanges => _session?.IsDirty == true;
     public Task<bool> RequestLeaveAsync() => _editor?.RequestLeaveAsync() ?? Task.FromResult(!IsBusy);
-    private string Reason => Review.Detail switch { "conflict_lost" => "Otro cambio más reciente se ha conservado.", "invalid_payload" => "Hay datos que necesitan corregirse.", "media_not_found" => "Faltan fotos en la copia remota.", _ => "La sincronización necesita que revises este cambio." };
+    private string Reason => Review.Detail switch { "undo_target_changed" => "Este uso cambió desde otro dispositivo y se ha conservado.", "undo_source_not_accepted" => "El alta original no fue aceptada; no permite borrar el uso actual.", "invalid_operation" when ProtectedUndo => "La API todavía no admite Deshacer protegido. El uso remoto se conserva.", "conflict_lost" => "Otro cambio más reciente se ha conservado.", "invalid_payload" => "Hay datos que necesitan corregirse.", "media_not_found" => "Faltan fotos en la copia remota.", _ => "La sincronización necesita que revises este cambio." };
     protected override void OnParametersSet()
     {
         if (_id != Review.OperationId) { _id = Review.OperationId; _session = null; _editor = null; }
@@ -46,7 +47,7 @@
             _attempt = Read<GarmentSnapshot>(Review.Attempted.PayloadJson); _base = Read<GarmentSnapshot>(Review.BasePayloadJson);
             _remote = Read<GarmentSnapshot>(Review.RemotePayloadJson) is { } remote ? remote with { Version = Review.RemoteVersion } : null;
         }
-        else if (Review.Attempted.EntityKind == SyncEntityKind.Wear) { _wear = Read<WearSnapshot>(Review.Attempted.PayloadJson); _remoteWear = Read<WearSnapshot>(Review.RemotePayloadJson); }
+        else if (Review.Attempted.EntityKind == SyncEntityKind.Wear) { _wear = WearOperationPayload.Read(Review.Attempted.Kind, Review.Attempted.EntityId, Review.Attempted.PayloadJson, Review.Attempted.BaseVersion); _remoteWear = Read<WearSnapshot>(Review.RemotePayloadJson); }
     }
     private static T? Read<T>(string? raw) => raw is null ? default : JsonSerializer.Deserialize<T>(raw, Json);
     private void StartEditing() { if (_remote is { IsDeleted: false }) _session = GarmentEditorSession.Open(_remote); }

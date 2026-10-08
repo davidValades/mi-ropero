@@ -1,9 +1,11 @@
 <Window x:Class="Wardrobe.App.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:Wardrobe.App"
         Title="Mi Ropero" Icon="/Wardrobe.App;component/Assets/mi-ropero.ico" Width="1380" Height="850" MinWidth="1100" MinHeight="700"
         Background="{StaticResource CanvasBrush}" WindowStartupLocation="CenterScreen" Loaded="Window_Loaded" PreviewKeyDown="Window_PreviewKeyDown" Closing="Window_Closing">
     <Window.Resources>
+        <local:PhotoPathConverter x:Key="PhotoPathConverter" />
         <Style x:Key="ModeButton" TargetType="RadioButton">
             <Setter Property="Padding" Value="18,9" /><Setter Property="Margin" Value="3,0" />
             <Setter Property="FontSize" Value="15" /><Setter Property="Cursor" Value="Hand" />
@@ -139,6 +141,7 @@
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel>
                         <TextBlock Text="TU ESPACIO" FontSize="11" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,12" />
+                        <Button x:Name="TodayButton" Content="☀  Hoy" Click="Today_Click" Style="{StaticResource QuietButton}" HorizontalContentAlignment="Left" Margin="0,0,0,4"/>
                         <Button Content="⌂  Mi armario" Click="Home_Click" Style="{StaticResource QuietButton}" HorizontalContentAlignment="Left" Margin="0,0,0,4"/>
                         <Button x:Name="FavoriteItemsButton" Content="☆  Mis favoritas" Click="FavoriteItems_Click" Style="{StaticResource QuietButton}" HorizontalContentAlignment="Left" Margin="0,0,0,4"/>
                         <Button x:Name="DashboardButton" Content="Mis outfits" Click="Dashboard_Click" Style="{StaticResource QuietButton}" HorizontalContentAlignment="Left" Margin="0,0,0,20"/>
@@ -201,6 +204,7 @@
                     HorizontalAlignment="Center" VerticalAlignment="Top" ToolTip="Contraer panel lateral"
                     AutomationProperties.Name="Contraer panel lateral" Click="SidebarToggle_Click" />
 
+            <ContentControl x:Name="TodayHost" Grid.Column="2" Visibility="Collapsed"/>
             <Border x:Name="FamilyHome" Grid.Column="2" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="16" Padding="20">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel>
@@ -211,7 +215,7 @@
                             <ItemsControl.ItemTemplate><DataTemplate>
                                 <Button Tag="{Binding Group}" Click="Family_Click" Style="{StaticResource FamilyButton}" Margin="8" Padding="18" IsEnabled="{Binding HasItems}">
                                     <StackPanel>
-                                        <Image Source="{Binding PreviewPath}" Height="160" Stretch="Uniform" Margin="0,0,0,16" />
+                                        <Image Source="{Binding PreviewPath, Converter={StaticResource PhotoPathConverter}}" Height="160" Stretch="Uniform" Margin="0,0,0,16" />
                                         <TextBlock Text="{Binding Label}" FontSize="19" FontWeight="SemiBold" TextWrapping="Wrap" />
                                         <TextBlock Text="{Binding Description}" FontSize="12" FontWeight="Normal" Margin="0,5,0,0" TextWrapping="Wrap" />
                                         <TextBlock Text="{Binding CountLabel}" FontSize="12" FontWeight="Normal" Margin="0,8,0,0" />
@@ -253,7 +257,7 @@
                                     <StackPanel>
                                         <Grid>
                                         <Border Height="232" Background="{StaticResource SurfaceBrush}" CornerRadius="10">
-                                            <Image Source="{Binding PreviewPath}" Stretch="Uniform" />
+                                            <Image Source="{Binding PreviewPath, Converter={StaticResource PhotoPathConverter}}" Stretch="Uniform" />
                                         </Border>
                                         <Button Style="{StaticResource FavoriteButton}" Content="{Binding FavoriteSymbol}" Tag="{Binding Item.Id}" Click="FavoriteCard_Click" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="6" ToolTip="{Binding FavoriteAction}" AutomationProperties.Name="{Binding FavoriteAction}"/>
                                         </Grid>
@@ -283,6 +287,7 @@
                             <Button x:Name="HeroPhotoButton" Height="310" Style="{StaticResource PhotoButton}" Click="HeroPhoto_Click">
                                 <Image x:Name="HeroImage" Stretch="Uniform" />
                             </Button>
+                            <StackPanel x:Name="GarmentPhotoActions">
                             <TextBlock Text="Pulsa una foto para ampliar y ver los detalles" Foreground="{StaticResource MutedBrush}" Margin="2,8,0,0" TextWrapping="Wrap" />
                             <TextBlock x:Name="PhotoSummary" Text="Selecciona una prenda para ver sus fotos" Foreground="{StaticResource MutedBrush}" Margin="2,12,0,0" TextWrapping="Wrap" />
 
@@ -296,21 +301,26 @@
                                     <DataTemplate>
                                         <StackPanel Width="92" Margin="0,0,8,8">
                                             <Button Width="86" Height="108" Style="{StaticResource PhotoButton}" Click="GalleryPhoto_Click" AutomationProperties.Name="{Binding RoleLabel}">
-                                                <Image Source="{Binding DisplayPath}" Stretch="Uniform" />
+                                                <Image Source="{Binding DisplayPath, Converter={StaticResource PhotoPathConverter}}" Stretch="Uniform" />
                                             </Button>
                                             <TextBlock Text="{Binding RoleLabel}" FontSize="11" Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Center" Margin="0,4,0,0" />
                                         </StackPanel>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
+                            </StackPanel>
                         </StackPanel>
                         <StackPanel Grid.Column="2">
                             <TextBlock x:Name="ItemIdentifier" Text="SELECCIONA UNA PRENDA" FontSize="12" FontWeight="Bold" Foreground="{StaticResource AccentBrush}" />
                             <TextBlock x:Name="ItemTitle" Text="Tu ficha de ropa" FontSize="28" FontWeight="SemiBold" Margin="0,5,0,2" />
                             <TextBlock x:Name="ItemDescription" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+                            <WrapPanel Margin="0,12,0,8">
+                                <RadioButton x:Name="GarmentInformationTab" Content="Información" GroupName="GarmentDetailTab" IsChecked="True" Checked="GarmentDetailTab_Changed" Style="{StaticResource ModeButton}"/>
+                                <RadioButton x:Name="GarmentOutfitTab" Content="Conjunto" GroupName="GarmentDetailTab" Checked="GarmentDetailTab_Changed" Style="{StaticResource ModeButton}"/>
+                            </WrapPanel>
+                            <StackPanel x:Name="GarmentInformationContent">
                             <Button x:Name="ItemFavoriteButton" Content="☆  Guardar en favoritas" Style="{StaticResource QuietButton}" Click="ItemFavorite_Click" HorizontalAlignment="Left" Margin="0,10,0,0"/>
                             <StackPanel x:Name="DailyActions">
-                            <Button x:Name="OutfitsButton" Content="Combinar esta prenda" Style="{StaticResource PrimaryButton}" Click="Outfits_Click" HorizontalAlignment="Left" Margin="0,14,0,0" />
                             <Button Content="Ver colores que combinan ↓" Click="GoToPalette_Click" HorizontalAlignment="Left" Margin="0,8,0,0" />
                             <TextBlock x:Name="WearSummary" Margin="0,10,0,0" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" />
                             <WrapPanel Margin="0,8,0,0">
@@ -329,6 +339,9 @@
                             </StackPanel>
                             <TextBlock x:Name="StatusText" Foreground="{StaticResource MutedBrush}" Margin="0,12,0,0" TextWrapping="Wrap" />
                             <TextBlock x:Name="StudioReviewText" Foreground="{StaticResource AccentBrush}" Margin="0,8,0,0" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <StackPanel x:Name="GarmentOutfitContent" Visibility="Collapsed">
+                            <Button x:Name="OutfitsButton" Content="Combinar esta prenda" Style="{StaticResource PrimaryButton}" Click="Outfits_Click" HorizontalAlignment="Left" Margin="0,14,0,0" />
                             <StackPanel x:Name="WardrobeGuidance">
                             <StackPanel x:Name="ContextualPalettePanel" Margin="0,24,0,0">
                                 <TextBlock Text="Colores que combinan con esta prenda" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
@@ -393,7 +406,7 @@
                                                                 </Style>
                                                             </TextBlock.Style>
                                                         </TextBlock>
-                                                        <Image Source="{Binding PreviewPath}" Stretch="Uniform" />
+                                                        <Image Source="{Binding Row.PreviewPath, Converter={StaticResource PhotoPathConverter}}" Stretch="Uniform" />
                                                     </Grid>
                                                 </Button>
                                                 <StackPanel Grid.Column="1" Margin="8,0,0,0">
@@ -427,6 +440,7 @@
                             </StackPanel>
                             </Expander>
                             </StackPanel>
+                            </StackPanel>
                         </StackPanel>
                     </Grid>
                 </ScrollViewer>
@@ -459,7 +473,7 @@
                             <ItemsControl x:Name="EditorPhotoGallery" Margin="0,8,0,8">
                                 <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                                 <ItemsControl.ItemTemplate><DataTemplate>
-                                    <Button Style="{StaticResource PhotoButton}" Width="72" Height="90" Margin="0,0,8,0" Click="GalleryPhoto_Click" ToolTip="{Binding RoleLabel}"><Image Source="{Binding DisplayPath}" Stretch="Uniform" /></Button>
+                                    <Button Style="{StaticResource PhotoButton}" Width="72" Height="90" Margin="0,0,8,0" Click="GalleryPhoto_Click" ToolTip="{Binding RoleLabel}"><Image Source="{Binding DisplayPath, Converter={StaticResource PhotoPathConverter}}" Stretch="Uniform" /></Button>
                                 </DataTemplate></ItemsControl.ItemTemplate>
                             </ItemsControl>
                             <Button x:Name="AddPhotosButton" Content="Seleccionar fotos para añadir" Click="AddPhotos_Click" HorizontalAlignment="Left" />

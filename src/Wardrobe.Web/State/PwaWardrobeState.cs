@@ -10,6 +10,7 @@ public sealed partial class PwaWardrobeState(ILocalWardrobeStore local, WebSyncC
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
+    private readonly Dictionary<Guid, SyncOperationReceipt> _observedSyncReceipts = [];
 
     public LocalWardrobeState Local { get; private set; } = LocalWardrobeState.Empty;
     public IReadOnlyCollection<ClothingItem> VisibleGarments { get; private set; } = [];
@@ -17,6 +18,7 @@ public sealed partial class PwaWardrobeState(ILocalWardrobeStore local, WebSyncC
     public OutfitComposer? Composer { get; private set; }
     public string? SelectedBaseId { get; private set; }
     public SyncStatus LastSyncStatus { get; private set; } = SyncStatus.Offline;
+    public event Action? Changed;
 
     public async Task LoadAsync(CancellationToken cancellationToken)
     {
@@ -25,8 +27,14 @@ public sealed partial class PwaWardrobeState(ILocalWardrobeStore local, WebSyncC
 
     public async Task<SyncStatus> SynchronizeAsync(CancellationToken cancellationToken)
     {
-        LastSyncStatus = await sync.SynchronizeAsync(cancellationToken);
-        await LoadAsync(cancellationToken);
+        var device = (await local.ReadAsync(cancellationToken)).DeviceId;
+        var result = await sync.SynchronizeWithReceiptsAsync(cancellationToken);
+        LastSyncStatus = result.Status;
+        var saved = await local.ReadAsync(cancellationToken);
+        Replace(saved);
+        if (device is not null && saved.DeviceId == device)
+            foreach (var receipt in result.Receipts) _observedSyncReceipts[receipt.OperationId] = receipt;
+        Changed?.Invoke();
         return LastSyncStatus;
     }
 
@@ -200,8 +208,10 @@ public sealed partial class PwaWardrobeState(ILocalWardrobeStore local, WebSyncC
 
     private void Replace(LocalWardrobeState localState)
     {
+        if (Local.DeviceId != localState.DeviceId) _observedSyncReceipts.Clear();
         Local = localState.Normalize();
         VisibleGarments = WebCatalogMapper.ToDomain(Local.Garments.Values);
+        Changed?.Invoke();
 
         if (SelectedBaseId is null)
             return;

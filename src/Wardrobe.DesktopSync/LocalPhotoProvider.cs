@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Wardrobe.Contracts;
 using Wardrobe.Persistence.Sync;
+using Wardrobe.Persistence.Photos;
 
 namespace Wardrobe.DesktopSync;
 
@@ -12,6 +13,7 @@ public sealed class LocalPhotoProvider
 {
     private readonly string _photosRoot;
     private readonly string _photosRootWithSeparator;
+    private readonly StudioApprovalStore _approvals;
 
     public LocalPhotoProvider(string photosRoot)
     {
@@ -19,6 +21,7 @@ public sealed class LocalPhotoProvider
             throw new ArgumentException("La raíz de fotografías es obligatoria.", nameof(photosRoot));
 
         _photosRoot = Path.GetFullPath(photosRoot);
+        _approvals = new StudioApprovalStore(_photosRoot);
         _photosRootWithSeparator = _photosRoot.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
     }
 
@@ -36,12 +39,18 @@ public sealed class LocalPhotoProvider
             var photos = new List<PhotoSnapshot>();
             foreach (var photo in snapshot.Photos)
             {
+                var normalized = _approvals.ValidateRelativePath(photo.RelativePath);
+                if (!normalized.Split('/')[0].Equals(snapshot.Id, StringComparison.OrdinalIgnoreCase))
+                    throw new IOException("La fotografía no pertenece a la prenda que se está sincronizando.");
                 var studioPath = StudioPathFor(photo.RelativePath);
                 if (!File.Exists(studioPath))
                     throw new IOException($"Falta la foto de estudio '{photo.RelativePath}'. No se enviará la original; prepara la versión retocada antes de sincronizar.");
                 var studio = await DescribeAsync(studioPath, cancellationToken);
 
                 Retain(studio, retainedStreams);
+                var approval = _approvals.GetStatus(photo.RelativePath, studio.Sha256);
+                if (approval is not (StudioApprovalStatus.Approved or StudioApprovalStatus.LegacyApproved))
+                    throw new DesktopPhotoReviewRequiredException(photo.RelativePath, approval);
 
                 photos.Add(photo with
                 {

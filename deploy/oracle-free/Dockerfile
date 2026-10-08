@@ -2,6 +2,7 @@ FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /source
 
 COPY src/Wardrobe.Domain/Wardrobe.Domain.csproj src/Wardrobe.Domain/
+COPY src/Wardrobe.Today/Wardrobe.Today.csproj src/Wardrobe.Today/
 COPY src/Wardrobe.Contracts/Wardrobe.Contracts.csproj src/Wardrobe.Contracts/
 COPY src/Wardrobe.Web/Wardrobe.Web.csproj src/Wardrobe.Web/
 COPY src/Wardrobe.Api/Wardrobe.Api.csproj src/Wardrobe.Api/

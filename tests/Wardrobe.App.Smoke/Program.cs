@@ -15,6 +15,46 @@ internal static partial class Program
     private static void Main(string[] args)
     {
         var workspace = Path.GetFullPath(args[0]);
+        if (args.Length > 1 && args[1] == "--today-weather-review-check")
+        {
+            RunTodayWeatherReviewSandbox(int.Parse(args[2]));
+            return;
+        }
+        if (args.Length > 1 && args[1] == "--today-navigation-check")
+        {
+            RunTodayNavigationSandbox(workspace);
+            return;
+        }
+        if (args.Length > 1 && args[1] == "--today-check")
+        {
+            RunTodaySandbox(workspace);
+            return;
+        }
+        if (args.Length > 1 && args[1] == "--desktop-weather-check")
+        {
+            RunDesktopWeatherChecks();
+            return;
+        }
+        if (args.Length > 1 && args[1] == "--primary-photo-review-check")
+        {
+            RunPrimaryPhotoReviewSandbox(int.Parse(args[2]));
+            return;
+        }
+        if (args.Length > 1 && args[1] == "--primary-photo-check")
+        {
+            RunPrimaryPhotoSandbox(workspace);
+            return;
+        }
+        if (args.Length > 1 && args[1] == "--safe-photos-check")
+        {
+            RunSafePhotosSandbox(workspace);
+            return;
+        }
+        if (args.Length > 1 && args[1] == "--safe-publication-check")
+        {
+            RunSafePublicationSandbox(workspace);
+            return;
+        }
         if (args.Length > 1 && args[1] is "--style-check" or "--style-regression-check")
         {
             RunStyleSandbox(workspace, args[1] == "--style-regression-check");

@@ -208,6 +208,7 @@ public partial class MainWindow
 
     private void Window_Closing(object? sender, CancelEventArgs e)
     {
+        if (_editorBusy || _mediaBusy) { e.Cancel = true; return; }
         var dashboard = PhotoModalContent.Content as WardrobeDashboard ?? _dashboardBehindPhoto;
         if (dashboard is { IsBusy: true }) { e.Cancel = true; return; }
         if (dashboard is { HasUnsavedOutfit: true })

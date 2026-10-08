@@ -62,7 +62,7 @@ internal static partial class Program
                 dashboard.PhotoRequested += (_, row) => typeof(MainWindow).GetMethod("OpenPhotos", BindingFlags.NonPublic | BindingFlags.Instance)!
                     .Invoke(main, [row, row.PreviewPath]);
                 Pump();
-                var pin = Descendants<CheckBox>((Panel)dashboard.FindName("BuilderSlots")).Single(box => Equals(box.Tag, OutfitSlot.Base));
+                var pin = Descendants<CheckBox>((Panel)dashboard.FindName("BuilderSlots")).Single(box => box.Name != "ChangePieceChoice" && Equals(box.Tag, OutfitSlot.Base));
                 pin.IsChecked = false; pin.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
                 PickerChoose(dashboard, OutfitSlot.Bottoms, store.GetAll().First(item => OutfitSlots.Resolve(item.Category) == OutfitSlot.Bottoms && item.StyleProfile == GarmentStyleProfile.Casual).Id);
                 PickerChecks(main, dashboard, store, sandbox);
@@ -160,6 +160,10 @@ internal static partial class Program
                 "Personalization restores exactly the pictured proposal without constructor additions");
             var before = draft.Build();
             var shuffle = (Button)dashboard.FindName("ShufflePiecesButton");
+            Require(!shuffle.IsEnabled, "Automatic changes wait for an explicit marked piece");
+            var mark = Descendants<CheckBox>((Panel)dashboard.FindName("BuilderSlots"))
+                .Single(box => box.Name == "ChangePieceChoice" && Equals(box.Tag, OutfitSlot.Base));
+            mark.IsChecked = true; Pump();
             Require(shuffle.IsEnabled, "An unlocked alternative top is offered with " + anchorId + " base");
             shuffle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
             Require(draft.Selected(OutfitSlot.Base)?.Id != before.Items.Single(item => OutfitSlots.Resolve(item.Category) == OutfitSlot.Base).Id,

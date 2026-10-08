@@ -11,6 +11,7 @@ public partial class MainWindow
 
     private void FavoriteItems_Click(object sender, RoutedEventArgs e)
     {
+        LeaveToday();
         _family = null; _favoritesOnly = true; _familyHome = false; _detailsOpen = false;
         ClearFilters_Click(sender, e);
         RefreshFamilies(); ShowNavigationPage();

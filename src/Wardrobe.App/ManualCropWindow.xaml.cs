@@ -16,12 +16,17 @@ public partial class ManualCropWindow : Window
     private readonly int _sourceHeight;
     private int _previewRevision;
     private bool _ready;
+    private readonly string _sourceSha256;
+    private bool _closed;
+    private bool _cleanupRequested;
+    private int _previewsRunning;
 
     public ManualCropWindow(string sourcePath)
     {
         if (string.IsNullOrWhiteSpace(sourcePath)) throw new ArgumentException("La foto local es obligatoria.", nameof(sourcePath));
         _sourcePath = Path.GetFullPath(sourcePath);
         if (!File.Exists(_sourcePath)) throw new FileNotFoundException("No se encontró la foto local.", _sourcePath);
+        _sourceSha256 = StudioPublicationService.Hash(_sourcePath);
 
         InitializeComponent();
         var source = LoadImage(_sourcePath);
@@ -31,6 +36,7 @@ public partial class ManualCropWindow : Window
         _temporaryDirectory = Directory.CreateTempSubdirectory("wardrobe-manual-crop-").FullName;
         _previewTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(180) };
         _previewTimer.Tick += PreviewTimer_Tick;
+        Closed += (_, _) => { _closed = true; _previewRevision++; _previewTimer.Stop(); };
         Loaded += (_, _) =>
         {
             _ready = true;
@@ -43,6 +49,8 @@ public partial class ManualCropWindow : Window
 
     public void CleanupTemporaryFiles()
     {
+        _cleanupRequested = true;
+        if (_previewsRunning > 0) return;
         try { if (Directory.Exists(_temporaryDirectory)) Directory.Delete(_temporaryDirectory, recursive: true); }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
@@ -72,12 +80,16 @@ public partial class ManualCropWindow : Window
 
     private void ApplyButton_Click(object sender, RoutedEventArgs e)
     {
+        if (!SourceIsCurrent())
+        { PreviewStatus.Text = "La original ha cambiado. Cancela y vuelve a abrir el encuadre."; return; }
         ApplyButton.IsEnabled = false;
         _previewTimer.Stop();
         PreviewStatus.Text = "Preparando el ajuste local…";
         var outputExtension = Path.GetExtension(_sourcePath).Equals(".webp", StringComparison.OrdinalIgnoreCase) ? ".webp" : ".jpg";
         var pendingPath = Path.Combine(_temporaryDirectory, $"studio-{Guid.NewGuid():N}{outputExtension}");
         var result = new StudioPhotoProcessor().ProcessManualCrop(_sourcePath, pendingPath, HorizontalSlider.Value, VerticalSlider.Value, ScaleSlider.Value);
+        if (!SourceIsCurrent())
+        { TryDelete(pendingPath); PreviewStatus.Text = "La original ha cambiado durante el encuadre."; ApplyButton.IsEnabled = true; return; }
         if (!result.Success)
         {
             PreviewStatus.Text = "No se pudo preparar el ajuste: " + result.Error;
@@ -92,6 +104,7 @@ public partial class ManualCropWindow : Window
 
     private void SchedulePreview()
     {
+        if (_closed) return;
         _previewRevision++;
         HorizontalValue.Text = $"{HorizontalSlider.Value:P0}";
         VerticalValue.Text = $"{VerticalSlider.Value:P0}";
@@ -110,8 +123,15 @@ public partial class ManualCropWindow : Window
         var horizontal = HorizontalSlider.Value;
         var vertical = VerticalSlider.Value;
         var scale = ScaleSlider.Value;
-        var result = await Task.Run(() => new StudioPhotoProcessor().ProcessManualCrop(_sourcePath, previewPath, horizontal, vertical, scale));
-        if (revision != _previewRevision)
+        _previewsRunning++;
+        StudioPhotoResult result;
+        try { result = await Task.Run(() => new StudioPhotoProcessor().ProcessManualCrop(_sourcePath, previewPath, horizontal, vertical, scale)); }
+        finally
+        {
+            _previewsRunning--;
+            if (_cleanupRequested) CleanupTemporaryFiles();
+        }
+        if (_closed || revision != _previewRevision)
         {
             TryDelete(previewPath);
             return;
@@ -167,5 +187,12 @@ public partial class ManualCropWindow : Window
         try { if (File.Exists(path)) File.Delete(path); }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
+    }
+
+    private bool SourceIsCurrent()
+    {
+        try { return StudioPublicationService.Hash(_sourcePath) == _sourceSha256; }
+        catch (IOException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
     }
 }

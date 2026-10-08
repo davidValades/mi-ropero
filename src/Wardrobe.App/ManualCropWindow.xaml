@@ -125,7 +125,7 @@
         <DockPanel Grid.Row="3" Margin="0,18,0,0">
             <TextBlock Text="Consejo: deja un pequeño borde crema; si el fondo sigue apareciendo, reduce el margen y céntralo sobre la prenda." Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" TextWrapping="Wrap" />
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                <Button Content="Cancelar" Margin="0,0,10,0" Click="CancelButton_Click" />
+                <Button x:Name="CancelButton" Content="Cancelar" Margin="0,0,10,0" Click="CancelButton_Click" />
                 <Button x:Name="ApplyButton" Content="Aplicar a la foto de estudio" Style="{StaticResource PrimaryButton}" Click="ApplyButton_Click" />
             </StackPanel>
         </DockPanel>

@@ -10,6 +10,7 @@ using Microsoft.Win32;
 using Wardrobe.Domain;
 using Wardrobe.Media;
 using Wardrobe.Persistence;
+using Wardrobe.Persistence.Photos;
 using Condition = Wardrobe.Domain.Condition;
 
 namespace Wardrobe.App;
@@ -35,6 +36,7 @@ public partial class MainWindow : Window
         InitializeSidebar(_dataRoot);
         _store = new WardrobeStore(Path.Combine(_dataRoot, "wardrobe.db"));
         _store.Initialize();
+        InitializePhotoPreferences();
         InitializeSynchronization();
         Closed += (_, _) => _syncHttpClient?.Dispose();
         WardrobeSeedData.ImportInto(_store, _photosRoot);
@@ -47,25 +49,20 @@ public partial class MainWindow : Window
         InitializeFeatures();
         LoadCatalog();
         InitializeNavigation();
+        InitializeTodayNavigation();
         ApplyMode();
-        StatusText.Text = "Catálogo listo. Preparando presentación de estudio en segundo plano...";
+        StatusText.Text = "Catálogo listo. Las fotos existentes se conservan sin cambios.";
     }
 
-    private async void Window_Loaded(object sender, RoutedEventArgs e)
+    private void Window_Loaded(object sender, RoutedEventArgs e)
     {
-        _mediaBusy = true;
         try
         {
-            var report = await Task.Run(() => new StudioPhotoProcessor().ProcessLibrary(_photosRoot));
-            if (report.Processed > 0) RefreshPreservingDraft();
-            StatusText.Text = report.Failed == 0
-                ? $"Fotos de estudio listas: {report.Processed} nuevas, {report.Skipped} ya preparadas."
-                : $"Fotos de estudio: {report.Processed} preparadas y {report.Failed} con error.";
-            UpdateReviewState(report.ReviewItems.Count);
+            UpdateReviewState(new StudioReviewStore().Load(_photosRoot).Count);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        { StatusText.Text = "No se pudo preparar alguna foto: " + ex.Message; }
-        finally { _mediaBusy = false; }
+        { StatusText.Text = "No se pudo leer la lista de fotos pendientes: " + ex.Message; }
+        Today_Click(this, e);
     }
 
     private void LoadCatalog()
@@ -77,6 +74,7 @@ public partial class MainWindow : Window
         RefreshFamilies();
         ApplyFilters(retainEdited: true);
         CatalogSummary.Text = $"{_allRows.Count} prendas · datos y fotos guardados en local";
+        if (_todayView is not null) _ = _todayView.CatalogChangedAsync();
     }
 
     private void ApplyFilters(bool retainEdited = false)
@@ -129,6 +127,12 @@ public partial class MainWindow : Window
 
     private void ItemsList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        if (_mediaBusy)
+        {
+            if (ItemsList.SelectedItem is ItemRow busyRow && busyRow.Item.Id != _selectedItem?.Id)
+                ItemsList.SelectedItem = _allRows.FirstOrDefault(row => row.Item.Id == _selectedItem?.Id);
+            return;
+        }
         if (ItemsList.SelectedItem is not ItemRow row) return;
         _selectedItem = row.Item;
         UpdateFavoriteDetail();
@@ -138,13 +142,14 @@ public partial class MainWindow : Window
         if (!_editorOpen) PopulateEditor(row.Item);
         UpdateItemFacts();
         UpdateWearSummary();
-        PhotoSummary.Text = row.PhotoSummary;
+        PhotoSummary.Text = row.PhotoSummary + (row.PhotoNotice is null ? "" : " · " + row.PhotoNotice);
         HeroImage.Source = LoadPreview(row.PreviewPath);
         if (HeroImage.Source is null && row.Photos.Count > 0) PhotoSummary.Text += " · Foto no disponible; puedes revisar las demás en el visor.";
         HeroPhotoButton.IsEnabled = row.Photos.Count > 0;
         PhotoGallery.ItemsSource = row.Photos;
         _paletteColor = null;
         RefreshPalette();
+        UpdateGarmentDetailsTabs();
         StatusText.Text = "";
     }
 
@@ -155,16 +160,29 @@ public partial class MainWindow : Window
         try { item = ReadEditor(); }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or Microsoft.Data.Sqlite.SqliteException)
         { EditorStatus.Text = ex.Message; return; }
+        var focusBeforeSave = Keyboard.FocusedElement;
         _editorBusy = true;
         EditorFields.IsEnabled = EditorCloseButton.IsEnabled = SaveButton.IsEnabled = false;
         EditorStatus.Text = "Guardando ficha y fotografías…";
         var isNew = _editorIsNew;
         var pending = _pendingPhotoPaths.ToArray();
+        DirectoryInfo? photoStage = null;
         try
         {
-            var imported = pending.Length == 0
-                ? GarmentSaveService.Save(_store, item, _photosRoot, pending)
-                : await Task.Run(() => GarmentSaveService.Save(_store, item, _photosRoot, pending));
+            var imported = 0;
+            if (pending.Length == 0) _store.Save(item);
+            else
+            {
+                _mediaBusy = true;
+                photoStage = Directory.CreateTempSubdirectory("wardrobe-photo-review-");
+                EditorStatus.Text = "Preparando la vista previa. Ninguna foto se guarda hasta que la revises…";
+                var prepared = await Task.Run(() => new GarmentPhotoPreparation().Prepare(item.Id, photoStage.FullName, pending, item.Photos));
+                var reviewed = await ReviewPreparedPhotosAsync(prepared);
+                if (reviewed is null)
+                { EditorStatus.Text = "Fotos canceladas. La ficha sigue abierta y no se ha guardado ningún cambio."; return; }
+                imported = await Task.Run(() => GarmentSaveService.SaveReviewed(_store, item, _photosRoot, reviewed));
+            }
+            _mediaBusy = false;
             _retainedAfterEditId = item.Id;
             if (isNew)
             {
@@ -184,8 +202,20 @@ public partial class MainWindow : Window
         }
         finally
         {
+            if (photoStage is not null)
+            {
+                try { photoStage.Delete(recursive: true); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+            _mediaBusy = false;
             _editorBusy = false;
             EditorFields.IsEnabled = EditorCloseButton.IsEnabled = SaveButton.IsEnabled = true;
+            if (_editorOpen)
+            {
+                if (focusBeforeSave is not null) Keyboard.Focus(focusBeforeSave);
+                if (!EditorOverlay.IsKeyboardFocusWithin) BrandBox.Focus();
+            }
         }
     }
 
@@ -212,7 +242,11 @@ public partial class MainWindow : Window
         if (PhotoModalContent.Content is PhotoViewer) return;
         if (PhotoModalContent.Content is WardrobeDashboard dashboard) _dashboardBehindPhoto = dashboard;
         else _focusBeforePhoto = Keyboard.FocusedElement;
-        var viewer = new PhotoViewer(row.Title, row.Photos, selectedPath);
+        var viewer = new PhotoViewer(row.Title, row.Photos, selectedPath, !_editorOpen && _dashboardBehindPhoto is null,
+            _primaryPhotoPreferences.Read(row.Item.Id));
+        viewer.PrimaryPhotoRequested += (_, choice) => SavePrimaryPhoto(viewer, row.Item.Id, choice);
+        viewer.ResetPrimaryPhotoRequested += (_, _) => SavePrimaryPhoto(viewer, row.Item.Id, null);
+        viewer.RemakeRequested += async (_, photo) => await RemakePhotoAsync(row.Item.Id, photo);
         viewer.CloseRequested += ClosePhotos;
         PhotoModalContent.Content = viewer;
         EditorOverlay.IsEnabled = false;
@@ -222,6 +256,8 @@ public partial class MainWindow : Window
 
     private void ClosePhotos(object? sender, EventArgs e)
     {
+        if (PhotoModalContent.Content is PhotoPreparationReview review) { review.Cancel(); return; }
+        if (_mediaBusy) return;
         if (PhotoModalContent.Content is PhotoViewer viewer) viewer.CloseRequested -= ClosePhotos;
         if (_dashboardBehindPhoto is not null)
         {
@@ -255,6 +291,7 @@ public partial class MainWindow : Window
 
     private void AddPhotos_Click(object sender, RoutedEventArgs e)
     {
+        if (_editorBusy || _mediaBusy) return;
         if (!_editorOpen || _editorBusy) return;
         var dialog = new OpenFileDialog
         {
@@ -275,7 +312,7 @@ public partial class MainWindow : Window
     private void ReviewButton_Click(object sender, RoutedEventArgs e)
     {
         var selectedId = _selectedItem?.Id;
-        var reviewWindow = new ReviewWindow(_photosRoot) { Owner = this };
+        var reviewWindow = new ReviewWindow(_photosRoot, _store) { Owner = this };
         reviewWindow.ShowDialog();
         LoadCatalog();
         if (selectedId is not null) SelectItem(selectedId);
@@ -307,6 +344,7 @@ public partial class MainWindow : Window
 
 public sealed class ItemRow : System.ComponentModel.INotifyPropertyChanged
 {
+    private readonly string _photosRoot;
     private bool _isFavorite;
     public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
     public bool IsFavorite
@@ -325,43 +363,67 @@ public sealed class ItemRow : System.ComponentModel.INotifyPropertyChanged
     public ItemRow(ClothingItem item, string photosRoot)
     {
         Item = item;
-        var preview = item.Photos.FirstOrDefault(photo => photo.Role == PhotoRole.Front) ?? item.Photos.FirstOrDefault();
-        if (preview is null)
-        {
-            PreviewPath = null;
-        }
-        else
-        {
-            var sourcePath = Path.Combine(photosRoot, preview.RelativePath.Replace('/', Path.DirectorySeparatorChar));
-            var studioPath = Path.Combine(Path.GetDirectoryName(sourcePath) ?? photosRoot, "studio", Path.GetFileName(sourcePath));
-            PreviewPath = File.Exists(studioPath) ? studioPath : sourcePath;
-        }
+        _photosRoot = photosRoot;
         Title = string.IsNullOrWhiteSpace(item.Brand) ? item.Category : $"{item.Brand} · {item.Category}";
         Subtitle = item.Colors ?? item.Category;
         ConditionLabel = ConditionOptions.LabelFor(item.Condition);
         PhotoSummary = item.Photos.Count == 0 ? "Todavía no hay fotos asignadas." : $"{item.Photos.Count} foto(s) local(es): " + string.Join(", ", item.Photos.Select(photo => photo.Role.ToString().ToLowerInvariant()));
-        Photos = item.Photos.Select(photo => new PhotoCard(photo, photosRoot, item.Id)).ToList();
+        RefreshPhotoPresentation();
+    }
+
+    public void RefreshPhotoPresentation()
+    {
+        var preferences = new PrimaryPhotoPreferencesStore(Path.GetDirectoryName(_photosRoot)!);
+        var choice = preferences.Read(Item.Id);
+        try
+        {
+            var resolved = new PrimaryPhotoResolver(new(_photosRoot), PhotoBitmapLoader.CanLoad).Resolve(Item, _photosRoot, choice);
+            PreviewPath = resolved.DisplayPath; PhotoNotice = resolved.Notice ?? preferences.ReadNotice;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            PreviewPath = null;
+            PhotoNotice = "La foto elegida no está disponible; tu elección se conserva. " + ex.Message;
+            try { PreviewPath = new PrimaryPhotoResolver(new(_photosRoot), PhotoBitmapLoader.CanLoad).Resolve(Item, _photosRoot, null).DisplayPath; }
+            catch (Exception fallbackError) when (fallbackError is IOException or UnauthorizedAccessException) { }
+        }
+        Photos = Item.Photos.Select(photo => new PhotoCard(photo, _photosRoot, Item.Id,
+            choice?.RelativePath.Equals(photo.RelativePath, StringComparison.OrdinalIgnoreCase) == true ? choice.Variant : PhotoVariant.Studio)).ToList();
+        foreach (var name in new[] { nameof(PreviewPath), nameof(Photos), nameof(PhotoNotice) })
+            PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(name));
     }
 
     public ClothingItem Item { get; }
-    public string? PreviewPath { get; }
+    public string? PreviewPath { get; private set; }
+    public string? PhotoNotice { get; private set; }
     public string Title { get; }
     public string Subtitle { get; }
     public string ConditionLabel { get; }
     public string PhotoSummary { get; }
-    public IReadOnlyList<PhotoCard> Photos { get; }
+    public IReadOnlyList<PhotoCard> Photos { get; private set; } = [];
     public string SearchText => $"{Item.Id} {Item.Category} {Item.Brand} {Item.Model} {Item.Colors} {Item.Uses}";
 }
 
 public sealed class PhotoCard
 {
-    public PhotoCard(ClothingPhoto photo, string photosRoot, string itemId)
+    public PhotoCard(ClothingPhoto photo, string photosRoot, string itemId, PhotoVariant preferredVariant = PhotoVariant.Studio)
     {
+        Photo = photo;
+        ItemId = itemId;
         var sourcePath = Path.Combine(photosRoot, photo.RelativePath.Replace('/', Path.DirectorySeparatorChar));
         var studioPath = Path.Combine(Path.GetDirectoryName(sourcePath) ?? photosRoot, "studio", Path.GetFileName(sourcePath));
-        DisplayPath = File.Exists(studioPath) ? studioPath : sourcePath;
         OriginalPath = sourcePath;
         StudioPath = studioPath;
+        try
+        {
+            PrimaryPhotoPreferencesStoreForApp.ValidatePhotoPaths(photosRoot, photo.RelativePath, itemId);
+            OriginalAvailable = File.Exists(sourcePath) && PhotoBitmapLoader.CanLoad(sourcePath);
+            StudioAvailable = File.Exists(studioPath) && new StudioApprovalStore(photosRoot).GetStatus(photo.RelativePath,
+                StudioPublicationService.Hash(studioPath)) is StudioApprovalStatus.Approved or StudioApprovalStatus.LegacyApproved && PhotoBitmapLoader.CanLoad(studioPath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        DisplayPath = preferredVariant == PhotoVariant.Original && OriginalAvailable ? sourcePath :
+            StudioAvailable ? studioPath : OriginalAvailable ? sourcePath : "";
         RoleLabel = photo.Role switch
         {
             PhotoRole.Front => "Frontal",
@@ -372,16 +434,27 @@ public sealed class PhotoCard
     }
 
     public string DisplayPath { get; }
+    public string ItemId { get; }
+    public bool OriginalAvailable { get; }
+    public bool StudioAvailable { get; }
+    public ClothingPhoto Photo { get; }
     public string OriginalPath { get; }
     public string StudioPath { get; }
     public string RoleLabel { get; }
 }
 
-public sealed class SuggestionRow
+public sealed class SuggestionRow : System.ComponentModel.INotifyPropertyChanged
 {
+    public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
     public SuggestionRow(OutfitSuggestion suggestion, string photosRoot)
     {
         Row = new ItemRow(suggestion.Item, photosRoot);
+        Row.PropertyChanged += (_, changed) =>
+        {
+            if (changed.PropertyName != nameof(ItemRow.PreviewPath)) return;
+            PropertyChanged?.Invoke(this, new(nameof(PreviewPath)));
+            PropertyChanged?.Invoke(this, new(nameof(HasPhoto)));
+        };
         Title = string.IsNullOrWhiteSpace(suggestion.Item.Brand)
             ? suggestion.Item.Category
             : $"{suggestion.Item.Brand} · {suggestion.Item.Category}";

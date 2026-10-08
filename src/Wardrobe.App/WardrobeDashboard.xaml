@@ -105,6 +105,8 @@
                         <WrapPanel x:Name="BuilderSlots" />
                         <TextBlock x:Name="BuilderSummary" Margin="0,4,0,8" />
                         <Button x:Name="ShufflePiecesButton" Content="Cambiar piezas no fijadas" Click="ShufflePieces_Click" HorizontalAlignment="Left" />
+                        <ComboBox x:Name="BuilderPaletteBox" Width="180" HorizontalAlignment="Left" DisplayMemberPath="Label" SelectedValuePath="Value" SelectionChanged="BuilderPalette_Changed" AutomationProperties.Name="Forma de combinar" Margin="0,8,0,8"/>
+                        <TextBlock Text="Fácil: neutros · Tonal: tonos cercanos · Contraste: un acento. Marca solo las piezas que quieres variar." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,8"/>
                         <Button Content="Ver propuestas completas" Click="ViewInspiration_Click" HorizontalAlignment="Left" Style="{StaticResource QuietButton}" />
                         </StackPanel>
                         </ScrollViewer>

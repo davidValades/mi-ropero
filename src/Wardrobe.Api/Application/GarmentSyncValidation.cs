@@ -19,4 +19,12 @@ public static class GarmentSyncValidation
             wear.IsDeleted != (operation.Kind == SyncOperationKind.Delete))
             throw new ArgumentException("El uso no coincide con su identidad o estado.");
     }
+
+    public static void ValidateWearUndoIdentity(SyncOperation operation, WearUndoSnapshot undo)
+    {
+        if (operation.EntityKind != SyncEntityKind.Wear || operation.Kind != SyncOperationKind.UndoWear ||
+            string.IsNullOrWhiteSpace(undo.ItemId) || undo.Date == default || undo.OriginalOperationId == Guid.Empty ||
+            operation.EntityId != $"{undo.ItemId}|{undo.Date:yyyy-MM-dd}")
+            throw new ArgumentException("Deshacer no coincide con su uso original.");
+    }
 }

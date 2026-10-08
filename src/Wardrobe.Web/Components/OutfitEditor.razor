@@ -2,7 +2,7 @@
 @using Microsoft.JSInterop
 @inject IJSRuntime Javascript
 @implements IAsyncDisposable
-<NavigationLock ConfirmExternalNavigation="@_session.IsDirty" OnBeforeInternalNavigation="BeforeNavigationAsync" />
+<NavigationLock ConfirmExternalNavigation="@(Busy || _session.IsDirty)" OnBeforeInternalNavigation="BeforeNavigationAsync" />
 <div class="outfit-editor" id="@(IdPrefix + "-editor")" tabindex="-1">
     <DiscardChangesGuard @ref="_guard" HasChanges="@_session.IsDirty" />
     @if (!_session.CanEdit) { <p class="notice notice-error">@string.Join(" ", _session.Issues)</p><a class="button button-primary" href="/crear-outfit">Crear otro conjunto</a> }
@@ -14,6 +14,9 @@
     else if (_session.Composer is { } composer)
     {
         <div class="editor-heading"><h3>@(_session.Mode == OutfitEditMode.Edit ? "Editar outfit" : "Tu outfit")</h3></div>
+        @if (AllowWearToday)
+        { <OutfitWearAction ItemIds="_session.IntendedIds" IdPrefix="@(IdPrefix + "-wear")" Disabled="_saving" OnBusyChanged="WearBusyChanged" OnChanged="OnWearChanged" /> }
+        <fieldset class="editor-mutation-controls" disabled="@Busy">
         <div class="occasion-controls">
             <span class="control-caption">Ocasión</span>
             <div class="strategy-filters" role="group" aria-label="Ocasión">
@@ -73,7 +76,7 @@
         @if (_editing is { } editing) { <OutfitPiecePicker @key="editing" Session="_session" Slot="editing" IdPrefix="@IdPrefix" OnSelect="id => Choose(editing, id)" OnCancel="ClosePicker" /> }
         <form class="outfit-save-form editor-save" @onsubmit="SaveAsync" @onsubmit:preventDefault="true">
             <label for="@(IdPrefix + "-outfit-name")">Nombre del outfit</label>
-            <input id="@(IdPrefix + "-outfit-name")" @bind="_session.Name" @bind:event="oninput" placeholder="Ponle un nombre" required disabled="@_saving" />
+            <input id="@(IdPrefix + "-outfit-name")" value="@_session.Name" @oninput="ChangeName" placeholder="Ponle un nombre" required disabled="@Busy" />
             <button type="submit" class="button button-primary" disabled="@(_saving || string.IsNullOrWhiteSpace(_session.Name) || !composer.Build().IsComplete || _session.Issues.Count > 0)">@(_saving ? "Guardando…" : _session.Mode == OutfitEditMode.Edit ? "Guardar cambios" : "Guardar outfit")</button>
             @if (!composer.Build().IsComplete)
             { <button type="button" class="button button-quiet" disabled="@(_saving || string.IsNullOrWhiteSpace(_session.Name) || composer.Build().Items.Count == 0 || _session.Issues.Count > 0)" @onclick="SaveDraftAsync">Guardar borrador</button> }
@@ -91,6 +94,7 @@
             </div>
             @if (_message is not null) { <p class="notice @(_error ? "notice-error" : "notice-success")" role="status">@_message</p> }
         </div>
+        </fieldset>
     }
 </div>
 @code {
@@ -99,15 +103,19 @@
     [Parameter] public EventCallback<OutfitSnapshot> OnSaved { get; set; }
     [Parameter] public EventCallback OnCancel { get; set; }
     [Parameter] public EventCallback OnLeavePrompted { get; set; }
+    [Parameter] public bool AllowWearToday { get; set; }
+    [Parameter] public EventCallback OnWearChanged { get; set; }
+    [Parameter] public EventCallback<bool> OnBusyChanged { get; set; }
     private OutfitEditorSession _session = default!;
     private OutfitEditorSession? _input;
     private DiscardChangesGuard? _guard;
     private OutfitSlot? _editing;
     private string? _message;
     private string? _pendingFocus;
-    private bool _error, _saving, _changed;
+    private bool _error, _saving, _changed, _wearBusy;
+    private bool Busy => _saving || _wearBusy;
     private IReadOnlyList<GarmentSnapshot> RepairCandidates => Wardrobe.Local.Garments.Values.Where(g => _session.RequiredRepairGroup is null || OutfitSlots.Resolve(g.Category) == _session.RequiredRepairGroup).ToArray();
-    protected override void OnParametersSet() { if (!ReferenceEquals(_input, Session)) { _input = Session; _session = Session; _editing = null; _message = null; _changed = false; } }
+    protected override void OnParametersSet() { if (!Busy && !ReferenceEquals(_input, Session)) { _input = Session; _session = Session; _editing = null; _message = null; _changed = false; } }
     [Parameter] public bool AutoFocus { get; set; } = true;
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -118,15 +126,17 @@
     public async ValueTask DisposeAsync() => await Javascript.InvokeVoidAsync("wardrobeUi.releaseCombinationBar", IdPrefix + "-editor");
     public async Task<bool> RequestLeaveAsync()
     {
-        if (_saving) return false;
+        if (_saving || _wearBusy) return false;
         if (_session.IsDirty) await OnLeavePrompted.InvokeAsync();
         return await (_guard?.ConfirmLeaveAsync() ?? Task.FromResult(!_session.IsDirty));
     }
     private async Task BeforeNavigationAsync(LocationChangingContext context) { if (!await RequestLeaveAsync()) context.PreventNavigation(); }
-    private void PrepareMode(PaletteIntent intent) { _session.SelectVariationStyle(intent); _message = null; }
-    private void ToggleChange(OutfitSlot slot) { _session.SetChangeSelected(slot, !_session.ChangeSlots.Contains(slot)); _message = null; }
+    private void PrepareMode(PaletteIntent intent) { if (Busy) return; _session.SelectVariationStyle(intent); _message = null; }
+    private void ChangeName(ChangeEventArgs args) { if (!Busy) _session.Name = args.Value?.ToString() ?? ""; }
+    private void ToggleChange(OutfitSlot slot) { if (Busy) return; _session.SetChangeSelected(slot, !_session.ChangeSlots.Contains(slot)); _message = null; }
     private void SelectAll()
     {
+        if (Busy) return;
         if (_session.Composer!.ActiveSlots.Where(_session.CanSelectChange).All(_session.ChangeSlots.Contains))
             foreach (var slot in _session.ChangeSlots) _session.SetChangeSelected(slot, false);
         else _session.SelectAllChanges();
@@ -138,15 +148,16 @@
         1 => "Cambiar solo " + OutfitPiecePicker.Label(_session.ChangeSlots.Single()).ToLowerInvariant(),
         _ => $"Cambiar {_session.ChangeSlots.Count} prendas"
     };
-    private void Occasion(OutfitOccasion occasion) { _session.SetOccasion(occasion); _message = null; _error = false; }
+    private void Occasion(OutfitOccasion occasion) { if (Busy) return; _session.SetOccasion(occasion); _message = null; _error = false; }
     private static string PieceLabel(GarmentSnapshot? item, OutfitSlot slot) => item is null
         ? slot == OutfitSlot.Outerwear ? "Sin abrigo" : "Elige una pieza"
         : !string.IsNullOrWhiteSpace(item.Model) ? item.Model : string.Join(" · ", new[] { item.Category, item.Brand }.Where(s => !string.IsNullOrWhiteSpace(s)));
-    private void Edit(OutfitSlot slot) { _editing = slot; _message = null; _pendingFocus = IdPrefix + "-picker"; }
-    private void ClosePicker() { if (_editing is { } slot) _pendingFocus = $"{IdPrefix}-piece-{OutfitPiecePicker.Key(slot)}"; _editing = null; }
-    private void Choose(OutfitSlot slot, string? id) { _session.Choose(slot, id); _editing = null; _message = null; _pendingFocus = $"{IdPrefix}-piece-{OutfitPiecePicker.Key(slot)}"; }
+    private void Edit(OutfitSlot slot) { if (Busy) return; _editing = slot; _message = null; _pendingFocus = IdPrefix + "-picker"; }
+    private void ClosePicker() { if (Busy) return; if (_editing is { } slot) _pendingFocus = $"{IdPrefix}-piece-{OutfitPiecePicker.Key(slot)}"; _editing = null; }
+    private void Choose(OutfitSlot slot, string? id) { if (Busy) return; _session.Choose(slot, id); _editing = null; _message = null; _pendingFocus = $"{IdPrefix}-piece-{OutfitPiecePicker.Key(slot)}"; }
     private void Shuffle()
     {
+        if (Busy) return;
         _editing = null; _error = false;
         _message = _session.ChangeSelected() == 0
             ? $"No hay otra combinación disponible dentro de {OutfitPiecePicker.StyleLabel(_session.VariationStyle)}. Prueba otro modo o marca otra prenda; las demás siguen fijas."
@@ -154,22 +165,30 @@
     }
     private void Undo()
     {
+        if (Busy) return;
         _error = false; _editing = null;
         _message = _session.UndoVariation() ? "Último cambio deshecho." : "No se puede recuperar esa propuesta; alguna prenda ya no está disponible.";
         _pendingFocus = IdPrefix + "-mode";
     }
-    private void Repair(GarmentSnapshot item) { _session.RepairBase(item.Id); _pendingFocus = IdPrefix + "-editor"; }
+    private void Repair(GarmentSnapshot item) { if (Busy) return; _session.RepairBase(item.Id); _pendingFocus = IdPrefix + "-editor"; }
     private Task SaveAsync() => SaveCoreAsync(false);
     private Task SaveDraftAsync() => SaveCoreAsync(true);
     private async Task SaveCoreAsync(bool draft)
     {
-        if (_saving) return;
+        if (_saving || _wearBusy) return;
         _saving = true; _message = null; _error = false; _changed = false;
+        await OnBusyChanged.InvokeAsync(Busy);
         try { var saved = draft ? await Wardrobe.SaveDraftAsync(_session, CancellationToken.None) : await Wardrobe.SaveOutfitAsync(_session, CancellationToken.None); _message = (draft ? "Borrador guardado" : "Outfit guardado") + " en este dispositivo. Pendiente de sincronización."; await OnSaved.InvokeAsync(saved); }
         catch (OutfitChangedException error) { _changed = true; _error = true; _message = error.Message; }
         catch (Exception error) { _error = true; _message = error.Message; }
-        finally { _saving = false; }
+        finally { _saving = false; await OnBusyChanged.InvokeAsync(Busy); }
     }
     private async Task ReloadAsync() { if (await RequestLeaveAsync()) { await Wardrobe.LoadAsync(CancellationToken.None); _session.Reload(Wardrobe.Local); _changed = false; _message = null; } }
-    private async Task SaveCopyAsync() { _session = _session.CopyDraft(); await SaveAsync(); }
+    private async Task SaveCopyAsync() { if (Busy) return; _session = _session.CopyDraft(); await SaveAsync(); }
+    private async Task WearBusyChanged(bool value)
+    {
+        _wearBusy = value;
+        if (!value) OnParametersSet();
+        await OnBusyChanged.InvokeAsync(Busy);
+    }
 }

@@ -1,0 +1,16 @@
+<UserControl x:Class="Wardrobe.App.PreferencesView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+ <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="24">
+  <Button x:Name="ClosePreferencesButton" Content="← Volver" Click="Close_Click" HorizontalAlignment="Left"/>
+  <TextBlock Text="A tu manera" FontSize="27" FontWeight="SemiBold" Margin="0,18,0,8"/>
+  <TextBlock Text="Valores iniciales para este ordenador. No cambian tus prendas ni se sincronizan." Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,20"/>
+  <TextBlock Text="Ocasión predeterminada" Margin="0,0,0,8"/>
+  <ComboBox x:Name="DefaultOccasionBox" DisplayMemberPath="Label" SelectedValuePath="Value" MaxWidth="380" HorizontalAlignment="Stretch" AutomationProperties.Name="Ocasión predeterminada"/>
+  <TextBlock Text="Sin una preferencia guardada, la ocasión se adapta a tu prenda base. Al guardarla aquí, tendrá prioridad." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="0,8,0,0"/>
+  <TextBlock Text="Cómo combinar" Margin="0,20,0,8"/>
+  <ComboBox x:Name="DefaultPaletteBox" DisplayMemberPath="Label" SelectedValuePath="Value" MaxWidth="380" HorizontalAlignment="Stretch" AutomationProperties.Name="Modo cromático predeterminado"/>
+  <TextBlock Text="Fácil: equilibrio con neutros. Tonal: tonos cercanos. Contraste: un acento de color." Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,10,0,20"/>
+  <WrapPanel><Button x:Name="SavePreferencesButton" Content="Guardar preferencias" Click="Save_Click" Margin="0,0,8,8"/><Button Content="Restablecer" Click="Reset_Click" Margin="0,0,0,8"/></WrapPanel>
+  <TextBlock x:Name="PreferencesStatus" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" Margin="0,10,0,10"/>
+  <TextBlock Text="Tu ciudad o ubicación se cambia en la tarjeta del tiempo de Hoy." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}"/>
+ </StackPanel></ScrollViewer>
+</UserControl>

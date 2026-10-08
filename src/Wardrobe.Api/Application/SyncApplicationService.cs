@@ -6,7 +6,7 @@ using Wardrobe.Contracts;
 
 namespace Wardrobe.Api.Application;
 
-public sealed class SyncApplicationService(WardrobeDbContext db, IClock clock, IBlobStore blobs, WardrobeCalendarSettings? calendarSettings = null)
+public sealed partial class SyncApplicationService(WardrobeDbContext db, IClock clock, IBlobStore blobs, WardrobeCalendarSettings? calendarSettings = null)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private readonly WardrobeCalendarSettings _calendar = calendarSettings ?? new();
@@ -20,6 +20,22 @@ public sealed class SyncApplicationService(WardrobeDbContext db, IClock clock, I
         ArgumentNullException.ThrowIfNull(request);
         await EnsureAuthorizedDeviceAsync(ownerId, deviceId, cancellationToken);
 
+        try
+        {
+            return await PushTransactionAsync(ownerId, deviceId, request, cancellationToken);
+        }
+        catch (Exception exception) when (SyncWriteContentionException.IsWriteContention(exception))
+        {
+            // Transaction disposal rolls back the entire batch before this catch.
+            // No successful receipt escapes an aborted transaction.
+            db.ChangeTracker.Clear();
+            throw new SyncWriteContentionException(exception);
+        }
+    }
+
+    private async Task<IReadOnlyList<SyncOperationReceipt>> PushTransactionAsync(
+        Guid ownerId, Guid deviceId, SyncPushRequest request, CancellationToken cancellationToken)
+    {
         var receipts = new List<SyncOperationReceipt>();
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         foreach (var operation in request.Operations)
@@ -90,6 +106,12 @@ public sealed class SyncApplicationService(WardrobeDbContext db, IClock clock, I
         CancellationToken cancellationToken)
     {
         ValidateOperationIdentity(deviceId, operation);
+        if (operation.Kind == SyncOperationKind.UndoWear)
+        {
+            if (operation.EntityKind != SyncEntityKind.Wear)
+                throw new OperationRejectedException("invalid_operation");
+            return await ApplyWearUndoAsync(ownerId, deviceId, operation, cancellationToken);
+        }
         await ValidatePayloadAndMediaAsync(ownerId, operation, cancellationToken);
 
         var state = await db.EntityStates.SingleOrDefaultAsync(candidate =>
