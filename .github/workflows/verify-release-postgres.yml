@@ -1,0 +1,50 @@
+name: Verify release PostgreSQL safety
+
+on:
+  push:
+    branches: [release/verify-postgres-d3bcf2e]
+
+permissions:
+  contents: read
+
+jobs:
+  verify-postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17@sha256:ae69c452f483507a6b99fb654cf93aad7fe156ffd2c56247707eef4e36d3c12b
+        env:
+          POSTGRES_USER: wardrobe_test
+          POSTGRES_PASSWORD: synthetic_only_ci
+          POSTGRES_DB: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd 'pg_isready -U wardrobe_test -d postgres'
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      WARDROBE_TEST_POSTGRES: Host=127.0.0.1;Port=5432;Database=postgres;Username=wardrobe_test;Password=synthetic_only_ci
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Prove the old Delete violates preservation (RED)
+        shell: bash
+        run: |
+          set +e
+          WARDROBE_TEST_UNSAFE_UNDO=1 dotnet test tests/Wardrobe.Postgres.Tests -c Release --filter FullyQualifiedName~StaleUndoCannotDeleteRemoteRecreatedWear --logger trx --results-directory artifacts/postgres-red > postgres-red.log 2>&1
+          result=$?
+          set -e
+          tail -n 25 postgres-red.log
+          test "$result" -ne 0
+          grep -q 'Assert.False() Failure' postgres-red.log
+      - name: Verify protected undo and rollback (GREEN)
+        run: dotnet test tests/Wardrobe.Postgres.Tests -c Release --logger trx --results-directory artifacts/postgres-green
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: release-postgres-verification
+          path: |
+            artifacts/postgres-*
+            postgres-red.log
