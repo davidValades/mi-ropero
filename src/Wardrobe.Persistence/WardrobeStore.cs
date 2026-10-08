@@ -64,6 +64,10 @@ public sealed partial class WardrobeStore
         using var connection = OpenConnection();
         using var transaction = connection.BeginTransaction();
 
+        var existing = LoadItem(connection, transaction, item.Id, includeDeleted: true);
+        if (existing?.Laundry is not null)
+            item = CatalogSnapshotMapper.ToClothingItem(CatalogSnapshotMapper.ToGarment(item, false, null, 0) with {
+                Laundry = existing.Laundry, Availability = existing.Availability });
         WriteItem(connection, transaction, item);
         var deletedAtUtc = GetDeletedAtUtc(connection, transaction, item.Id);
         var isDeleted = deletedAtUtc is not null;
@@ -253,7 +257,8 @@ public sealed partial class WardrobeStore
         using var connection = OpenConnection();
         using var transaction = connection.BeginTransaction();
         var pending = LocalSyncJournal.GetPending(connection, transaction).SingleOrDefault(candidate => candidate.Operation.OperationId == receipt.OperationId);
-        if (pending is null || pending.Operation.DeviceId == Guid.Empty ||
+        if (pending is null || pending.Operation.Kind is SyncOperationKind.WearWithLaundry or SyncOperationKind.SetLaundryAvailability ||
+            pending.Operation.DeviceId == Guid.Empty ||
             !Enum.IsDefined(pending.Operation.EntityKind) || !Enum.IsDefined(pending.Operation.Kind) ||
             string.IsNullOrWhiteSpace(pending.Operation.EntityId) || pending.Operation.BaseVersion < 0)
             return null;

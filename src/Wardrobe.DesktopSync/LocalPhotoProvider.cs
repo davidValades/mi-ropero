@@ -29,7 +29,7 @@ public sealed class LocalPhotoProvider
     {
         ArgumentNullException.ThrowIfNull(pending);
         cancellationToken.ThrowIfCancellationRequested();
-        if (pending.Operation.EntityKind != SyncEntityKind.Garment)
+        if (pending.Operation.EntityKind != SyncEntityKind.Garment || pending.Operation.Kind == SyncOperationKind.SetLaundryAvailability)
             return new PreparedDesktopOperation(pending.Operation, []);
 
         var snapshot = CatalogSnapshotMapper.Deserialize<GarmentSnapshot>(pending.Operation.PayloadJson);

@@ -12,6 +12,7 @@ public sealed record DesktopMediaUpload(string Sha256, string ContentType, Strea
 
 public interface ICloudWardrobeClient
 {
+    Task<SyncCapabilities> GetCapabilitiesAsync(CancellationToken cancellationToken) => Task.FromResult(new SyncCapabilities(1, 0));
     Task UploadIfMissingAsync(DesktopMediaUpload upload, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<SyncOperationReceipt>> PushAsync(SyncPushRequest request, CancellationToken cancellationToken);

@@ -1,5 +1,6 @@
 using Wardrobe.Contracts;
 using Wardrobe.Persistence;
+using Wardrobe.Persistence.Sync;
 using System.Text.Json;
 
 namespace Wardrobe.DesktopSync;
@@ -29,6 +30,10 @@ public sealed class DesktopSyncCoordinator
     public async Task<DesktopSyncResult> SynchronizeAsync(CancellationToken cancellationToken, IProgress<MigrationProgress>? progress = null)
     {
         var pending = _store.GetPendingSyncOperations();
+        if (pending.Any(p => p.Operation.Kind is SyncOperationKind.WearWithLaundry or SyncOperationKind.SetLaundryAvailability) &&
+            (await _client.GetCapabilitiesAsync(cancellationToken)).OutfitLaundryProtocol < 1)
+            return new(_store.GetLocalSyncState().Cursor, pending.Count, null,
+                ["Actualiza la conexión para sincronizar el lavado; tus cambios locales siguen guardados."]);
         var prepared = new List<SyncOperation>();
         var receipts = new List<SyncOperationReceipt>();
         var uploaded = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -43,32 +48,37 @@ public sealed class DesktopSyncCoordinator
             progress?.Report(new MigrationProgress("Cambios confirmados", confirmed, pending.Count, bytesProcessed));
             prepared.Clear();
         }
-        foreach (var operation in pending)
+        foreach (var unit in PrepareUnits(pending))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var withMedia = await _photos.PrepareAsync(operation, cancellationToken);
-            try
+            var preparedUnit = new List<SyncOperation>();
+            foreach (var operation in unit)
             {
-                foreach (var upload in withMedia.MediaUploads)
+                var withMedia = await _photos.PrepareAsync(operation, cancellationToken);
+                try
                 {
-                    if (uploaded.Contains(upload.Sha256)) continue;
-                    var bytes = upload.Content.CanSeek ? upload.Content.Length : 0;
-                    progress?.Report(new MigrationProgress($"Enviando foto de {operation.Operation.EntityId}", confirmed, pending.Count, bytesProcessed));
-                    await _client.UploadIfMissingAsync(upload, cancellationToken);
-                    uploaded.Add(upload.Sha256);
-                    bytesProcessed += bytes;
+                    foreach (var upload in withMedia.MediaUploads)
+                    {
+                        if (uploaded.Contains(upload.Sha256)) continue;
+                        var bytes = upload.Content.CanSeek ? upload.Content.Length : 0;
+                        progress?.Report(new MigrationProgress($"Enviando foto de {operation.Operation.EntityId}", confirmed, pending.Count, bytesProcessed));
+                        await _client.UploadIfMissingAsync(upload, cancellationToken);
+                        uploaded.Add(upload.Sha256);
+                        bytesProcessed += bytes;
+                    }
                 }
+                finally
+                {
+                    foreach (var upload in withMedia.MediaUploads) await upload.Content.DisposeAsync();
+                }
+                preparedUnit.Add(withMedia.Operation);
             }
-            finally
-            {
-                foreach (var upload in withMedia.MediaUploads) await upload.Content.DisposeAsync();
-            }
-            if (prepared.Count > 0 && JsonSerializer.SerializeToUtf8Bytes(
-                new SyncPushRequest(prepared.Append(withMedia.Operation).ToArray()), JsonSerializerOptions.Web).Length > 2 * 1024 * 1024)
+            if (preparedUnit.Count > 100 || RequestBytes(preparedUnit) > 2 * 1024 * 1024)
+                throw new InvalidOperationException("Un grupo de modificaciones supera el tamaño permitido; los datos locales se conservan.");
+            if (prepared.Count > 0 && (prepared.Count + preparedUnit.Count > 100 ||
+                RequestBytes(prepared.Concat(preparedUnit).ToArray()) > 2 * 1024 * 1024))
                 await FlushAsync();
-            if (JsonSerializer.SerializeToUtf8Bytes(new SyncPushRequest([withMedia.Operation]), JsonSerializerOptions.Web).Length > 2 * 1024 * 1024)
-                throw new InvalidOperationException("Una modificación supera el tamaño permitido por el servidor; los datos locales se conservan.");
-            prepared.Add(withMedia.Operation);
+            prepared.AddRange(preparedUnit);
             if (prepared.Count == 100) await FlushAsync();
         }
         await FlushAsync();
@@ -86,6 +96,36 @@ public sealed class DesktopSyncCoordinator
             _store.GetPendingSyncOperations().Count,
             errors.Length == 0 ? _timeProvider.GetUtcNow() : null,
             errors);
+    }
+
+    private static int RequestBytes(IReadOnlyList<SyncOperation> operations) =>
+        JsonSerializer.SerializeToUtf8Bytes(new SyncPushRequest(operations), JsonSerializerOptions.Web).Length;
+
+    private static IReadOnlyList<IReadOnlyList<PendingSyncOperation>> PrepareUnits(IReadOnlyList<PendingSyncOperation> pending)
+    {
+        var units = new List<IReadOnlyList<PendingSyncOperation>>();
+        for (var index = 0; index < pending.Count;)
+        {
+            if (pending[index].Operation.Kind != SyncOperationKind.WearWithLaundry)
+            { units.Add([pending[index++]]); continue; }
+            var payload = JsonSerializer.Deserialize<WearWithLaundrySnapshot>(pending[index].Operation.PayloadJson, JsonSerializerOptions.Web)
+                ?? throw new InvalidOperationException("El grupo de lavado necesita revisión.");
+            var members = new List<PendingSyncOperation>();
+            while (index < pending.Count && pending[index].Operation.Kind == SyncOperationKind.WearWithLaundry)
+            {
+                var next = JsonSerializer.Deserialize<WearWithLaundrySnapshot>(pending[index].Operation.PayloadJson, JsonSerializerOptions.Web);
+                if (next?.GroupId != payload.GroupId) break;
+                if (next.GroupOperationIds is null || payload.GroupOperationIds is null ||
+                    !next.GroupOperationIds.SequenceEqual(payload.GroupOperationIds))
+                    throw new InvalidOperationException("El grupo de lavado necesita revisión; los datos locales se conservan.");
+                members.Add(pending[index++]);
+            }
+            if (payload.GroupId == Guid.Empty || payload.GroupOperationIds is null ||
+                !payload.GroupOperationIds.Order().SequenceEqual(members.Select(m => m.Operation.OperationId).Order()))
+                throw new InvalidOperationException("El grupo de lavado está incompleto; los datos locales se conservan.");
+            units.Add(members);
+        }
+        return units;
     }
 
     private async Task<IReadOnlyList<SyncOperationReceipt>> PushBatchAsync(IReadOnlyList<SyncOperation> prepared, CancellationToken cancellationToken)
