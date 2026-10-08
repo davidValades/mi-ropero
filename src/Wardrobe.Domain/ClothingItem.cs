@@ -27,6 +27,7 @@ public sealed class ClothingItem
     public Condition Condition { get; private set; }
     public string? Notes { get; set; }
     public Availability Availability { get; set; } = Availability.Available;
+    public LaundryHold? Laundry { get; set; }
     public SleeveLength SleeveLength { get; set; } = SleeveLength.Unknown;
     public GarmentStyleProfile StyleProfile { get; private set; } = GarmentStyleProfile.Unknown;
     public List<ClothingPhoto> Photos { get; } = [];

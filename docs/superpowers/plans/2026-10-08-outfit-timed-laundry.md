@@ -38,7 +38,7 @@ Crear `src/Wardrobe.Contracts/LaundryContracts.cs`; añadir `LaundryHold? Laundr
 
 `SyncCapabilities(int WearUndoProtocol, int OutfitLaundryProtocol)` y `GetCapabilitiesAsync(CancellationToken)` se añaden a ambos clientes API. `/health` conserva wearUndoProtocol=1 y añade outfitLaundryProtocol=1. La cola nueva puede guardarse offline pero solo se envía con capacidad 1. Estado incompatibilidad: `Actualiza la conexión para sincronizar el lavado`; intención permanece pendiente.
 
-### Tarea 1: Política, contratos y persistencia local aditiva
+### Task 1: Política, contratos y persistencia local aditiva
 
 **Files:** Crear los cuatro archivos compartidos anteriores. Modificar `CatalogContracts.cs`, `SyncContracts.cs`, `ClothingItem.cs`, `WardrobeStore.cs`, `WardrobeStore.Features.cs`, `Persistence/Sync/CatalogSnapshotMapper.cs`. Crear `src/Wardrobe.Persistence/WardrobeStore.Laundry.cs`, `tests/Wardrobe.Domain.Tests/LaundryPolicyTests.cs`, `LaundryPersistenceTests.cs`, `tests/Wardrobe.Contracts.Tests/LaundryContractTests.cs`.
 
@@ -58,7 +58,7 @@ Assert.Equal(Availability.Repair, LaundryPolicy.EffectiveAvailability(Availabili
 - [ ] Repetir las pruebas y suites Domain/Contracts completas; exigir GREEN y round-trip SQLite/JSON con hold intacto.
 - [ ] Commit solo archivos de esta tarea: `feat: persist source-bound timed laundry`.
 
-### Tarea 2: Aplicación atómica y compatibilidad del servidor
+### Task 2: Aplicación atómica y compatibilidad del servidor
 
 **Files:** Crear `src/Wardrobe.Api/Application/SyncApplicationService.Laundry.cs`; modificar `SyncApplicationService.cs`, `GarmentSyncValidation.cs`, `Program.cs`. Crear `tests/Wardrobe.Api.Tests/OutfitLaundrySyncTests.cs` y `LaundryCompatibilityTests.cs`. Crear en esta rama `tests/Wardrobe.Postgres.Tests/Wardrobe.Postgres.Tests.csproj`, `PostgresLaundryFixture.cs` y `OutfitLaundryConcurrencyTests.cs`, sin reutilizar a ciegas archivos no confirmados del worktree anterior.
 
@@ -74,7 +74,7 @@ Assert.Equal(Availability.Repair, LaundryPolicy.EffectiveAvailability(Availabili
 - [ ] Añadir `ConcurrentGroupsOnlyOneCanWin`, `ExpiryAndManualRepairNeverLoseRepair` y `GroupFaultRollsBackEveryWearAndHold` en PostgreSQL real de pruebas. Fixture acepta exclusivamente loopback, crea una base temporal con nombre validado y ejecuta el modelo EF del producto; nunca usa la cadena de producción. Ejecutar `dotnet test tests/Wardrobe.Postgres.Tests/Wardrobe.Postgres.Tests.csproj -c Release` con conexión local: GREEN sin skips y ausencia de filas parciales. Si no hay runtime local, usar servicio PostgreSQL efímero en CI solo con autorización de ese paso; no sustituir la evidencia concurrente por SQLite.
 - [ ] Ejecutar API completa y las regresiones de wear/metadata; commit `feat: apply outfit laundry groups atomically`.
 
-### Tarea 3: PWA offline, Deshacer y candidatos
+### Task 3: PWA offline, Deshacer y candidatos
 
 **Files:** Modificar `PwaWardrobeState.OutfitWear.cs`, `PwaWardrobeState.Garments.cs`, `LocalWardrobeState.cs`, `WebSyncClient.cs`, `IWardrobeApiClient.cs`, `HttpWardrobeApiClient.cs`, `SyncApplicationService.WearUndo.cs`. Crear `PwaWardrobeState.Laundry.cs`, `tests/Wardrobe.Web.Tests/OutfitLaundryOfflineTests.cs`; ampliar `OutfitWearTests.cs`, `WearUndoOfflineTests.cs`, `WearUndoSyncTests.cs`, `WebSyncClientTests.cs`.
 
@@ -89,7 +89,7 @@ Assert.Equal(Availability.Repair, LaundryPolicy.EffectiveAvailability(Availabili
 - [ ] Sustituir las comparaciones directas relevantes por la política o la proyección efectiva: `CatalogBrowseState.cs`, `CatalogCoverRotation.cs`, `OutfitEditorSession.cs`, `PwaWardrobeState.cs`, `PwaWardrobeState.Wear.cs`, `PwaWardrobeState.Reviews.cs`, `WardrobeGapState.cs`; en Domain, `OutfitEligibility.cs`, `OutfitComposer.cs`, `ColorRules.cs`, `StyledOutfitEngine.cs`, `WardrobeFeatures.cs`, `WardrobeGapAnalysisJob.cs`; en Today, `TodayOutfitService.cs`. Recibir reloj/now explícito donde se evalúe el estado; no usar tiempo real en tests.
 - [ ] Añadir `BlockedCandidatesStayOutUntilDeadline` y `ChangingSelectedKeepsProtectedSlotsAndMode` con frontera de 96 horas y abrigo vacío; ejecutar Web/Domain/API completas. Commit `feat: keep laundry offline and undo source-safe`.
 
-### Tarea 4: Escritorio compatible y grupo indivisible
+### Task 4: Escritorio compatible y grupo indivisible
 
 **Files:** Crear `src/Wardrobe.Persistence/WardrobeStore.OutfitLaundry.cs`. Modificar `DesktopSyncCoordinator.cs`, `ICloudWardrobeClient.cs`, `CloudWardrobeClient.cs`, `RemoteChangeApplier.cs`, `Persistence/Sync/LocalSyncJournal.cs`, `MainWindow.Today.cs`, `MainWindow.Editing.cs`, `MainWindow.Features.cs`, `WardrobeDashboard.Today.cs`, `WardrobeDashboard.Builder.cs`, `WardrobeDashboard.Create.cs`, `WardrobeDashboard.xaml.cs`. Crear `tests/Wardrobe.Domain.Tests/DesktopLaundrySyncTests.cs` y `tests/Wardrobe.App.Smoke/LaundryChecks.cs`.
 
@@ -101,7 +101,7 @@ Assert.Equal(Availability.Repair, LaundryPolicy.EffectiveAvailability(Availabili
 - [ ] Añadir evaluación efectiva a usos, Today y selección del escritorio; Laundry_Click usa liberación condicional del hold, edición explícita de estado usa SetLaundryAvailability. Reconsultar al activar la ventana, sin dejar candidatos obsoletos ni manipular piezas protegidas.
 - [ ] Ejecutar Domain y smoke `dotnet run --project tests/Wardrobe.App.Smoke/Wardrobe.App.Smoke.csproj -c Release -- --laundry-check` sobre catálogo temporal. Commit `feat: synchronize timed laundry on desktop`.
 
-### Tarea 5: Presentación web y pruebas de recorrido completo
+### Task 5: Presentación web y pruebas de recorrido completo
 
 **Files:** Modificar `OutfitWearAction.razor`, `GarmentInformation.razor`, `GarmentMetadataEditor.razor`, `GarmentCard.razor`, `OutfitDetailsModal.razor`, `GarmentLabels.cs`, `wwwroot/css/app.css`. Crear `tests/Wardrobe.Web.Tests/PublishedOutfitLaundryTests.cs`; ampliar `PublishedWearUndoSyncTests.cs` y `OutfitWearTests.cs`.
 

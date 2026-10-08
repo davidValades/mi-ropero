@@ -58,6 +58,7 @@ public sealed partial class WardrobeStore
     {
         ArgumentNullException.ThrowIfNull(item);
         if (item.PrimaryColor is ColorFamily primary && !Enum.IsDefined(primary)) throw new ArgumentException("Color principal no válido.");
+        if (item.Laundry is { IsValid: false }) throw new ArgumentException("El plazo de lavado no es válido.");
         if (!Enum.IsDefined(item.Availability) || !Enum.IsDefined(item.SleeveLength))
             throw new ArgumentException("Disponibilidad o manga no válida.");
         using var connection = OpenConnection();
@@ -86,9 +87,9 @@ public sealed partial class WardrobeStore
             command.Transaction = transaction;
             command.CommandText = """
                 INSERT INTO clothing_items
-                    (id, category, subcategory, brand, model, size, materials, colors, season, uses, price, purchase_year, condition, notes, availability, sleeve_length, primary_color, secondary_colors, fit, style_profile)
+                    (id, category, subcategory, brand, model, size, materials, colors, season, uses, price, purchase_year, condition, notes, availability, sleeve_length, primary_color, secondary_colors, fit, style_profile, laundry_json)
                 VALUES
-                    ($id, $category, $subcategory, $brand, $model, $size, $materials, $colors, $season, $uses, $price, $purchase_year, $condition, $notes, $availability, $sleeve, $primary, $secondary, $fit, $style)
+                    ($id, $category, $subcategory, $brand, $model, $size, $materials, $colors, $season, $uses, $price, $purchase_year, $condition, $notes, $availability, $sleeve, $primary, $secondary, $fit, $style, $laundry)
                 ON CONFLICT(id) DO UPDATE SET
                     category = excluded.category,
                     subcategory = excluded.subcategory,
@@ -108,7 +109,8 @@ public sealed partial class WardrobeStore
                     sleeve_length = excluded.sleeve_length,
                     primary_color = excluded.primary_color,
                     secondary_colors = excluded.secondary_colors,
-                    style_profile = excluded.style_profile;
+                    style_profile = excluded.style_profile,
+                    laundry_json = excluded.laundry_json;
                 """;
             AddParameter(command, "$id", item.Id);
             AddParameter(command, "$category", item.Category);
@@ -130,6 +132,7 @@ public sealed partial class WardrobeStore
             AddParameter(command, "$secondary", item.SecondaryColors);
             AddParameter(command, "$sleeve", (int)item.SleeveLength);
             AddParameter(command, "$style", (int)item.StyleProfile);
+            AddParameter(command, "$laundry", SerializeLaundry(item.Laundry));
             command.ExecuteNonQuery();
         }
 
@@ -348,6 +351,7 @@ public sealed partial class WardrobeStore
         item.Availability = (Availability)reader.GetInt32(reader.GetOrdinal("availability"));
         item.SleeveLength = (SleeveLength)reader.GetInt32(reader.GetOrdinal("sleeve_length"));
         item.SetStyleProfile((GarmentStyleProfile)reader.GetInt32(reader.GetOrdinal("style_profile")));
+        item.Laundry = ReadLaundry(reader);
         return item;
     }
 

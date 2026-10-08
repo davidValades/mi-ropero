@@ -23,7 +23,8 @@ public sealed partial class WardrobeStore
             ("availability", "INTEGER NOT NULL DEFAULT 0"),
             ("sleeve_length", "INTEGER NOT NULL DEFAULT 0"), ("deleted_at", "TEXT NULL"),
             ("primary_color", "INTEGER NULL"), ("secondary_colors", "TEXT NULL"), ("fit", "TEXT NULL"),
-            ("style_profile", "INTEGER NOT NULL DEFAULT 0") })
+            ("style_profile", "INTEGER NOT NULL DEFAULT 0"),
+            ("laundry_json", "TEXT NULL") })
         {
             if (columns.Contains(name)) continue;
             using var alter = connection.CreateCommand();
