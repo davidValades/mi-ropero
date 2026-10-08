@@ -55,7 +55,8 @@ public static class CatalogSnapshotMapper
             deletedAtUtc,
             version,
             photos,
-            item.StyleProfile);
+            item.StyleProfile,
+            item.Laundry);
     }
 
     public static OutfitSnapshot ToOutfit(SavedOutfit outfit, bool isDeleted, long version)
@@ -90,6 +91,7 @@ public static class CatalogSnapshotMapper
         item.SetPurchaseYear(snapshot.PurchaseYear);
         item.SetCondition(snapshot.Condition);
         item.Availability = snapshot.Availability;
+        item.Laundry = snapshot.Laundry;
         item.SleeveLength = snapshot.SleeveLength;
         item.SetStyleProfile(snapshot.StyleProfile);
         item.Notes = snapshot.Notes;

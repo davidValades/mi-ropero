@@ -121,11 +121,12 @@ public sealed partial class PublishedPwaOfflineTests
             await context.UnrouteAsync(WearSyncRoute);
             await SyncWearFromOtherTab(context, host);
             using var other = WearFlowClient(host, second: true);
-            var payload = JsonSerializer.Deserialize<WearSnapshot>(source.PayloadJson, WearFlowJson)!;
+            var payload = WearOperationPayload.Read(source.Kind, source.EntityId, source.PayloadJson, source.BaseVersion);
+            await ReleaseRemoteLaundry(other, host.SecondDeviceId, payload.ItemId);
             var remote = await WearFlowPush(other, [
                 source with { OperationId = Guid.NewGuid(), DeviceId = host.SecondDeviceId, Kind = SyncOperationKind.Delete,
                     BaseVersion = 1, ClientChangedAtUtc = DateTimeOffset.UtcNow.AddSeconds(-2), PayloadJson = JsonSerializer.Serialize(payload with { IsDeleted = true, Version = 1 }, WearFlowJson) },
-                source with { OperationId = Guid.NewGuid(), DeviceId = host.SecondDeviceId, BaseVersion = 2,
+                source with { OperationId = Guid.NewGuid(), DeviceId = host.SecondDeviceId, Kind = SyncOperationKind.Upsert, BaseVersion = 2,
                     ClientChangedAtUtc = DateTimeOffset.UtcNow.AddSeconds(-1), PayloadJson = JsonSerializer.Serialize(payload with { Version = 2 }, WearFlowJson) }
             ]);
             Assert.All(remote, r => Assert.Equal(SyncApplyStatus.Applied, r.Status));
@@ -199,11 +200,15 @@ public sealed partial class PublishedPwaOfflineTests
             var dialog = await ConfirmTodayWear(page);
             var source = Assert.Single((await ReadWearFlowCatalog(page)).Outbox, o => o.EntityId.StartsWith("W001|", StringComparison.Ordinal));
             using var other = WearFlowClient(host, second: true);
-            var winner = source with { OperationId = Guid.NewGuid(), DeviceId = host.SecondDeviceId, ClientChangedAtUtc = DateTimeOffset.UtcNow.AddSeconds(2) };
+            var winnerWear = WearOperationPayload.Read(source.Kind, source.EntityId, source.PayloadJson, 0);
+            var winner = source with { OperationId = Guid.NewGuid(), DeviceId = host.SecondDeviceId, Kind = SyncOperationKind.Upsert,
+                ClientChangedAtUtc = DateTimeOffset.UtcNow.AddSeconds(2), PayloadJson = JsonSerializer.Serialize(winnerWear, WearFlowJson) };
             Assert.Equal(SyncApplyStatus.Applied, Assert.Single(await WearFlowPush(other, [winner])).Status);
             await context.UnrouteAsync(WearSyncRoute);
             await SyncWearFromOtherTab(context, host);
-            var rejected = Assert.Single((await ReadWearFlowCatalog(page)).ChangeReviews);
+            var rejectedGroup = (await ReadWearFlowCatalog(page)).ChangeReviews;
+            Assert.Equal(3, rejectedGroup.Count); // A conflicting piece rejects the entire atomic group.
+            var rejected = Assert.Single(rejectedGroup, r => r.OperationId == source.OperationId);
             Assert.Equal(source.OperationId, rejected.OperationId);
             var reviewPage = await context.NewPageAsync();
             try
@@ -213,7 +218,7 @@ public sealed partial class PublishedPwaOfflineTests
                 await reviewPage.GetByText("Intento descartado", new() { Exact = false }).WaitForAsync();
             }
             finally { await reviewPage.CloseAsync(); }
-            Assert.Empty((await ReadWearFlowCatalog(page)).ChangeReviews);
+            Assert.Equal(2, (await ReadWearFlowCatalog(page)).ChangeReviews.Count);
             await page.EvaluateAsync("window.dispatchEvent(new Event('focus'))");
             await dialog.GetByRole(AriaRole.Button, new() { Name = "Deshacer uso del outfit", Exact = true }).ClickAsync();
             await dialog.GetByText("Solicitud de Deshacer guardada", new() { Exact = false }).WaitForAsync();
@@ -222,7 +227,8 @@ public sealed partial class PublishedPwaOfflineTests
             Assert.Equal(source.OperationId, JsonSerializer.Deserialize<WearUndoSnapshot>(undo.PayloadJson, WearFlowJson)!.OriginalOperationId);
             await SyncWearFromOtherTab(context, host);
             var local = await ReadWearFlowCatalog(page);
-            Assert.Equal("undo_source_not_accepted", Assert.Single(local.ChangeReviews).Detail);
+            Assert.All(local.ChangeReviews.Where(r => r.Attempted.Kind == SyncOperationKind.UndoWear), r => Assert.Equal("undo_source_not_accepted", r.Detail));
+            Assert.Contains(local.ChangeReviews, r => r.Attempted.EntityId == source.EntityId && r.Attempted.Kind == SyncOperationKind.UndoWear);
             Assert.Equal("W001", Assert.Single(local.WearHistory).ItemId);
             var last = (await WearFlowPull(other)).Changes.Where(c => c.EntityId == source.EntityId).MaxBy(c => c.ServerRevision)!;
             Assert.Equal(SyncOperationKind.Upsert, last.Kind); Assert.Equal(1, last.EntityVersion);
@@ -304,7 +310,7 @@ public sealed partial class PublishedPwaOfflineTests
         foreach (var undo in queue.Where(o => o.Kind == SyncOperationKind.UndoWear))
         {
             var payload = JsonSerializer.Deserialize<WearUndoSnapshot>(undo.PayloadJson, WearFlowJson)!;
-            Assert.Contains(queue, o => o.OperationId == payload.OriginalOperationId && o.Kind == SyncOperationKind.Upsert && o.EntityId == undo.EntityId);
+            Assert.Contains(queue, o => o.OperationId == payload.OriginalOperationId && o.Kind == SyncOperationKind.WearWithLaundry && o.EntityId == undo.EntityId);
         }
     }
 
@@ -335,5 +341,16 @@ public sealed partial class PublishedPwaOfflineTests
         using var response = await client.GetAsync("/api/sync/pull?after=0");
         response.EnsureSuccessStatusCode();
         return (await response.Content.ReadFromJsonAsync<SyncPullResponse>(WearFlowJson))!;
+    }
+
+    private static async Task ReleaseRemoteLaundry(HttpClient client, Guid device, string itemId)
+    {
+        var change = (await WearFlowPull(client)).Changes.Where(c => c.EntityKind == SyncEntityKind.Garment && c.EntityId == itemId)
+            .MaxBy(c => c.ServerRevision)!;
+        var garment = JsonSerializer.Deserialize<GarmentSnapshot>(change.PayloadJson, WearFlowJson)!;
+        var operation = new SyncOperation(Guid.NewGuid(), device, SyncEntityKind.Garment, itemId,
+            SyncOperationKind.SetLaundryAvailability, change.EntityVersion, DateTimeOffset.UtcNow,
+            JsonSerializer.Serialize(new SetLaundryAvailabilitySnapshot(itemId, garment.Laundry!.Id, Wardrobe.Domain.Availability.Available), WearFlowJson));
+        Assert.Equal(SyncApplyStatus.Applied, Assert.Single(await WearFlowPush(client, [operation])).Status);
     }
 }

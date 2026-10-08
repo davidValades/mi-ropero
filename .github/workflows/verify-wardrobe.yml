@@ -57,7 +57,7 @@ jobs:
 
       - name: Check the Vercel packaging and JavaScript
         run: |
-          node --test deploy/vercel/build.test.mjs
+          node --test deploy/vercel/*.test.mjs
           node --check src/Wardrobe.Web/wwwroot/js/ui.js
           node --check src/Wardrobe.Web/wwwroot/js/wardrobe-indexeddb.js
 

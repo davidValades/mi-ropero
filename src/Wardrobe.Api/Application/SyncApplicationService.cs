@@ -38,8 +38,43 @@ public sealed partial class SyncApplicationService(WardrobeDbContext db, IClock 
     {
         var receipts = new List<SyncOperationReceipt>();
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        await ReconcileExpiredLaundryAsync(ownerId, cancellationToken);
+        var processed = new HashSet<Guid>();
         foreach (var operation in request.Operations)
         {
+            if (!processed.Add(operation.OperationId)) continue;
+            if (operation.Kind == SyncOperationKind.WearWithLaundry)
+            {
+                var groupId = ReadLaundryGroupId(operation);
+                var members = groupId is null ? [operation] : request.Operations
+                    .Where(o => o.Kind == SyncOperationKind.WearWithLaundry && ReadLaundryGroupId(o) == groupId).ToArray();
+                foreach (var member in members) processed.Add(member.OperationId);
+                await transaction.CreateSavepointAsync("laundry_group", cancellationToken);
+                try
+                {
+                    var positions = request.Operations.Select((o, index) => (o, index))
+                        .Where(p => members.Contains(p.o)).Select(p => p.index).ToArray();
+                    var contiguous = positions.Length <= 1 || positions[^1] - positions[0] + 1 == positions.Length;
+                    receipts.AddRange(await ApplyWearLaundryGroupAsync(ownerId, deviceId, members, cancellationToken, contiguous));
+                }
+                catch (OperationRejectedException rejection)
+                {
+                    await transaction.RollbackToSavepointAsync("laundry_group", cancellationToken);
+                    db.ChangeTracker.Clear();
+                    foreach (var member in members)
+                    {
+                        var previous = await db.SyncOperations.SingleOrDefaultAsync(o => o.OperationId == member.OperationId, cancellationToken);
+                        if (previous is not null && (previous.OwnerId != ownerId || member.DeviceId != deviceId))
+                            throw new UnauthorizedAccessException("La operación no pertenece al dispositivo autorizado.");
+                        receipts.Add(previous is null
+                            ? RecordRejectedOperation(ownerId, deviceId, member, rejection.Code)
+                            : new(member.OperationId, SyncApplyStatus.Rejected, 0, rejection.Code));
+                    }
+                }
+                await db.SaveChangesAsync(cancellationToken);
+                await transaction.ReleaseSavepointAsync("laundry_group", cancellationToken);
+                continue;
+            }
             var existing = await db.SyncOperations.SingleOrDefaultAsync(candidate => candidate.OperationId == operation.OperationId, cancellationToken);
             if (existing is not null)
             {
@@ -48,6 +83,14 @@ public sealed partial class SyncApplicationService(WardrobeDbContext db, IClock 
                 // submitted operation must still identify the authenticated device.
                 if (existing.OwnerId != ownerId || operation.DeviceId != deviceId)
                     throw new UnauthorizedAccessException("La operación no pertenece a este armario o dispositivo autorizado.");
+                if (operation.Kind == SyncOperationKind.SetLaundryAvailability &&
+                    (existing.Kind != operation.Kind || existing.EntityKind != operation.EntityKind ||
+                     existing.EntityId != operation.EntityId || existing.BaseVersion != operation.BaseVersion ||
+                     existing.PayloadJson != operation.PayloadJson || existing.ClientChangedAtUtc != operation.ClientChangedAtUtc))
+                {
+                    receipts.Add(new(operation.OperationId, SyncApplyStatus.Rejected, 0, "laundry_replay_mismatch"));
+                    continue;
+                }
                 receipts.Add(existing.ToReceipt());
                 continue;
             }
@@ -74,6 +117,8 @@ public sealed partial class SyncApplicationService(WardrobeDbContext db, IClock 
     public async Task<SyncPullResponse> PullAsync(Guid ownerId, long cursor, CancellationToken cancellationToken)
     {
         if (cursor < 0) throw new ArgumentOutOfRangeException(nameof(cursor));
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        await ReconcileExpiredLaundryAsync(ownerId, cancellationToken);
 
         var changes = await db.SyncRevisions
             .Where(revision => revision.OwnerId == ownerId && revision.Revision > cursor)
@@ -88,6 +133,7 @@ public sealed partial class SyncApplicationService(WardrobeDbContext db, IClock 
                 revision.PayloadJson))
             .ToListAsync(cancellationToken);
 
+        await transaction.CommitAsync(cancellationToken);
         return new SyncPullResponse(changes.Count == 0 ? cursor : changes[^1].ServerRevision, changes);
     }
 
@@ -106,6 +152,8 @@ public sealed partial class SyncApplicationService(WardrobeDbContext db, IClock 
         CancellationToken cancellationToken)
     {
         ValidateOperationIdentity(deviceId, operation);
+        if (operation.Kind == SyncOperationKind.SetLaundryAvailability)
+            return await ApplyLaundryAvailabilityAsync(ownerId, deviceId, operation, cancellationToken);
         if (operation.Kind == SyncOperationKind.UndoWear)
         {
             if (operation.EntityKind != SyncEntityKind.Wear)
@@ -146,7 +194,8 @@ public sealed partial class SyncApplicationService(WardrobeDbContext db, IClock 
         try
         {
             effectivePayload = operation.EntityKind == SyncEntityKind.Garment
-                ? GarmentStylePayload.PreserveWhenAbsent(operation.PayloadJson, state?.PayloadJson)
+                ? await PreserveLaundryMetadataAsync(ownerId, operation,
+                    GarmentStylePayload.PreserveWhenAbsent(operation.PayloadJson, state?.PayloadJson), state?.PayloadJson, cancellationToken)
                 : operation.PayloadJson;
         }
         catch (JsonException)

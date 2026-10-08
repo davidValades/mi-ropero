@@ -38,7 +38,8 @@ public sealed record GarmentSnapshot(
     DateTimeOffset? DeletedAtUtc,
     long Version,
     IReadOnlyList<PhotoSnapshot> Photos,
-    GarmentStyleProfile StyleProfile = GarmentStyleProfile.Unknown);
+    GarmentStyleProfile StyleProfile = GarmentStyleProfile.Unknown,
+    LaundryHold? Laundry = null);
 
 public sealed record OutfitSnapshot(
     string Id,

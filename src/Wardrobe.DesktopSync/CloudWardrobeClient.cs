@@ -19,6 +19,15 @@ public sealed class CloudWardrobeClient : ICloudWardrobeClient
         _deviceToken = deviceToken;
     }
 
+    public async Task<SyncCapabilities> GetCapabilitiesAsync(CancellationToken cancellationToken)
+    {
+        using var request = CreateRequest(HttpMethod.Get, "health");
+        using var response = await _http.SendAsync(request, cancellationToken);
+        await EnsureSuccessAsync(response, cancellationToken);
+        return await response.Content.ReadFromJsonAsync<SyncCapabilities>(Json, cancellationToken)
+            ?? new SyncCapabilities(1, 0);
+    }
+
     public async Task UploadIfMissingAsync(DesktopMediaUpload upload, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(upload);

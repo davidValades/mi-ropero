@@ -17,6 +17,11 @@ namespace Wardrobe.Web.Tests;
 internal sealed class PublishedPwaHost : IAsyncDisposable
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    private static int _publishInvocationCount;
+    private static readonly Lazy<Task<IReadOnlyDictionary<string, byte[]>>> PublishedFiles =
+        new(BuildPublishedFilesAsync, LazyThreadSafetyMode.ExecutionAndPublication);
+    internal static int PublishInvocationCount => Volatile.Read(ref _publishInvocationCount);
+    internal string PublishedDirectory => Path.Combine(_temporaryRoot, "published");
     private readonly string _temporaryRoot;
     private readonly Process _process;
     private readonly ConcurrentQueue<string> _serverLog;
@@ -141,6 +146,38 @@ internal sealed class PublishedPwaHost : IAsyncDisposable
 
     private static async Task PublishAsync(string publishRoot)
     {
+        // One fresh compilation per test process, not per browser scenario.
+        // Only immutable bytes are shared; every host owns its files and data.
+        var files = await PublishedFiles.Value;
+        foreach (var (relativePath, bytes) in files)
+        {
+            var target = Path.Combine(publishRoot, relativePath);
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            await File.WriteAllBytesAsync(target, bytes);
+        }
+    }
+
+    private static async Task<IReadOnlyDictionary<string, byte[]>> BuildPublishedFilesAsync()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "wardrobe-pwa-build-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            await PublishUncachedAsync(root);
+            var files = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+            foreach (var path in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
+                files.Add(Path.GetRelativePath(root, path), await File.ReadAllBytesAsync(path));
+            return files;
+        }
+        finally
+        {
+            await DeleteTemporaryRootAsync(root);
+        }
+    }
+
+    private static async Task PublishUncachedAsync(string publishRoot)
+    {
+        Interlocked.Increment(ref _publishInvocationCount);
         var repositoryRoot = FindRepositoryRoot();
         using var publish = new Process
         {
@@ -155,6 +192,12 @@ internal sealed class PublishedPwaHost : IAsyncDisposable
         publish.StartInfo.ArgumentList.Add("publish");
         publish.StartInfo.ArgumentList.Add(Path.Combine(repositoryRoot, "src", "Wardrobe.Api", "Wardrobe.Api.csproj"));
         publish.StartInfo.ArgumentList.Add("--no-restore");
+        // A reused MSBuild worker can retain the redirected pipes after publish
+        // exits. Keep this disposable nested build self-contained so ReadToEnd
+        // observes EOF instead of waiting for a background worker to expire.
+        publish.StartInfo.ArgumentList.Add("-nr:false");
+        publish.StartInfo.ArgumentList.Add("-m:1");
+        publish.StartInfo.Environment["MSBUILDDISABLENODEREUSE"] = "1";
         publish.StartInfo.ArgumentList.Add("--configuration");
         publish.StartInfo.ArgumentList.Add("Release");
         publish.StartInfo.ArgumentList.Add("--output");

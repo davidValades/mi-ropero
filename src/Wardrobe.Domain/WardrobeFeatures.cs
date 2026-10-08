@@ -30,8 +30,11 @@ public sealed record CompleteOutfit(IReadOnlyList<ClothingItem> Items, IReadOnly
 
 public static class CompleteOutfitEngine
 {
-    public static IReadOnlyList<CompleteOutfit> GetFor(ClothingItem anchor, IReadOnlyCollection<ClothingItem> wardrobe)
+    public static IReadOnlyList<CompleteOutfit> GetFor(ClothingItem anchor, IReadOnlyCollection<ClothingItem> wardrobe, DateTimeOffset? now = null)
     {
+        var instant = now ?? TimeProvider.System.GetUtcNow();
+        anchor = anchor.ForAvailabilityEvaluation(instant);
+        wardrobe = LaundryPolicy.Project(wardrobe, instant);
         if (anchor.Availability != Availability.Available) return [];
         var results = new List<CompleteOutfit>();
         var signatures = new HashSet<string>();

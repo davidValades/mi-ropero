@@ -32,6 +32,7 @@ public static class WebCatalogMapper
         item.Uses = snapshot.Uses;
         item.Price = snapshot.Price;
         item.Availability = snapshot.Availability;
+        item.Laundry = snapshot.Laundry;
         item.SleeveLength = snapshot.SleeveLength;
         item.SetStyleProfile(snapshot.StyleProfile);
         item.Notes = snapshot.Notes;

@@ -6,8 +6,9 @@ using Wardrobe.Web.State;
 namespace Wardrobe.Web.Today;
 
 /// <summary>Ephemeral, read-only analysis. Nothing here belongs to the sync snapshot.</summary>
-public sealed class WardrobeGapState(ILocalWardrobeStore local) : IDisposable
+public sealed class WardrobeGapState(ILocalWardrobeStore local, TimeProvider? clock = null) : IDisposable
 {
+    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private CancellationTokenSource? _pending;
     private long _generation;
     private Guid? _device;
@@ -37,7 +38,7 @@ public sealed class WardrobeGapState(ILocalWardrobeStore local) : IDisposable
         _pending = pending; IsBusy = true; Changed?.Invoke();
         try
         {
-            var job = WardrobeGapAnalyzer.Start(WebCatalogMapper.ToDomain(catalog.Garments.Values.Select(g => g with { Photos = [] })), occasion);
+            var job = WardrobeGapAnalyzer.Start(WebCatalogMapper.ToDomain(catalog.Garments.Values.Select(g => g with { Photos = [] })), occasion, _clock.GetUtcNow());
             while (!job.IsComplete)
             {
                 // A real browser/event-loop turn before EVERY bounded chunk, including preselection.
@@ -67,7 +68,8 @@ public sealed class WardrobeGapState(ILocalWardrobeStore local) : IDisposable
         if (IsBusy || result is null || IsHidden(idea.Key) || !result.Ideas.Contains(idea) || !idea.Examples.Contains(example)) return false;
         var latest = await local.ReadAsync(cancellationToken);
         if (generation == _generation && Matches(latest) && example.ItemIds.All(id =>
-            latest.Garments.TryGetValue(id, out var garment) && !garment.IsDeleted && garment.Availability == Availability.Available && garment.Condition != Condition.Damaged))
+            latest.Garments.TryGetValue(id, out var garment) && !garment.IsDeleted &&
+            LaundryPolicy.EffectiveAvailability(garment.Availability, garment.Laundry, _clock.GetUtcNow()) == Availability.Available && garment.Condition != Condition.Damaged))
             return true;
         if (generation == _generation) { Result = null; Error = "Tu armario ha cambiado. Vuelve a revisar las ideas."; Changed?.Invoke(); }
         return false;

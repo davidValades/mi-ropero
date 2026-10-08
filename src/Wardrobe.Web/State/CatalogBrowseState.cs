@@ -6,8 +6,9 @@ namespace Wardrobe.Web.State;
 public enum WardrobeFamily { Tops, Bottoms, Footwear, Outerwear, Swimwear, Other }
 public sealed record CatalogFamilyTile(WardrobeFamily Family, string Label, int Count, GarmentSnapshot? Representative);
 
-public sealed class CatalogBrowseState
+public sealed class CatalogBrowseState(TimeProvider? clock = null)
 {
+    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private bool _showAll;
     public string? Query { get; set; }
     public string? Category { get; set; }
@@ -30,7 +31,7 @@ public sealed class CatalogBrowseState
         .Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.CurrentCulture).ToArray();
     private IEnumerable<GarmentSnapshot> Scoped(IEnumerable<GarmentSnapshot> garments) => Eligible(garments).Where(g => Family is null || FamilyFor(g.Category) == Family);
     private IEnumerable<GarmentSnapshot> Eligible(IEnumerable<GarmentSnapshot> garments) => garments.Where(g => !g.IsDeleted &&
-        (!AvailableOnly || g.Availability == Availability.Available && FamilyFor(g.Category) != WardrobeFamily.Other));
+        (!AvailableOnly || LaundryPolicy.EffectiveAvailability(g.Availability, g.Laundry, _clock.GetUtcNow()) == Availability.Available && FamilyFor(g.Category) != WardrobeFamily.Other));
     public static WardrobeFamily FamilyFor(string category) => GarmentTaxonomy.GroupFor(category) switch
     {
         CategoryGroup.Tops => WardrobeFamily.Tops, CategoryGroup.Bottoms => WardrobeFamily.Bottoms,

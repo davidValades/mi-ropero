@@ -69,6 +69,38 @@ public sealed class OutfitRotationTests
         Assert.Equal(5, seen.Count);
     }
 
+    [Theory]
+    [InlineData(PaletteIntent.Balanced, ColorFamily.White)]
+    [InlineData(PaletteIntent.Related, ColorFamily.LightBlue)]
+    [InlineData(PaletteIntent.Accent, ColorFamily.Mustard)]
+    public void ChangingSelectedKeepsProtectedSlotsAndModeWithTimedLaundry(PaletteIntent mode, ColorFamily color)
+    {
+        var clock = new TodayClock();
+        var catalog = Catalog(color);
+        var garments = catalog.Garments.ToDictionary(p => p.Key, p => p.Value);
+        var source = Guid.NewGuid();
+        garments["T02"] = garments["T02"] with { Availability = Availability.Laundry,
+            Laundry = new(source, source, clock.Now, clock.Now.AddHours(96)) };
+        catalog = catalog with { Garments = garments };
+        var session = OutfitEditorSession.Create(catalog, "P", clock);
+        session.Choose(OutfitSlot.Base, "T01");
+        session.SelectVariationStyle(mode);
+        session.SetChangeSelected(OutfitSlot.Base, true);
+        for (var n = 0; n < 3; n++)
+        {
+            Assert.Equal(1, session.ChangeSelected());
+            Assert.NotEqual("T02", session.Composer!.Selected(OutfitSlot.Base)!.Id);
+            Assert.Equal("P", session.Composer.Selected(OutfitSlot.Bottoms)!.Id);
+            Assert.Equal("S", session.Composer.Selected(OutfitSlot.Footwear)!.Id);
+            Assert.Null(session.Composer.Selected(OutfitSlot.Outerwear));
+            Assert.Equal(mode, session.ActiveStyle);
+        }
+        clock.Now = clock.Now.AddHours(96);
+        session.Refresh(catalog);
+        Assert.Contains(session.Composer!.EligibleCandidates(OutfitSlot.Base), i => i.Id == "T02");
+        Assert.Equal(Availability.Laundry, catalog.Garments["T02"].Availability);
+    }
+
     [Fact]
     public void RotationCanReachLessPreferredButCompatibleStyles()
     {

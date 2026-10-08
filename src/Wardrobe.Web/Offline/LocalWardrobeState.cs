@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Wardrobe.Contracts;
+using Wardrobe.Domain;
 
 namespace Wardrobe.Web.Offline;
 
@@ -97,6 +98,7 @@ public sealed record LocalWardrobeState(
         ArgumentNullException.ThrowIfNull(pull);
 
         var normalized = current.Normalize();
+        LaundryReceiptValidation.EnsureCompleteGroups(normalized.Outbox, receipts);
         if (pull.Cursor < 0)
             throw new ArgumentOutOfRangeException(nameof(pull), "El cursor recibido no es válido.");
 
@@ -130,6 +132,23 @@ public sealed record LocalWardrobeState(
         }
         foreach (var review in reviews.Values.ToArray())
         {
+            if (review.Attempted.Kind == SyncOperationKind.WearWithLaundry)
+            {
+                var rejectedWear = WearOperationPayload.Read(review.Attempted.Kind, review.Attempted.EntityId,
+                    review.Attempted.PayloadJson, review.Attempted.BaseVersion);
+                if (garments.TryGetValue(rejectedWear.ItemId, out var held) && held.Laundry?.SourceWearOperationId == review.OperationId &&
+                    latestRemote.TryGetValue((SyncEntityKind.Garment, rejectedWear.ItemId), out var garmentRemote) &&
+                    garmentRemote.EntityVersion >= held.Version)
+                    ApplyChange(garmentRemote, garments, outfits, favorites, wear, wearVersions);
+            }
+            if (review.Attempted.Kind == SyncOperationKind.UndoWear)
+            {
+                var undo = JsonSerializer.Deserialize<WearUndoSnapshot>(review.Attempted.PayloadJson, Json)!;
+                if (garments.TryGetValue(undo.ItemId, out var item) && item.Laundry is null &&
+                    latestRemote.TryGetValue((SyncEntityKind.Garment, undo.ItemId), out var remoteGarment) &&
+                    remoteGarment.EntityVersion >= item.Version)
+                    ApplyChange(remoteGarment, garments, outfits, favorites, wear, wearVersions);
+            }
             if (!latestRemote.TryGetValue((review.Attempted.EntityKind, review.Attempted.EntityId), out var remote))
             {
                 if (absenceEvidenceIsCurrent && review.Attempted.EntityKind != SyncEntityKind.Garment)
@@ -191,7 +210,7 @@ public sealed record LocalWardrobeState(
                 _ => operation.BaseVersion
             };
             ApplyChange(new(0, operation.EntityKind, operation.EntityId, operation.Kind, version,
-                operation.ClientChangedAtUtc, operation.PayloadJson), garments, outfits, favorites, wear, wearVersions);
+                operation.ClientChangedAtUtc, operation.PayloadJson), garments, outfits, favorites, wear, wearVersions, operation.OperationId);
         }
 
         return new LocalWardrobeState(
@@ -230,16 +249,28 @@ public sealed record LocalWardrobeState(
         IDictionary<string, OutfitSnapshot> outfits,
         ISet<string> favorites,
         IList<WearSnapshot> wear,
-        IDictionary<string, long> wearVersions)
+        IDictionary<string, long> wearVersions,
+        Guid projectionOperationId = default)
     {
         switch (change.EntityKind)
         {
             case SyncEntityKind.Garment:
             {
+                if (change.Kind == SyncOperationKind.SetLaundryAvailability)
+                {
+                    var release = JsonSerializer.Deserialize<SetLaundryAvailabilitySnapshot>(change.PayloadJson, Json)
+                        ?? throw new InvalidDataException("Falta el cambio de lavado.");
+                    if (release.ItemId != change.EntityId) throw new InvalidDataException("El cambio de lavado no coincide con su prenda.");
+                    if (garments.TryGetValue(release.ItemId, out var held) && !held.IsDeleted && held.Laundry?.Id == release.ExpectedHoldId)
+                        garments[release.ItemId] = held with { Availability = release.Availability, Laundry = null };
+                    break;
+                }
                 var garment = JsonSerializer.Deserialize<GarmentSnapshot>(change.PayloadJson, Json)
                     ?? throw new InvalidDataException("La prenda sincronizada no es válida.");
                 if (!string.Equals(garment.Id, change.EntityId, StringComparison.Ordinal))
                     throw new InvalidDataException("La prenda sincronizada no coincide con su identificador.");
+                if (projectionOperationId != Guid.Empty && garments.TryGetValue(garment.Id, out var heldGarment) && heldGarment.Laundry is not null)
+                    garment = garment with { Laundry = heldGarment.Laundry, Availability = heldGarment.Availability };
                 var deleted = change.Kind == SyncOperationKind.Delete;
                 var updated = garment with
                 {
@@ -275,6 +306,23 @@ public sealed record LocalWardrobeState(
             case SyncEntityKind.Wear:
             {
                 var entry = WearOperationPayload.Read(change.Kind, change.EntityId, change.PayloadJson, change.EntityVersion);
+                if (change.Kind == SyncOperationKind.WearWithLaundry && garments.TryGetValue(entry.ItemId, out var target) && !target.IsDeleted)
+                {
+                    var group = JsonSerializer.Deserialize<WearWithLaundrySnapshot>(change.PayloadJson, Json)!;
+                    // This branch is only an optimistic outbox projection. Server revisions remain ordinary Upserts.
+                    var source = group.GroupOperationIds.Contains(projectionOperationId) ? projectionOperationId : Guid.Empty;
+                    if (source != Guid.Empty && (target.Laundry?.Id == source ||
+                        LaundryPolicy.EffectiveAvailability(target.Availability, target.Laundry, group.StartedAtUtc) == Availability.Available))
+                        garments[entry.ItemId] = target with { Availability = Availability.Laundry,
+                            Laundry = new(source, source, group.StartedAtUtc, group.AvailableAtUtc) };
+                }
+                if (change.Kind == SyncOperationKind.UndoWear && garments.TryGetValue(entry.ItemId, out var undoTarget) &&
+                    !undoTarget.IsDeleted && undoTarget.Availability == Availability.Laundry)
+                {
+                    var undo = JsonSerializer.Deserialize<WearUndoSnapshot>(change.PayloadJson, Json)!;
+                    if (undoTarget.Laundry?.SourceWearOperationId == undo.OriginalOperationId)
+                        garments[entry.ItemId] = undoTarget with { Availability = Availability.Available, Laundry = null };
+                }
                 wearVersions[change.EntityId] = change.EntityVersion;
                 for (var index = wear.Count - 1; index >= 0; index--)
                 {
@@ -305,6 +353,14 @@ public sealed record LocalWardrobeState(
 
         if (operation.EntityKind != SyncEntityKind.Garment)
             return;
+
+        if (operation.Kind == SyncOperationKind.SetLaundryAvailability)
+        {
+            var release = JsonSerializer.Deserialize<SetLaundryAvailabilitySnapshot>(operation.PayloadJson, Json);
+            if (release is null || release.ItemId != operation.EntityId || !Enum.IsDefined(release.Availability))
+                throw new ArgumentException("El cambio de lavado no es válido.", nameof(operation));
+            return;
+        }
 
         var garment = JsonSerializer.Deserialize<GarmentSnapshot>(operation.PayloadJson, Json)
             ?? throw new ArgumentException("La operación de prenda local no es válida.", nameof(operation));

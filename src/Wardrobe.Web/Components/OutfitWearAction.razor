@@ -8,12 +8,12 @@
     {
         <div class="outfit-wear-confirmation" data-outfit-wear-confirmation @onkeydown="ConfirmationKey" @onkeydown:stopPropagation="true">
             <h3 id="@(IdPrefix + "-question")" tabindex="-1">¿Qué prendas llevaste?</h3>
-            <p class="field-help">Desmarca las que no usaste. Las ya registradas hoy no se cuentan otra vez.</p>
+            <p class="field-help">Registrar uso y enviar a lavado durante 4 días. Desmarca las que no usaste; las ya registradas hoy no se cuentan otra vez.</p>
             <div class="outfit-wear-pieces">
                 @foreach (var id in _submittedIds)
                 {
                     var garment = Wardrobe.FindGarmentSnapshot(id);
-                    var available = garment?.Availability == Availability.Available;
+                    var available = Wardrobe.CanRecordWear(id, _submittedDay);
                     <label class="outfit-wear-piece @(_selected.Contains(id) ? "is-selected" : "")">
                         <StudioPhoto Photo="@(garment?.Photos.FirstOrDefault(p => p.Role == PhotoRole.Front))" Alt="@(garment?.Model ?? garment?.Category ?? id)" />
                         <span class="outfit-wear-piece-choice"><input type="checkbox" aria-label="@($"Incluir {PieceName(id)} ({id})")" checked="@_selected.Contains(id)" disabled="@(_busy || !available)" @onchange="e => Toggle(id, e.Value is true)" /><span>@PieceName(id)</span></span>
@@ -43,6 +43,7 @@
     private readonly HashSet<string> _selected = new(StringComparer.Ordinal);
     private string[] _submittedIds = [];
     private OutfitSnapshot? _submittedOutfit;
+    private DateOnly _submittedDay;
     private OutfitWearResult? _undo;
     private string? _key, _message, _pendingFocus;
     private bool _confirming, _busy, _error, _disposed, _undoRequested;
@@ -75,8 +76,9 @@
         {
             await Wardrobe.LoadAsync(CancellationToken.None);
             if (_disposed) return;
+            _submittedDay = await Wardrobe.GetTodayAsync(CancellationToken.None);
             _submittedIds = ids; _submittedOutfit = expected; _selected.Clear();
-            foreach (var id in ids) if (Wardrobe.FindGarmentSnapshot(id)?.Availability == Availability.Available) _selected.Add(id);
+            foreach (var id in ids) if (Wardrobe.CanRecordWear(id, _submittedDay)) _selected.Add(id);
             _confirming = true; _pendingFocus = IdPrefix + "-question";
         }
         catch { if (!_disposed) { _error = true; _message = "No se pudo abrir tu ropa guardada. Vuelve a intentarlo."; } }
@@ -149,6 +151,8 @@
             WearUndoPhase.NeedsReview => "Se han conservado usos que necesitan revisión: " + string.Join(", ", status.PreservedItemIds.Select(id => PieceName(id) + " (" + id + ")")) + ".",
             _ => "No se pudo confirmar Deshacer; revisa la sincronización."
         };
+        if (status.PreservedLaundryItemIds.Count > 0)
+            _message += " Se ha conservado el lavado posterior de: " + string.Join(", ", status.PreservedLaundryItemIds.Select(PieceName)) + ".";
     }
     public void Dispose() { _disposed = true; Wardrobe.Changed -= WardrobeChanged; }
 }

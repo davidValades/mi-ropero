@@ -15,7 +15,7 @@
             _ => "sync-attention"
         };
 
-    private string Label => Status is SyncStatus.AuthenticationRequired or SyncStatus.Failed
+    private string Label => Status == SyncStatus.CompatibilityRequired ? "Servidor pendiente de actualizar · cambios guardados" : Status is SyncStatus.AuthenticationRequired or SyncStatus.Failed
         ? (Status == SyncStatus.AuthenticationRequired ? "Vuelve a iniciar sesión" : "Revisa la sincronización") + (PendingCount > 0 ? $" · {PendingCount} {(PendingCount == 1 ? "cambio pendiente" : "cambios pendientes")}" : "")
         : PendingCount > 0
         ? $"{PendingCount} {(PendingCount == 1 ? "cambio pendiente" : "cambios pendientes")}"

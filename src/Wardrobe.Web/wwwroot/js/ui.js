@@ -2,9 +2,24 @@
     const dialogs = new Map();
     const modeMenus = new Map();
     const combinationBars = new Map();
+    const outfitAvailability = new Map();
     let garmentDateCleanup;
     const releaseDialog = id => { const cleanup = dialogs.get(id); dialogs.delete(id); cleanup?.(); };
     window.wardrobeUi = {
+        watchOutfitAvailability(id, reference) {
+            outfitAvailability.get(id)?.();
+            const refresh = () => reference.invokeMethodAsync('RefreshOutfitAvailability').catch(() => {});
+            const visible = () => { if (!document.hidden) refresh(); };
+            const timer = setInterval(visible, 60000);
+            window.addEventListener('focus', refresh);
+            document.addEventListener('visibilitychange', visible);
+            outfitAvailability.set(id, () => {
+                clearInterval(timer);
+                window.removeEventListener('focus', refresh);
+                document.removeEventListener('visibilitychange', visible);
+            });
+        },
+        releaseOutfitAvailability(id) { outfitAvailability.get(id)?.(); outfitAvailability.delete(id); },
         watchGarmentDate(reference) {
             garmentDateCleanup?.();
             const refresh = () => reference.invokeMethodAsync('RefreshGarmentDate').catch(() => {});

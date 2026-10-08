@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Wardrobe.Contracts;
+using Wardrobe.Domain;
 using Wardrobe.Web.Offline;
 using Wardrobe.Web.Sync;
 
@@ -11,6 +12,7 @@ public sealed partial class PwaWardrobeState
     {
         var submitted = session.CaptureForSave(_timeProvider.GetLocalNow().Year);
         var operationId = Guid.NewGuid();
+        var availabilityOperationId = Guid.NewGuid();
         for (var attempt = 0; attempt < 5; attempt++)
         {
             var current = await local.ReadAsync(cancellationToken);
@@ -20,15 +22,28 @@ public sealed partial class PwaWardrobeState
                 throw new InvalidOperationException("Revisa primero el cambio pendiente de esta prenda.");
             var device = RequireDevice(current);
             if (!session.IsDirty) { Replace(current); return existing; }
+            var explicitTransition = existing.Laundry is not null && submitted.Availability != existing.Availability;
+            var metadata = explicitTransition ? submitted with { Availability = existing.Availability, Laundry = existing.Laundry } : submitted;
             var op = NewOperation(current, operationId, device, SyncEntityKind.Garment, submitted.Id,
-                SyncOperationKind.Upsert, existing.Version, submitted);
-            var next = current with
+                SyncOperationKind.Upsert, existing.Version, metadata);
+            var queued = current with
             {
-                Garments = new Dictionary<string, GarmentSnapshot>(current.Garments, StringComparer.Ordinal) { [submitted.Id] = submitted },
                 Outbox = [.. current.Outbox, op], PendingBasePayloads = BasesWith(current, op, existing)
             };
+            if (explicitTransition)
+            {
+                var version = existing.Version + queued.Outbox.Count(o =>
+                    o.EntityKind == SyncEntityKind.Garment && o.EntityId == submitted.Id ||
+                    o.Kind == SyncOperationKind.WearWithLaundry && o.OperationId == existing.Laundry!.Id);
+                var transition = NewOperation(queued, availabilityOperationId, device, SyncEntityKind.Garment, submitted.Id,
+                    SyncOperationKind.SetLaundryAvailability, version,
+                    new SetLaundryAvailabilitySnapshot(submitted.Id, existing.Laundry!.Id, submitted.Availability));
+                queued = queued with { Outbox = [.. queued.Outbox, transition], PendingBasePayloads = BasesWith(queued, transition, existing) };
+            }
+            var next = LocalWardrobeState.ApplyRemote(queued, [], new(current.Cursor, []));
             if (!await local.TrySaveSnapshotAsync(current, next, cancellationToken)) continue;
-            Replace(next); session.MarkSaved(submitted); LastSyncStatus = SyncStatus.PendingChanges; return submitted;
+            var saved = next.Garments[submitted.Id];
+            Replace(next); session.MarkSaved(saved); LastSyncStatus = SyncStatus.PendingChanges; return saved;
         }
         throw new LocalStoreContentionException();
     }
@@ -40,7 +55,9 @@ public sealed partial class PwaWardrobeState
         string id, SyncOperationKind action, long version, object payload)
     {
         var timestamp = _timeProvider.GetUtcNow();
-        var last = current.Outbox.Concat(current.ChangeReviews.Select(r => r.Attempted)).Where(o => o.EntityKind == kind && o.EntityId == id)
+        // Preserve causal order across a group and dependent garment/Undo operations,
+        // not merely within one entity. Group members share this stable batch position.
+        var last = current.Outbox.Concat(current.ChangeReviews.Select(r => r.Attempted))
             .Select(o => o.ClientChangedAtUtc).DefaultIfEmpty(DateTimeOffset.MinValue).Max();
         if (timestamp <= last) timestamp = last.AddMilliseconds(1);
         return new(operationId, device, kind, id, action, version, timestamp, JsonSerializer.Serialize(payload, Json));

@@ -13,7 +13,9 @@ public enum SyncOperationKind
     Upsert = 0,
     Delete = 1,
     Restore = 2,
-    UndoWear = 3
+    UndoWear = 3,
+    WearWithLaundry = 4,
+    SetLaundryAvailability = 5
 }
 
 public sealed record SyncOperation(

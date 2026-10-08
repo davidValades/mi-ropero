@@ -20,11 +20,11 @@ public sealed partial class PwaWardrobeState
         {
             var current = await local.ReadAsync(cancellationToken);
             var device = RequireDevice(current);
-            if (!current.Garments.TryGetValue(garmentId, out var garment) || worn && (garment.IsDeleted || garment.Availability != Availability.Available))
+            var existing = current.WearHistory.FirstOrDefault(w => w.ItemId == garmentId && w.Date == date && !w.IsDeleted);
+            if (!current.Garments.TryGetValue(garmentId, out var garment) || worn && existing is null && (garment.IsDeleted || EffectiveAvailability(garment) != Availability.Available))
                 throw new InvalidOperationException("Solo puedes registrar una prenda disponible.");
             if (current.ChangeReviews.Any(r => r.Attempted.EntityKind == SyncEntityKind.Wear && r.Attempted.EntityId == id))
                 throw new InvalidOperationException("Revisa primero el uso pendiente de este día.");
-            var existing = current.WearHistory.FirstOrDefault(w => w.ItemId == garmentId && w.Date == date && !w.IsDeleted);
             if ((existing is not null) == worn) { Replace(current); return new(date, false); }
             var version = current.WearVersions.GetValueOrDefault(id, existing?.Version ?? 0);
             var payload = new WearSnapshot(garmentId, date, !worn, version);

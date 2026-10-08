@@ -105,10 +105,13 @@ public sealed record OutfitCandidate(ClothingItem Item, int Score, OutfitHarmony
 
 public static class OutfitRecommendationEngine
 {
-    public static IReadOnlyList<OutfitSuggestion> GetFor(ClothingItem anchor, IReadOnlyCollection<ClothingItem> wardrobe, OutfitOccasion? occasion = null)
+    public static IReadOnlyList<OutfitSuggestion> GetFor(ClothingItem anchor, IReadOnlyCollection<ClothingItem> wardrobe, OutfitOccasion? occasion = null, DateTimeOffset? now = null)
     {
         ArgumentNullException.ThrowIfNull(anchor);
         ArgumentNullException.ThrowIfNull(wardrobe);
+        var instant = now ?? TimeProvider.System.GetUtcNow();
+        anchor = anchor.ForAvailabilityEvaluation(instant);
+        wardrobe = LaundryPolicy.Project(wardrobe, instant);
         if (anchor.Availability != Availability.Available) return [];
 
         var anchorGroup = GarmentTaxonomy.GroupFor(anchor.Category);
