@@ -1,0 +1,19 @@
+<svg class="today-weather-icon" viewBox="0 0 48 48" role="img" aria-label="@Describe(Code)"><title>@Describe(Code)</title>
+    @if (Code is 0 or 1) { <circle cx="24" cy="24" r="9"/><path d="M24 3v6m0 30v6M3 24h6m30 0h6M9 9l4 4m22 22 4 4M9 39l4-4m22-22 4-4"/> }
+    else if (Code is null) { <circle cx="24" cy="24" r="16"/><path d="M17 24h14"/> }
+    else
+    {
+        <path d="M12 30a8 8 0 1 1 1-16 12 12 0 0 1 23 2 7 7 0 1 1 0 14Z"/>
+        @if (Code is 95 or 96 or 99) { <path d="m25 31-6 8h7l-5 7"/> }
+        else if (Code is 71 or 73 or 75 or 77 or 85 or 86) { <path d="M17 36v8m-4-4h8m10-4v8m-4-4h8"/> }
+        else if (Code is 51 or 53 or 55 or 56 or 57 or 61 or 63 or 65 or 66 or 67 or 80 or 81 or 82) { <path d="m17 36-3 6m12-6-3 6m12-6-3 6"/> }
+        else if (Code is 45 or 48) { <path d="M10 37h28M14 43h20"/> }
+    }
+</svg>
+@code {
+    [Parameter] public int? Code { get; set; }
+    public static string Metric(double? value)=>value is { } number && double.IsFinite(number) ? number.ToString("0",System.Globalization.CultureInfo.GetCultureInfo("es-ES")):"—";
+    public static string Describe(int? code)=>code switch {0=>"Despejado",1=>"Principalmente despejado",2 or 3=>"Nublado",45 or 48=>"Niebla",
+        71 or 73 or 75 or 77 or 85 or 86=>"Nieve",95 or 96 or 99=>"Tormenta",
+        51 or 53 or 55 or 56 or 57 or 61 or 63 or 65 or 66 or 67 or 80 or 81 or 82=>"Lluvia",_=>"Previsión meteorológica"};
+}

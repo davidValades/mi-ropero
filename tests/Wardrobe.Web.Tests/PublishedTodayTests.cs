@@ -34,6 +34,7 @@ public sealed partial class PublishedPwaOfflineTests
     [Fact] public async Task HoyAutomaticDisclosureIsVisibleBeforeConsentAndAfterActivation()
     {
         await WithHoyPage(async (page, context, host, requests) => {
+            await OpenWeatherDetails(page);
             await Assertions.Expect(page.GetByText("Al activarla, consultaremos tu ubicación aproximada cada vez que abras Hoy. No se rastrea en segundo plano.", new() { Exact = true })).ToBeVisibleAsync();
             Assert.Empty(requests); Assert.Equal(0, await page.EvaluateAsync<int>("window.hoyPositionCalls || 0"));
             await page.GetByRole(AriaRole.Button, new() { Name = "Usar mi ubicación", Exact = true }).ClickAsync();
@@ -44,6 +45,7 @@ public sealed partial class PublishedPwaOfflineTests
     [Fact] public async Task HoyForegroundUpdatesDayAndRejectsYesterdayWithoutAnotherLocationOrRequest()
     {
         await WithHoyPage(async (page, context, host, requests) => {
+            await OpenWeatherDetails(page);
             await page.GetByRole(AriaRole.Button, new() { Name = "Usar mi ubicación", Exact = true }).ClickAsync();
             await page.GetByText("Previsión de hoy", new() { Exact = true }).WaitForAsync();
             var before = await ReadHoyCatalog(page);
@@ -76,6 +78,7 @@ public sealed partial class PublishedPwaOfflineTests
     [Fact] public async Task HoyCityMustBeExplicitlySelected()
     {
         await WithHoyPage(async (page, context, host, requests) => {
+            await OpenWeatherDetails(page);
             await page.GetByRole(AriaRole.Button, new() { Name = "Elegir ciudad", Exact = true }).ClickAsync();
             await page.GetByLabel("Ciudad").FillAsync("Madrid");
             Assert.Empty(requests);
@@ -93,6 +96,7 @@ public sealed partial class PublishedPwaOfflineTests
     [Fact] public async Task HoyWeatherFetchNeverLeaksPrivateData()
     {
         await WithHoyPage(async (page, context, host, requests) => {
+            await OpenWeatherDetails(page);
             var before = await ReadHoyCatalog(page);
             await page.GetByRole(AriaRole.Button, new() { Name = "Usar mi ubicación", Exact = true }).ClickAsync();
             await page.GetByText("Previsión de hoy", new() { Exact = true }).WaitForAsync();

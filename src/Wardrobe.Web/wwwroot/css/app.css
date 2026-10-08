@@ -360,7 +360,28 @@ button.color-chip { cursor: pointer; }
 .today-heading h1 { font-size: clamp(2rem,6vw,3.2rem); letter-spacing: -.055em; margin: .25rem 0 1rem; }
 .today-heading > div, .today-weather-heading > div { min-width: 0; }
 .today-dashboard h2 { font-size: 1.2rem; letter-spacing: -.025em; }
-.today-weather { background: #ebf0e8; border: 1px solid #dce4d8; padding: clamp(1rem,3vw,1.6rem); border-radius: 1.3rem; margin: .75rem 0 1.8rem; }
+.today-weather { margin: .75rem 0 1.5rem; }
+.daily-weather-summary { display: flex; align-items: center; gap: .75rem; width: 100%; text-align: left; padding: .8rem 1rem; background: #edf0e9; color: var(--forest); border: 1px solid #dce4d8; border-radius: 1rem; min-height: 76px; }
+.daily-weather-summary .today-weather-icon { width: 36px; height: 36px; }
+.daily-weather-copy { min-width: 0; flex: 1; }
+.daily-weather-first-line { display: flex; justify-content: space-between; gap: .6rem; align-items: baseline; }
+.daily-weather-first-line strong { font-size: .95rem; font-weight: 600; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.daily-weather-range { font-size: 1.05rem; white-space: nowrap; }
+.daily-weather-second-line { display: flex; flex-wrap: wrap; gap: .25rem .55rem; align-items: center; margin-top: .35rem; color: #53665b; font-size: .75rem; }
+.weather-brief-warning { border-left: 1px solid #bbc9bb; padding-left: .55rem; }
+.daily-weather-chevron { font-size: 1.4rem; }
+.weather-details-modal { max-width: 34rem; overflow-wrap: anywhere; }
+.weather-details-modal button, .weather-details-modal summary { min-height: 44px; }
+.weather-details-modal .icon-button { min-width: 44px; }
+.weather-day-overview { display: flex; align-items: center; gap: 1rem; margin: 1rem 0; }
+.weather-day-overview strong { font-size: 1.65rem; font-weight: 550; }
+.weather-day-overview p { margin: .35rem 0; }
+.weather-periods { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .6rem; margin: 1rem 0; }
+.weather-period { display: flex; flex-direction: column; gap: .35rem; align-items: center; border: 1px solid var(--line); border-radius: .8rem; padding: .65rem .3rem; text-align: center; min-width: 0; }
+.weather-period h3 { font-size: .9rem; margin: 0; }
+.weather-period .today-weather-icon { width: 32px; height: 32px; }
+.weather-period small { color: var(--muted); font-size: .75rem; }
+.weather-now { font-size: .85rem; color: var(--muted); }
 .today-weather-heading, .today-weather-numbers, .today-section-heading { display: flex; gap: 1rem; justify-content: space-between; align-items: center; }
 .today-weather-heading h2, .today-weather-numbers p { margin: .25rem 0; }
 .today-weather-icon { width: 48px; height: 48px; flex: none; fill: none; stroke: var(--forest); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }

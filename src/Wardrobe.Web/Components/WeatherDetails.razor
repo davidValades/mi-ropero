@@ -1,0 +1,58 @@
+@using Wardrobe.Today
+@using Microsoft.JSInterop
+@inject TodayWeatherState Weather
+@inject IJSRuntime Javascript
+@implements IAsyncDisposable
+<div class="modal-backdrop" role="presentation" @onclick="CloseAsync">
+    <section id="weather-details-dialog" class="garment-modal weather-details-modal" data-weather-details role="dialog" aria-modal="true" aria-labelledby="weather-details-title" tabindex="-1" @onclick:stopPropagation="true" @onkeydown="KeyAsync">
+        <header class="modal-header"><div><p class="eyebrow">@(Display.Forecast?.Area.Label ?? Display.Selection.Area?.Label ?? "Tu zona")</p><h2 id="weather-details-title">Tiempo del día</h2></div><button type="button" class="icon-button" aria-label="Cerrar tiempo" @onclick="CloseAsync">×</button></header>
+        @if (Display.Forecast is { } forecast)
+        {
+            <div class="weather-day-overview"><WeatherIcon Code="forecast.DailyWeatherCode" /><div><strong>@WeatherIcon.Metric(forecast.MinC)° / @WeatherIcon.Metric(forecast.MaxC)°</strong><p>@forecast.Day.ToString("dddd, d MMMM",System.Globalization.CultureInfo.GetCultureInfo("es-ES"))</p></div></div>
+            <p class="today-weather-status">@Display.Status</p>
+            <div class="weather-periods">
+                @foreach(var period in DailyWeatherSummary.BuildPeriods(forecast))
+                {
+                    <article class="weather-period" data-weather-period><h3>@PeriodName(period.Period)</h3><WeatherIcon Code="period.WeatherCode"/><strong>@WeatherIcon.Metric(period.MinC)° / @WeatherIcon.Metric(period.MaxC)°</strong><small>@PeriodTime(period.Period)</small>@if(period.RainProbability is { } rain){<small>Lluvia @WeatherIcon.Metric(rain) %</small>}</article>
+                }
+            </div>
+            @if(DailyWeatherSummary.BuildPeriods(forecast).Count==0) { <p class="field-help">No hay previsión por franjas en estos datos.</p> }
+            @if(Display.Climate.IsApproximate){<p class="field-help">Orientación aproximada · no hay horas restantes disponibles.</p>}
+            @if(forecast.TemperatureC is not null || forecast.ApparentC is not null)
+            { <p class="weather-now" data-weather-now>Ahora: @WeatherIcon.Metric(forecast.TemperatureC)° @if(forecast.ApparentC is { } apparent){<span>· sensación @WeatherIcon.Metric(apparent)°</span>}</p> }
+            @if(forecast.RainProbability is { } probability){<p class="field-help">Probabilidad máxima de lluvia: @WeatherIcon.Metric(probability) %. No indica cuánto tiempo lloverá.</p>}
+            @if(forecast.DailyWindMaxKmh is { } wind){<p class="field-help">Viento máximo: @WeatherIcon.Metric(wind) km/h.</p>}
+            <p class="field-help">El icono diario indica la condición más intensa prevista, no su duración.</p>
+            <p class="field-help">Descargada @forecast.DownloadedAtUtc.ToUniversalTime().ToString("dd/MM HH:mm") UTC</p>
+        }
+        else { <p class="field-help">Elige una zona aproximada o una ciudad. Tu armario funciona sin activar el tiempo.</p> }
+        @if(Display.Error is not null){<p class="notice notice-error" role="status">@Display.Error</p>}
+        @if(Display.Selection.Mode==WeatherLocationMode.None){<p class="field-help">Al activarla, consultaremos tu ubicación aproximada cada vez que abras Hoy. No se rastrea en segundo plano.</p>}
+        else if(Display.Selection.Mode==WeatherLocationMode.Automatic){<p class="field-help">Ubicación automática · se consulta al abrir Hoy</p>}
+        <div class="today-weather-actions">
+            @if(Display.Selection.Mode==WeatherLocationMode.None){<button type="button" class="button button-primary" disabled="@Display.IsBusy" @onclick="LocateAsync">Usar mi ubicación</button>}
+            else {<button type="button" class="button button-quiet" disabled="@Display.IsBusy" @onclick="RefreshAsync">Actualizar tiempo</button>}
+            <button type="button" class="button button-quiet" disabled="@Display.IsBusy" aria-expanded="@(_picker?"true":"false")" @onclick="() => _picker=!_picker">Elegir ciudad</button>
+            @if(Display.Selection.Mode!=WeatherLocationMode.None){<button type="button" class="text-button" disabled="@Display.IsBusy" @onclick="ForgetAsync">Olvidar zona</button>}
+        </div>
+        @if(_picker){<WeatherLocationPicker OnChosen="() => _picker=false" />}
+        <details class="today-weather-privacy"><summary>Sobre la ubicación</summary><p>Solo guardamos una zona redondeada a 0,1°, no tu posición exacta. Open-Meteo recibe esa zona y datos de conexión, pero no tu ropa ni credenciales. Puedes olvidarla cuando quieras.</p></details>
+        <a class="today-attribution" href="https://open-meteo.com/" target="_blank" rel="noreferrer noopener">Tiempo: Open-Meteo</a>
+    </section>
+</div>
+@code {
+    [Parameter,EditorRequired] public WeatherDisplay Display {get;set;}=WeatherDisplay.Empty;
+    [Parameter] public EventCallback OnClose {get;set;}
+    private bool _active,_picker,_closing;
+    private static string PeriodName(WeatherPeriod period)=>period switch{WeatherPeriod.Morning=>"Mañana",WeatherPeriod.Afternoon=>"Tarde",_=>"Noche"};
+    private static string PeriodTime(WeatherPeriod period)=>period switch{WeatherPeriod.Morning=>"06–12 h",WeatherPeriod.Afternoon=>"12–20 h",_=>"20–24 h"};
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {if(!_active){_active=true;await Javascript.InvokeVoidAsync("wardrobeUi.activateDialog","weather-details-dialog","today-weather-summary","today-title");}}
+    private async Task CloseAsync()
+    {if(_closing)return;_closing=true;try{await Javascript.InvokeVoidAsync("wardrobeUi.deactivateDialog","weather-details-dialog");_active=false;await OnClose.InvokeAsync();}finally{_closing=false;}}
+    private Task KeyAsync(KeyboardEventArgs args)=>args.Key=="Escape"?CloseAsync():Task.CompletedTask;
+    private Task LocateAsync()=>Weather.ActivateLocationAsync(default);
+    private Task RefreshAsync()=>Weather.RefreshAsync(default);
+    private Task ForgetAsync(){_picker=false;return Weather.ForgetAsync(default);}
+    public async ValueTask DisposeAsync(){if(_active)await Javascript.InvokeVoidAsync("wardrobeUi.deactivateDialog","weather-details-dialog");}
+}

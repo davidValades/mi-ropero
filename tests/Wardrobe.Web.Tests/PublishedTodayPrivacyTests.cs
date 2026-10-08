@@ -8,8 +8,10 @@ public sealed partial class PublishedPwaOfflineTests
     public async Task TodayPrivacy_OpenHoyDraftSurvivesWeatherInvalidationUntilCrossTabLogout()
     {
         await WithHoyPage(async (page, context, host, requests) => {
+            await OpenWeatherDetails(page);
             await page.GetByRole(AriaRole.Button,new() { Name="Usar mi ubicación",Exact=true }).ClickAsync();
             await page.GetByText("Previsión de hoy",new() { Exact=true }).WaitForAsync();
+            await page.Keyboard.PressAsync("Escape");
             await page.Locator("[data-today-outfit]").First.ClickAsync();
             var dialog=page.Locator("#today-outfit-dialog"); await dialog.WaitForAsync();
             await dialog.GetByLabel("Nombre del outfit").FillAsync("No reemplazar");
