@@ -27,7 +27,7 @@
                 }
             </div>
         </div>
-        <details class="modal-harmony-guide"><summary>Cómo combinar</summary><p>Marca «Cambiar» en las prendas que quieras variar y elige Fácil, Tonal o Contraste en la barra inferior. Después pulsa el botón de cambio. La base y las prendas sin marcar se conservan; «Deshacer» recupera la propuesta anterior. Toca una foto para elegir manualmente.</p></details>
+        <details class="modal-harmony-guide"><summary>Cómo combinar</summary><p>Marca «Cambiar» en las prendas que quieras variar y elige Fácil, Tonal o Contraste en la barra inferior. Después pulsa el botón de cambio. @(_session.AllowsPieceLocks ? "Puedes cambiar todas las piezas o fijar las que quieras conservar." : "La prenda base se conserva.") Las prendas sin marcar también se conservan; «Deshacer» recupera la propuesta anterior. Toca una foto para elegir manualmente.</p></details>
         <div class="editor-preview" data-outfit-preview>
             @foreach (var slot in composer.ActiveSlots)
             {
@@ -52,7 +52,11 @@
                         </button>
                     }
                     <p>@PieceLabel(snapshot, slot)</p>
-                    @if (composer.IsLocked(slot)) { <span class="fixed-base">Base fijada</span> }
+                    @if (_session.AllowsPieceLocks && item is not null)
+                    {
+                        <button type="button" class="text-button" aria-label="@((composer.IsLocked(slot) ? "Desfijar " : "Fijar ") + OutfitPiecePicker.Label(slot).ToLowerInvariant())" aria-pressed="@(composer.IsLocked(slot) ? "true" : "false")" @onclick="() => ToggleLock(slot)">@(composer.IsLocked(slot) ? "Desfijar" : "Fijar")</button>
+                    }
+                    @if (composer.IsLocked(slot)) { <span class="fixed-base">@(_session.AllowsPieceLocks ? "Prenda fijada" : "Base fijada")</span> }
                     else
                     {
                         @if (_session.CanSelectChange(slot))
@@ -154,6 +158,14 @@
     private void PrepareMode(PaletteIntent intent) { if (Busy) return; _session.SelectVariationStyle(intent); _message = null; }
     private void ChangeName(ChangeEventArgs args) { if (!Busy) _session.Name = args.Value?.ToString() ?? ""; }
     private void ToggleChange(OutfitSlot slot) { if (Busy) return; _session.SetChangeSelected(slot, !_session.ChangeSlots.Contains(slot)); _message = null; }
+    private void ToggleLock(OutfitSlot slot)
+    {
+        if (Busy) return;
+        var locked = !_session.Composer!.IsLocked(slot);
+        _session.SetPieceLocked(slot, locked);
+        if (locked && _editing == slot) _editing = null;
+        _message = null;
+    }
     private void SelectAll()
     {
         if (Busy) return;

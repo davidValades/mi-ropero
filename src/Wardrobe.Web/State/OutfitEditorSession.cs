@@ -12,6 +12,8 @@ public sealed class OutfitEditorSession
     private LocalWardrobeState _catalog;
     private readonly TimeProvider _clock;
     private string? _baseId;
+    private bool _fixedBase = true;
+    private readonly HashSet<OutfitSlot> _userLocks = [];
     private string[] _intendedIds = [];
     private string _baseline = "";
     private bool _blocked;
@@ -34,6 +36,7 @@ public sealed class OutfitEditorSession
     public OutfitSnapshot? Source { get; private set; }
     public IReadOnlyList<string> Issues { get; private set; } = [];
     public bool CanEdit => !_blocked;
+    public bool AllowsPieceLocks => !_fixedBase;
     public bool IsDirty => Fingerprint() != _baseline;
     public bool RequiresBaseRepair => Composer is null && !_blocked;
     public OutfitSlot? RequiredRepairGroup { get; private set; }
@@ -58,10 +61,10 @@ public sealed class OutfitEditorSession
             var fixedItems = Composer?.ActiveSlots.Where(Composer.IsLocked).Select(Composer.Selected).OfType<ClothingItem>().ToArray() ?? [];
             var availability = string.Join("|", Wardrobe.OrderBy(i => i.Id, StringComparer.Ordinal).Select(i =>
                 $"{i.Id}:{LaundryPolicy.EffectiveAvailability(i.Availability, i.Laundry, _clock.GetUtcNow())}"));
-            var key = $"{_baseId}:{Occasion}:{availability}:" + string.Join("|", fixedItems.Select(i => i.Id).Order(StringComparer.Ordinal));
+            var key = $"{Composer?.Reference?.Id}:{Occasion}:{availability}:" + string.Join("|", fixedItems.Select(i => i.Id).Order(StringComparer.Ordinal));
             if (_proposals is not null && key == _proposalKey) return _proposals;
             _proposalKey = key;
-            _proposals = Composer?.AnchorId is { } id && Wardrobe.FirstOrDefault(i => i.Id == id) is { } item
+            _proposals = Composer?.Reference is { } item
                 ? StyledOutfitEngine.GetFor(item, Wardrobe, includeSwimwear: true, Occasion, fixedItems, now: _clock.GetUtcNow()) : [];
             return _proposals;
         }
@@ -83,6 +86,17 @@ public sealed class OutfitEditorSession
     {
         if (selected && CanSelectChange(group)) _changeSlots.Add(group);
         else _changeSlots.Remove(group);
+    }
+
+    public void SetPieceLocked(OutfitSlot group, bool locked)
+    {
+        if (!AllowsPieceLocks || !CanEdit || Composer is null || !Composer.ActiveSlots.Contains(group) || Composer.Selected(group) is null)
+            throw new InvalidOperationException("Esta pieza no admite un bloqueo voluntario.");
+        if (locked) { _userLocks.Add(group); _changeSlots.Remove(group); }
+        else _userLocks.Remove(group);
+        Composer.SetLocked(group, locked);
+        _proposals = null;
+        ClearVariationUndo();
     }
 
     public void SelectAllChanges()
@@ -162,7 +176,7 @@ public sealed class OutfitEditorSession
         if (!Enum.IsDefined(occasion)) throw new ArgumentOutOfRangeException(nameof(occasion));
         if (!itemIds.Contains(baseId, StringComparer.Ordinal)) throw new ArgumentException("La propuesta debe incluir su base.", nameof(baseId));
         var session = new OutfitEditorSession(catalog, clock) { Mode = OutfitEditMode.Create, _baseId = baseId,
-            _intendedIds = itemIds.Distinct(StringComparer.Ordinal).ToArray(), _occasion = occasion, _occasionExplicit = true };
+            _fixedBase = false, _intendedIds = itemIds.Distinct(StringComparer.Ordinal).ToArray(), _occasion = occasion, _occasionExplicit = true };
         session.RequiredRepairGroup = catalog.Garments.TryGetValue(baseId, out var garment) ? OutfitSlots.Resolve(garment.Category) : null;
         session.Rebuild();
         session._baseline = session.Fingerprint();
@@ -277,8 +291,9 @@ public sealed class OutfitEditorSession
     public OutfitEditorSession CaptureForSave()
     {
         var capture = new OutfitEditorSession(_catalog, _clock) { Mode = Mode, Name = Name, Source = Source is null ? null : Clone(Source),
-            _baseId = _baseId, _intendedIds = _intendedIds.ToArray(), RequiredRepairGroup = RequiredRepairGroup, ActiveStyle = ActiveStyle,
-            _occasion = Occasion, _occasionExplicit = _occasionExplicit };
+            _baseId = _baseId, _fixedBase = _fixedBase, _intendedIds = _intendedIds.ToArray(), RequiredRepairGroup = RequiredRepairGroup, ActiveStyle = ActiveStyle,
+            _occasion = Occasion, _occasionExplicit = _occasionExplicit, VariationStyle = VariationStyle };
+        capture._userLocks.UnionWith(_userLocks);
         capture.Rebuild();
         return capture;
     }
@@ -288,13 +303,14 @@ public sealed class OutfitEditorSession
         Source = Clone(saved); Mode = OutfitEditMode.Edit;
         if (unchanged) { Name = saved.Name; _intendedIds = saved.ItemIds.ToArray(); ClearVariationUndo(); }
         // Acknowledge the persisted revision only, never edits made while CAS was pending.
-        _baseline = Fingerprint(saved.Name, submitted._baseId, saved.ItemIds);
+        _baseline = Fingerprint(saved.Name, submitted._fixedBase ? submitted._baseId : null, saved.ItemIds);
     }
     public OutfitEditorSession CopyDraft()
     {
         var copy = new OutfitEditorSession(_catalog, _clock) { Mode = OutfitEditMode.Duplicate, Name = Name + " — copia", Source = Source is null ? null : Clone(Source),
-            _baseId = _baseId, _intendedIds = _intendedIds.ToArray(), RequiredRepairGroup = RequiredRepairGroup, ActiveStyle = ActiveStyle,
-            _occasion = Occasion, _occasionExplicit = _occasionExplicit };
+            _baseId = _baseId, _fixedBase = _fixedBase, _intendedIds = _intendedIds.ToArray(), RequiredRepairGroup = RequiredRepairGroup, ActiveStyle = ActiveStyle,
+            _occasion = Occasion, _occasionExplicit = _occasionExplicit, VariationStyle = VariationStyle };
+        copy._userLocks.UnionWith(_userLocks);
         // A recovery copy is still unsaved, even if its first persistence attempt fails.
         copy.Rebuild(); copy._baseline = ""; return copy;
     }
@@ -304,6 +320,19 @@ public sealed class OutfitEditorSession
         var previousComposer = Composer;
         Composer = null;
         var known = _intendedIds.Where(_catalog.Garments.ContainsKey).Select(id => _catalog.Garments[id]).ToArray();
+        if (!_fixedBase && known.FirstOrDefault(i => OutfitSlots.Resolve(i.Category) == OutfitSlot.Swimwear) is { } swimwear)
+        {
+            // Swimwear defines the topology even when it needs explicit repair.
+            _baseId = swimwear.Id;
+            RequiredRepairGroup = OutfitSlot.Swimwear;
+        }
+        else if (!_fixedBase && !known.Any(i => i.Id == _baseId && !i.IsDeleted && IsAvailable(i)))
+        {
+            _baseId = known.Where(i => !i.IsDeleted && IsAvailable(i))
+                .OrderBy(i => Array.IndexOf(BasePriority, OutfitSlots.Resolve(i.Category)))
+                .ThenBy(i => i.Id, StringComparer.Ordinal).FirstOrDefault()?.Id;
+            if (_baseId is { } referenceId) RequiredRepairGroup = OutfitSlots.Resolve(_catalog.Garments[referenceId].Category);
+        }
         var groups = known.Select(i => OutfitSlots.Resolve(i.Category)).ToArray();
         _blocked = groups.Any(g => !BasePriority.Contains(g)) || groups.GroupBy(g => g).Any(g => g.Count() > 1) ||
             groups.Contains(OutfitSlot.Swimwear) && groups.Any(g => g is OutfitSlot.Bottoms or OutfitSlot.Outerwear or OutfitSlot.MidLayer);
@@ -322,6 +351,9 @@ public sealed class OutfitEditorSession
                 }
                 var missingIds = _intendedIds.Count(id => !_catalog.Garments.ContainsKey(id));
                 if (missingIds > Composer.Build().MissingGroups.Count) _blocked = true;
+                if (!_fixedBase)
+                    foreach (var slot in Composer.ActiveSlots)
+                        Composer.SetLocked(slot, _userLocks.Contains(slot) && Composer.Selected(slot) is not null);
                 if (!_blocked && previousComposer is not null) Composer.ContinueRotationFrom(previousComposer);
             }
         }
@@ -337,7 +369,7 @@ public sealed class OutfitEditorSession
         Issues = issues;
     }
     private void CaptureSelection() => _intendedIds = Composer!.Build().Items.Select(i => i.Id).ToArray();
-    private string Fingerprint() => Fingerprint(Name, _baseId, _intendedIds);
+    private string Fingerprint() => Fingerprint(Name, _fixedBase ? _baseId : null, _intendedIds);
     private static string Fingerprint(string name, string? baseId, IReadOnlyList<string> ids) => System.Text.Json.JsonSerializer.Serialize(new { Name = name, Base = baseId, Ids = ids.Order(StringComparer.Ordinal).ToArray() });
     private static OutfitSnapshot Clone(OutfitSnapshot source) => source with { ItemIds = source.ItemIds.ToArray() };
 }

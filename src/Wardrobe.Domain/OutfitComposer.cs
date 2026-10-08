@@ -19,6 +19,7 @@ public sealed class OutfitComposer
     private sealed record RotationMemory(string Key, HashSet<string> Shown);
     public OutfitOccasion Occasion { get; private set; } = OutfitOccasion.Daily;
     public ClothingItem? Reference => _selected.Values.FirstOrDefault(i => i.Id == _referenceId)
+        ?? (AnchorCategory is { } category ? Selected(OutfitSlots.Resolve(category)) : null)
         ?? _selected.Values.OrderBy(i => i.Id, StringComparer.Ordinal).FirstOrDefault();
     public OutfitStyleAssessment StyleAssessment => Reference is { } anchor
         ? OutfitStyleRules.Assess(Occasion, anchor, _selected.Values.ToArray())
@@ -190,8 +191,11 @@ public sealed class OutfitComposer
 
     private string RotationKey(PaletteIntent? intent, OutfitSlot? single = null) => System.Text.Json.JsonSerializer.Serialize(new
     {
-        Reference = single.HasValue && Reference is { } reference && OutfitSlots.Resolve(reference.Category) == single.Value
-            ? null : Reference?.Id,
+        Reference = Reference is { } reference
+            ? single.HasValue && OutfitSlots.Resolve(reference.Category) == single.Value ? null
+                : IsLocked(OutfitSlots.Resolve(reference.Category)) ? reference.Id
+                : $"{OutfitSlots.Resolve(reference.Category)}:{GarmentColor.For(reference)}:{reference.StyleProfile}"
+            : null,
         Occasion, Intent = intent, Single = single,
         Fixed = ActiveSlots.Where(slot => single.HasValue ? slot != single.Value : IsLocked(slot))
             .Select(slot => new { Slot = slot, Id = Selected(slot)?.Id }).ToArray()
@@ -200,7 +204,7 @@ public sealed class OutfitComposer
     /// <summary>Keep the transient cycle across a catalog refresh, but never across a changed draft.</summary>
     public void ContinueRotationFrom(OutfitComposer previous)
     {
-        if (AnchorId != previous.AnchorId || Reference?.Id != previous.Reference?.Id || Occasion != previous.Occasion ||
+        if (!ActiveSlots.SequenceEqual(previous.ActiveSlots) || Reference?.Id != previous.Reference?.Id || Occasion != previous.Occasion ||
             !Build().Items.Select(item => item.Id).ToHashSet(StringComparer.Ordinal).SetEquals(previous.Build().Items.Select(item => item.Id))) return;
         _rotation = previous._rotation is { } rotation ? new(rotation.Key, new(rotation.Shown, StringComparer.Ordinal)) : null;
     }
@@ -215,6 +219,7 @@ public sealed class OutfitComposer
             if (next is null) _selected.Remove(slot); else _selected[slot] = next;
             changed++;
         }
+        UpdateReference();
         return changed;
     }
 

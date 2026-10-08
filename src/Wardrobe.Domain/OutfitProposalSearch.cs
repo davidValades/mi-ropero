@@ -30,18 +30,21 @@ public static class OutfitProposalSearch
         OutfitOccasion occasion, PaletteIntent? intent, IReadOnlyCollection<ClothingItem> fixedItems,
         IReadOnlyCollection<string> previousSelectionIds, bool includeOptionalOuterwear, IReadOnlyCollection<string> shownIds,
         IReadOnlyCollection<OutfitSlot> preserveOccupied, IReadOnlyCollection<OutfitSlot> protectedEmpty)
-        => FindCore(anchor, wardrobe, occasion, intent, fixedItems, previousSelectionIds, includeOptionalOuterwear, shownIds, preserveOccupied, protectedEmpty);
+        => FindCore(anchor, wardrobe, occasion, intent, fixedItems, previousSelectionIds, includeOptionalOuterwear, shownIds, preserveOccupied, protectedEmpty,
+            fixAnchor: fixedItems.Any(i => i.Id == anchor.Id));
 
     private static OutfitSearchResult FindCore(ClothingItem anchor, IReadOnlyCollection<ClothingItem> wardrobe,
         OutfitOccasion occasion, PaletteIntent? intent, IReadOnlyCollection<ClothingItem>? fixedItems,
         IReadOnlyCollection<string>? previousSelectionIds, bool includeOptionalOuterwear, IReadOnlyCollection<string>? shownIds,
-        IReadOnlyCollection<OutfitSlot>? preserveOccupied, IReadOnlyCollection<OutfitSlot>? protectedEmpty)
+        IReadOnlyCollection<OutfitSlot>? preserveOccupied, IReadOnlyCollection<OutfitSlot>? protectedEmpty, bool fixAnchor = true)
     {
         ArgumentNullException.ThrowIfNull(anchor);
         ArgumentNullException.ThrowIfNull(wardrobe);
         if (intent.HasValue && !Enum.IsDefined(intent.Value)) throw new ArgumentOutOfRangeException(nameof(intent));
         var slots = OutfitEligibility.ActiveSlotsFor(anchor);
-        var fixedPieces = (fixedItems ?? []).Where(i => i.Id != anchor.Id).Prepend(anchor).DistinctBy(i => i.Id).ToArray();
+        var referenceSlot = OutfitSlots.Resolve(anchor.Category);
+        bool IsReference(ClothingItem item) => OutfitSlots.Resolve(item.Category) == referenceSlot;
+        var fixedPieces = (fixAnchor ? (fixedItems ?? []).Prepend(anchor) : fixedItems ?? []).DistinctBy(i => i.Id).ToArray();
         var required = slots.Where(g => !OutfitSlots.IsOptional(g, fixedPieces)).ToArray();
         CompleteOutfit Build(IEnumerable<ClothingItem> items)
         {
@@ -61,9 +64,12 @@ public static class OutfitProposalSearch
             PaletteIntent.Accent => colorIntent is PaletteIntent.Balanced or PaletteIntent.Accent,
             _ => false
         };
+        // The colour reference is not a compulsory garment. An equivalent reference
+        // replacement remains valid even when its own family is not a neutral/accent.
+        bool CandidateAdmitted(ClothingItem item) => !fixAnchor && IsReference(item) && GarmentColor.For(item) == GarmentColor.For(anchor) || PaletteAdmits(item);
         bool PaletteValid(IReadOnlyCollection<ClothingItem> pieces)
         {
-            var additions = pieces.Where(i => i.Id != anchor.Id).ToArray();
+            var additions = pieces.Where(i => !IsReference(i)).ToArray();
             if (intent is null) return true;
             if (!additions.All(PaletteAdmits)) return false;
             return intent switch
@@ -88,7 +94,7 @@ public static class OutfitProposalSearch
             (g != OutfitSlot.MidLayer || occupied.Contains(g) || required.Contains(g)) &&
             (g != OutfitSlot.Base || !fixedPieces.Any(i => OutfitSlots.Resolve(i.Category) == OutfitSlot.MidLayer) || occupied.Contains(g))).ToArray();
         var pools = searchSlots.Select(slot => wardrobe
-            .Where(i => OutfitEligibility.IsEligible(i, slot, slots) && PaletteAdmits(i) &&
+            .Where(i => OutfitEligibility.IsEligible(i, slot, slots) && CandidateAdmitted(i) &&
                 OutfitStyleRules.Assess(occasion, anchor, [.. fixedPieces, i]).IsCompatible)
             .GroupBy(i => (i.StyleProfile, Color: GarmentColor.For(i)))
             .SelectMany(group =>
@@ -146,7 +152,7 @@ public static class OutfitProposalSearch
                 {
                     var candidate = pools[depth][index];
                     if (selected.Any(piece => OutfitStyleRules.Denied(piece.StyleProfile, candidate.StyleProfile))) continue;
-                    var nextAccents = accents + (ColorIntent(candidate) == PaletteIntent.Accent ? 1 : 0);
+                    var nextAccents = accents + (!IsReference(candidate) && ColorIntent(candidate) == PaletteIntent.Accent ? 1 : 0);
                     if (intent == PaletteIntent.Accent && nextAccents > 1) continue;
                     var nextColor = color + fixedScores[depth][index];
                     for (var earlier = 0; earlier < depth; earlier++)
@@ -154,7 +160,7 @@ public static class OutfitProposalSearch
                     selectedIndices[depth] = index;
                     selected.Add(candidate);
                     Visit(depth + 1, covered + (required.Contains(searchSlots[depth]) ? 1 : 0), penalty + penalties[depth][index],
-                        nextColor, nextAccents, related + (ColorIntent(candidate) == PaletteIntent.Related ? 1 : 0),
+                        nextColor, nextAccents, related + (!IsReference(candidate) && ColorIntent(candidate) == PaletteIntent.Related ? 1 : 0),
                         fresh + (IsFresh(candidate) ? 1 : 0), changed + (previous.Contains(candidate.Id) ? 0 : 1),
                         coat || searchSlots[depth] == OutfitSlot.Outerwear);
                     selected.RemoveAt(selected.Count - 1);

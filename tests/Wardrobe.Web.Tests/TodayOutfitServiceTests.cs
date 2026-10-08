@@ -7,6 +7,155 @@ using Xunit;
 namespace Wardrobe.Web.Tests;
 public sealed class TodayOutfitServiceTests
 {
+    [Fact] public void TodayReferenceRotationVisitsAllEquivalentTopsAcrossRefresh()
+    {
+        var catalog=WebFixtures.EditingWardrobe();
+        var garments=catalog.Garments.ToDictionary();
+        garments["W001"]=garments["W001"] with {PrimaryColor=ColorFamily.Navy};
+        garments["W002"]=garments["W002"] with {PrimaryColor=ColorFamily.White};
+        garments["W003"]=garments["W003"] with {PrimaryColor=ColorFamily.Cream};
+        garments.Remove("W004");
+        for(var i=1;i<=4;i++) garments[$"T{i}"]=garments["W001"] with {Id=$"T{i}"};
+        catalog=catalog with {Garments=garments};
+        var session=OutfitEditorSession.FromProposal(catalog,"W001",["W001","W002","W003"],OutfitOccasion.Daily);
+        session.SetChangeSelected(OutfitSlot.Base,true);
+        var seen=new HashSet<string>{"W001"};
+        for(var i=0;i<4;i++)
+        {
+            Assert.Equal(1,session.ChangeSelected());
+            Assert.True(seen.Add(session.Composer!.Selected(OutfitSlot.Base)!.Id),"Repeated a reference before all alternatives were shown.");
+            session.Refresh(catalog);
+        }
+        Assert.Equal(5,seen.Count);
+    }
+
+    [Fact] public void TodayUnavailableSwimsuitCanBeRepairedWithoutChangingOutfitTopology()
+    {
+        var catalog=WebFixtures.EditingWardrobe();
+        var session=OutfitEditorSession.FromProposal(catalog,"W005",["W004","W005","W003"],OutfitOccasion.Daily);
+        var garments=catalog.Garments.ToDictionary();
+        garments["W005"]=garments["W005"] with {Availability=Availability.Laundry};
+        session.Refresh(catalog with {Garments=garments});
+        Assert.Equal(OutfitSlot.Swimwear,session.RequiredRepairGroup);
+        Assert.True(session.RequiresBaseRepair);
+        session.RepairBase("W006");
+        Assert.Equal(new[]{"W003","W004","W006"},session.IntendedIds.Order());
+        Assert.Contains(OutfitSlot.Swimwear,session.Composer!.ActiveSlots);
+        Assert.DoesNotContain(OutfitSlot.Bottoms,session.Composer.ActiveSlots);
+        Assert.False(session.Composer.IsLocked(OutfitSlot.Swimwear));
+    }
+
+    [Theory]
+    [InlineData(PaletteIntent.Related)]
+    [InlineData(PaletteIntent.Accent)]
+    public void TodayCopiesKeepPreparedModeAndVoluntaryLocks(PaletteIntent mode)
+    {
+        var session=OutfitEditorSession.FromProposal(WebFixtures.EditingWardrobe(),"W001",["W001","W002","W003"],OutfitOccasion.Daily);
+        session.SelectVariationStyle(mode);
+        session.SetPieceLocked(OutfitSlot.Footwear,true);
+        foreach(var copy in new[]{session.CopyDraft(),session.CaptureForSave()})
+        {
+            Assert.Equal(mode,copy.VariationStyle);
+            Assert.True(copy.Composer!.IsLocked(OutfitSlot.Footwear));
+            Assert.False(copy.Composer.IsLocked(OutfitSlot.Base));
+        }
+    }
+
+    [Theory]
+    [InlineData(PaletteIntent.Balanced,ColorFamily.White)]
+    [InlineData(PaletteIntent.Related,ColorFamily.LightBlue)]
+    [InlineData(PaletteIntent.Accent,ColorFamily.Mustard)]
+    public void TodayReferenceCanVaryInEveryModeWithoutChangingUnmarkedPieces(PaletteIntent mode, ColorFamily bottoms)
+    {
+        var catalog=WebFixtures.EditingWardrobe();
+        var garments=catalog.Garments.ToDictionary();
+        garments["W001"]=garments["W001"] with {PrimaryColor=ColorFamily.Navy};
+        garments["W004"]=garments["W001"] with {Id="W004"};
+        garments["W002"]=garments["W002"] with {PrimaryColor=bottoms};
+        garments["W003"]=garments["W003"] with {PrimaryColor=ColorFamily.Cream};
+        catalog=catalog with {Garments=garments};
+        var session=OutfitEditorSession.FromProposal(catalog,"W001",["W001","W002","W003"],OutfitOccasion.Daily);
+        session.SelectVariationStyle(mode);
+        session.SetChangeSelected(OutfitSlot.Base,true);
+        Assert.Equal(1,session.ChangeSelected());
+        Assert.Equal(new[] {"W002","W003","W004"},session.IntendedIds.Order());
+        Assert.Equal(mode,session.ActiveStyle);
+        Assert.Null(session.Composer!.Selected(OutfitSlot.Outerwear));
+    }
+
+    [Fact] public void TodayStyleIdeasUseTheNewReferenceAfterManualReplacement()
+    {
+        var catalog=WebFixtures.EditingWardrobe();
+        var session=OutfitEditorSession.FromProposal(catalog,"W001",["W001","W002","W003"],OutfitOccasion.Daily);
+        _ = session.Proposals;
+        session.Choose(OutfitSlot.Base,"W004");
+        Assert.All(session.Proposals,p=>Assert.Contains("W004",p.Outfit.Items.Select(i=>i.Id)));
+    }
+
+    [Fact] public void TodayVoluntaryLockSurvivesRefreshAndCanBeReleasedWithoutEditingTheOutfit()
+    {
+        var catalog = WebFixtures.EditingWardrobe();
+        var session = OutfitEditorSession.FromProposal(catalog,"W001",["W001","W002","W003"],OutfitOccasion.Daily);
+        session.SetPieceLocked(OutfitSlot.Base,true);
+        session.Refresh(catalog);
+        Assert.True(session.Composer!.IsLocked(OutfitSlot.Base));
+        Assert.False(session.IsDirty);
+        session.SetPieceLocked(OutfitSlot.Base,false);
+        session.RefreshAvailability();
+        Assert.False(session.Composer!.IsLocked(OutfitSlot.Base));
+        session.SetChangeSelected(OutfitSlot.Base,true);
+        Assert.Contains(OutfitSlot.Base,session.ChangeSlots);
+        Assert.False(session.IsDirty);
+    }
+
+    [Fact] public void TodayProposalAllowsReplacingItsReferenceAndKeepsReplacementAfterRefreshAndCopy()
+    {
+        var catalog = WebFixtures.EditingWardrobe();
+        var session = OutfitEditorSession.FromProposal(catalog,"W001",["W001","W002","W003"],OutfitOccasion.Daily);
+        Assert.False(session.Composer!.IsLocked(OutfitSlot.Base));
+        session.Choose(OutfitSlot.Base,"W004");
+        session.Refresh(catalog);
+        session.RefreshAvailability();
+        Assert.Equal("W004",session.Composer!.Selected(OutfitSlot.Base)!.Id);
+        Assert.DoesNotContain("W001",session.IntendedIds);
+        Assert.False(session.Composer.IsLocked(OutfitSlot.Base));
+        Assert.Equal("W004",session.CaptureForSave().Composer!.Selected(OutfitSlot.Base)!.Id);
+        Assert.False(session.CopyDraft().Composer!.IsLocked(OutfitSlot.Base));
+        Assert.True(session.IsDirty);
+        Assert.Empty(catalog.Outbox);
+    }
+
+    [Fact] public void TodayVariationCanChangeAllThreeOccupiedPiecesIncludingReference()
+    {
+        var catalog = WebFixtures.EditingWardrobe();
+        var garments = catalog.Garments.ToDictionary();
+        foreach (var id in new[] {"W002","W003","W004"}) garments[id] = garments[id] with {PrimaryColor=ColorFamily.White};
+        garments["P2"] = garments["W002"] with {Id="P2"};
+        garments["S2"] = garments["W003"] with {Id="S2"};
+        catalog = catalog with {Garments=garments};
+        var session = OutfitEditorSession.FromProposal(catalog,"W001",["W001","W002","W003"],OutfitOccasion.Daily);
+        session.SelectAllChanges();
+        Assert.Equal(3,session.ChangeSlots.Count);
+        Assert.Equal(3,session.ChangeSelected());
+        Assert.Equal(new[] {"P2","S2","W004"},session.IntendedIds.Order());
+        Assert.Null(session.Composer!.Selected(OutfitSlot.Outerwear));
+        Assert.Equal(PaletteIntent.Balanced,session.ActiveStyle);
+        session.Refresh(catalog);
+        Assert.Equal(new[] {"P2","S2","W004"},session.Composer!.Build().Items.Select(i=>i.Id).Order());
+        Assert.True(session.UndoVariation());
+        Assert.Equal(new[] {"W001","W002","W003"},session.IntendedIds.Order());
+        Assert.False(session.Composer!.IsLocked(OutfitSlot.Base));
+    }
+
+    [Fact] public void GarmentBasedCreationStillProtectsItsBase()
+    {
+        var session = OutfitEditorSession.Create(WebFixtures.EditingWardrobe(),"W001");
+        Assert.True(session.Composer!.IsLocked(OutfitSlot.Base));
+        session.SelectAllChanges();
+        Assert.DoesNotContain(OutfitSlot.Base,session.ChangeSlots);
+        Assert.Throws<InvalidOperationException>(()=>session.Choose(OutfitSlot.Base,"W004"));
+    }
+
     private static readonly DateOnly Day=new(2026,10,5);
     private static TodayClimateContext Climate(ThermalBand band) => new(band,false,false,false,false);
     [Fact] public void KnownSummerSeasonIsConsideredBeforeTwelveBaseSample()

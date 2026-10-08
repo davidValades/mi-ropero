@@ -10,6 +10,30 @@ namespace Wardrobe.Web.Tests;
 public sealed class OutfitEditorSessionTests
 {
     [Fact]
+    public async Task TodaySaveAfterReferenceReplacementPersistsExactDraftWithoutChangingOriginalOutfit()
+    {
+        var store = new FakeLocalWardrobeStore();
+        var catalog = WebFixtures.EditingWardrobe();
+        await store.SaveSnapshotAsync(catalog,default);
+        var state = new PwaWardrobeState(store,new WebSyncClient(new FakeWardrobeApiClient(),store),new TodayClock());
+        var session = OutfitEditorSession.FromProposal(catalog,"W001",["W001","W002","W003"],OutfitOccasion.Daily);
+        session.Choose(OutfitSlot.Base,"W004");
+        session.SetPieceLocked(OutfitSlot.Footwear,true);
+        session.Name="Idea adaptada";
+        var saved=await state.SaveOutfitAsync(session,default);
+        var persisted=await store.ReadAsync(default);
+        Assert.Equal(new[]{"W002","W003","W004"},saved.ItemIds.Order());
+        Assert.Equal(saved,persisted.Outfits[saved.Id]);
+        var payload=System.Text.Json.JsonSerializer.Deserialize<Wardrobe.Contracts.OutfitSnapshot>(Assert.Single(persisted.Outbox).PayloadJson,
+            new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))!;
+        Assert.Equal(new[]{"W002","W003","W004"},payload.ItemIds.Order());
+        Assert.Equal(catalog.Outfits["O001"],persisted.Outfits["O001"]);
+        Assert.Equal(catalog.Garments.OrderBy(p=>p.Key),persisted.Garments.OrderBy(p=>p.Key));
+        Assert.True(session.Composer!.IsLocked(OutfitSlot.Footwear));
+        Assert.False(session.IsDirty);
+    }
+
+    [Fact]
     public async Task TodayProposalSavesAsNewOfflineOutfitWithoutWeatherOrSourceMutation()
     {
         var store = new FakeLocalWardrobeStore();
@@ -27,6 +51,7 @@ public sealed class OutfitEditorSessionTests
         Assert.Equal(0, Assert.Single(persisted.Outbox).BaseVersion);
         Assert.DoesNotContain("weather", persisted.Outbox[0].PayloadJson, StringComparison.OrdinalIgnoreCase);
         Assert.Empty(persisted.WearHistory);
+        Assert.False(session.IsDirty);
     }
     [Fact]
     public void MissingReferenceCanBeExplicitlyReplacedInEmptySlot()

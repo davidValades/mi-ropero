@@ -8,6 +8,29 @@ using Xunit;
 namespace Wardrobe.Web.Tests;
 public sealed partial class PublishedPwaOfflineTests
 {
+    [Fact] public async Task HoySuggestedOutfitAllowsEveryPieceAndVoluntaryLocks()
+    {
+        await WithHoyPage(async (page, context, host, requests) => {
+            await page.Locator("[data-today-outfit]").First.ClickAsync();
+            var dialog = page.Locator("#today-outfit-dialog");
+            await dialog.WaitForAsync();
+            var occupied = dialog.Locator(".editor-piece[data-garment-id]:not([data-garment-id=''])");
+            await Assertions.Expect(occupied.Locator(".piece-photo-button")).ToHaveCountAsync(await occupied.CountAsync());
+            var top = dialog.Locator("[data-slot='Tops']");
+            await top.Locator(".piece-photo-button").ClickAsync();
+            await dialog.Locator(".piece-picker").WaitForAsync();
+            await top.GetByRole(AriaRole.Button,new(){Name="Fijar parte de arriba",Exact=true}).ClickAsync();
+            await Assertions.Expect(dialog.Locator(".piece-picker")).ToHaveCountAsync(0);
+            await Assertions.Expect(top.Locator(".piece-photo-button")).ToHaveCountAsync(0);
+            await page.EvaluateAsync("window.dispatchEvent(new Event('focus'))");
+            await top.GetByRole(AriaRole.Button,new(){Name="Desfijar parte de arriba",Exact=true}).ClickAsync();
+            await Assertions.Expect(top.Locator(".piece-photo-button")).ToHaveCountAsync(1);
+            await top.Locator("[data-select-change]").ClickAsync();
+            await Assertions.Expect(top.Locator("[data-select-change]")).ToHaveAttributeAsync("aria-pressed","true");
+            Assert.Empty(requests);
+        });
+    }
+
     [Fact] public async Task HoyAutomaticDisclosureIsVisibleBeforeConsentAndAfterActivation()
     {
         await WithHoyPage(async (page, context, host, requests) => {
