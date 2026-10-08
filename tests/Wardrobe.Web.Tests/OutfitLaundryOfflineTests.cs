@@ -12,6 +12,63 @@ namespace Wardrobe.Web.Tests;
 public sealed class OutfitLaundryOfflineTests
 {
     [Fact]
+    public async Task RewearWaitsForPendingUndoWithoutChangingTheQueue()
+    {
+        var (store, state, _) = await Setup();
+        var first = await state.RecordOutfitWearTodayAsync(["W001"], null, default);
+        await state.UndoOutfitWearAsync(first, default);
+        var before = await store.ReadAsync(default);
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            state.RecordOutfitWearTodayAsync(["W001"], null, default));
+        Assert.Contains("Sincroniza", error.Message);
+        var after = await store.ReadAsync(default);
+        Assert.Equal(before.Outbox.Select(o => o.OperationId), after.Outbox.Select(o => o.OperationId));
+        Assert.Empty(after.WearHistory);
+        Assert.Null(after.Garments["W001"].Laundry);
+    }
+
+    [Fact]
+    public async Task ExistingEditorSeesExpiredCandidatesWithoutCatalogReload()
+    {
+        var (store, _, clock) = await Setup();
+        var catalog = await store.ReadAsync(default);
+        var id = Guid.NewGuid();
+        var garments = new Dictionary<string, GarmentSnapshot>(catalog.Garments);
+        garments["W003"] = garments["W003"] with { Availability = Availability.Laundry,
+            Laundry = new(id, id, clock.Now, clock.Now.AddHours(96)) };
+        var editor = OutfitEditorSession.Create(catalog with { Garments = garments }, "W001", clock);
+        Assert.DoesNotContain(editor.Composer!.EligibleCandidates(OutfitSlot.Footwear), i => i.Id == "W003");
+        clock.Now = clock.Now.AddHours(96);
+        Assert.Contains(editor.Composer.EligibleCandidates(OutfitSlot.Footwear), i => i.Id == "W003");
+        Assert.Equal("W001", editor.Composer.AnchorId);
+        Assert.Equal(Availability.Laundry, garments["W003"].Availability);
+    }
+
+    [Fact]
+    public async Task ForegroundRefreshRestoresExpiredIntendedPieceAndKeepsDraftChoices()
+    {
+        var (store, _, clock) = await Setup();
+        var catalog = await store.ReadAsync(default);
+        var id = Guid.NewGuid();
+        var garments = new Dictionary<string, GarmentSnapshot>(catalog.Garments);
+        garments["W003"] = garments["W003"] with { Availability = Availability.Laundry,
+            Laundry = new(id, id, clock.Now, clock.Now.AddHours(96)) };
+        var editor = OutfitEditorSession.Open(catalog with { Garments = garments }, "O001", OutfitEditMode.Edit, clock);
+        editor.Name = "Borrador conservado";
+        editor.SelectVariationStyle(PaletteIntent.Accent);
+        editor.Composer!.SetLocked(OutfitSlot.Bottoms, true);
+        Assert.NotEmpty(editor.Issues);
+        clock.Now = clock.Now.AddHours(96);
+        editor.RefreshAvailability();
+        Assert.Empty(editor.Issues);
+        Assert.Equal("W003", editor.Composer!.Selected(OutfitSlot.Footwear)?.Id);
+        Assert.Equal("Borrador conservado", editor.Name);
+        Assert.True(editor.Composer.IsLocked(OutfitSlot.Bottoms));
+        Assert.Equal(PaletteIntent.Accent, editor.VariationStyle);
+        Assert.Null(editor.Composer.Selected(OutfitSlot.Outerwear));
+    }
+
+    [Fact]
     public async Task RecordingOutfitPersistsUsesAndHoldsInOneCas()
     {
         var (store, state, clock) = await Setup();

@@ -98,6 +98,7 @@ public sealed record LocalWardrobeState(
         ArgumentNullException.ThrowIfNull(pull);
 
         var normalized = current.Normalize();
+        LaundryReceiptValidation.EnsureCompleteGroups(normalized.Outbox, receipts);
         if (pull.Cursor < 0)
             throw new ArgumentOutOfRangeException(nameof(pull), "El cursor recibido no es válido.");
 

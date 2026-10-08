@@ -9,6 +9,23 @@ public sealed class LaundryPolicyTests
     private static readonly DateTimeOffset Start = new(2026, 10, 8, 12, 0, 0, TimeSpan.Zero);
 
     [Fact]
+    public void ExistingComposerReevaluatesTheDeadlineBeforeCandidateSearch()
+    {
+        var anchor = ClothingItem.Create("T1", "Camisa");
+        var pants = ClothingItem.Create("P1", "Pantalón");
+        pants.Availability = Availability.Laundry;
+        pants.Laundry = (LaundryHold)MakeHold(Start, Start.AddHours(96));
+        var clock = new LaundryClock { Now = Start.AddHours(95) };
+        var composer = new OutfitComposer([anchor, pants], anchor.Id, clock: clock);
+        Assert.DoesNotContain(composer.EligibleCandidates(OutfitSlot.Bottoms), i => i.Id == pants.Id);
+        clock.Now = Start.AddHours(96);
+        Assert.Contains(composer.EligibleCandidates(OutfitSlot.Bottoms), i => i.Id == pants.Id);
+        Assert.Equal(anchor.Id, composer.Selected(OutfitSlot.Base)?.Id);
+        Assert.Equal(Availability.Laundry, pants.Availability);
+        Assert.NotNull(pants.Laundry);
+    }
+
+    [Fact]
     public void ComposerUsesExplicitClockWithoutChangingStoredAvailability()
     {
         var source = ClothingItem.Create("T1", "Camisa");

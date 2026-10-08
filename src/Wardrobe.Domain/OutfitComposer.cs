@@ -9,6 +9,7 @@ public sealed class OutfitComposer
     public string? AnchorId { get; }
     public string? AnchorCategory { get; }
     private IReadOnlyCollection<ClothingItem> _wardrobe;
+    private IReadOnlyCollection<ClothingItem> _sourceWardrobe;
     private readonly TimeProvider _clock;
     private readonly Dictionary<OutfitSlot, ClothingItem> _selected = [];
     private readonly HashSet<OutfitSlot> _locked = [];
@@ -26,6 +27,7 @@ public sealed class OutfitComposer
     public OutfitComposer(IReadOnlyCollection<ClothingItem> wardrobe, string? anchorId, OutfitOccasion? occasion = null, TimeProvider? clock = null)
     {
         _clock = clock ?? TimeProvider.System;
+        _sourceWardrobe = wardrobe;
         wardrobe = LaundryPolicy.Project(wardrobe, _clock.GetUtcNow());
         _wardrobe = wardrobe;
         var anchor = wardrobe.FirstOrDefault(i => i.Id == anchorId && i.Availability == Availability.Available);
@@ -47,6 +49,7 @@ public sealed class OutfitComposer
 
     public int RefreshWardrobe(IReadOnlyCollection<ClothingItem> wardrobe)
     {
+        _sourceWardrobe = wardrobe;
         wardrobe = LaundryPolicy.Project(wardrobe, _clock.GetUtcNow());
         _wardrobe = wardrobe;
         var removed = 0;
@@ -61,6 +64,14 @@ public sealed class OutfitComposer
         return removed;
     }
 
+    private void RefreshAvailability()
+    {
+        var now = _clock.GetUtcNow();
+        if (_sourceWardrobe.Any(item => _wardrobe.FirstOrDefault(p => p.Id == item.Id)?.Availability !=
+            LaundryPolicy.EffectiveAvailability(item.Availability, item.Laundry, now)))
+            RefreshWardrobe(_sourceWardrobe);
+    }
+
     public void SetOccasion(OutfitOccasion occasion)
     {
         if (!Enum.IsDefined(occasion)) throw new ArgumentOutOfRangeException(nameof(occasion));
@@ -69,6 +80,7 @@ public sealed class OutfitComposer
 
     public IReadOnlyList<ClothingItem> EligibleCandidates(OutfitSlot group)
     {
+        RefreshAvailability();
         ValidateSlot(group);
         return _wardrobe.Where(i => OutfitEligibility.IsEligible(i, group, ActiveSlots))
             .OrderBy(i => i.Id, StringComparer.Ordinal).ToArray();
@@ -79,6 +91,7 @@ public sealed class OutfitComposer
 
     public IReadOnlyList<OutfitCandidate> RecommendedCandidates(OutfitSlot group)
     {
+        RefreshAvailability();
         ValidateSlot(group);
         var anchors = _selected.Where(pair => pair.Key != group).Select(pair => pair.Value).ToArray();
         return EligibleCandidates(group)
@@ -141,6 +154,7 @@ public sealed class OutfitComposer
 
     public int ChangeUnlocked(PaletteIntent? intent = null)
     {
+        RefreshAvailability();
         if (Reference is not { } anchor) return 0;
         var before = Build();
         var beforeIds = before.Items.Select(i => i.Id).ToHashSet(StringComparer.Ordinal);

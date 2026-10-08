@@ -14,12 +14,30 @@ public sealed partial class SyncApplicationService
         catch (JsonException) { return null; }
     }
 
-    private static string PreserveLaundryMetadata(string incomingJson, string? currentJson)
+    private async Task<string> PreserveLaundryMetadataAsync(Guid ownerId, SyncOperation operation,
+        string incomingJson, string? currentJson, CancellationToken ct)
     {
         var incoming = JsonSerializer.Deserialize<GarmentSnapshot>(incomingJson, Json)!;
         var current = currentJson is null ? null : JsonSerializer.Deserialize<GarmentSnapshot>(currentJson, Json);
+        // Intent comes from the accepted base, including holds already reconciled
+        // by another device. Legacy metadata snapshots omit the laundry field.
+        var baseJson = operation.BaseVersion == 0 ? null : await db.SyncRevisions.AsNoTracking()
+            .Where(r => r.OwnerId == ownerId && r.EntityKind == SyncEntityKind.Garment &&
+                r.EntityId == operation.EntityId && r.EntityVersion == operation.BaseVersion)
+            .OrderByDescending(r => r.Revision)
+            .Select(r => r.PayloadJson)
+            .FirstOrDefaultAsync(ct);
+        var baseline = baseJson is null ? null : JsonSerializer.Deserialize<GarmentSnapshot>(baseJson, Json);
+        // Ordinary snapshots cannot release/replace a timed hold. Report a
+        // deliberate choice for review instead of claiming it was applied.
+        if (operation.Kind == SyncOperationKind.Upsert && (current?.Laundry is not null || baseline?.Laundry is not null) &&
+            incoming.Availability != (baseline ?? current)!.Availability)
+            throw new OperationRejectedException("No se puede cambiar la disponibilidad de un lavado temporizado mediante una edición de metadatos. Sincroniza y revisa el lavado antes de cambiar su estado.");
         if (current?.Laundry is { } hold)
             return JsonSerializer.Serialize(incoming with { Laundry = hold, Availability = current.Availability }, Json);
+        if (current is not null && baseline?.Laundry is not null && incoming.Availability == baseline.Availability &&
+            (incoming.Laundry is null || incoming.Laundry == baseline.Laundry))
+            return JsonSerializer.Serialize(incoming with { Laundry = current.Laundry, Availability = current.Availability }, Json);
         // No caller can invent a server-authorized hold through metadata/import.
         if (incoming.Laundry is not null) throw new OperationRejectedException("laundry_requires_explicit_operation");
         return incomingJson;

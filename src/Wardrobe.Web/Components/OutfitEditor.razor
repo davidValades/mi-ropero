@@ -108,6 +108,7 @@
     [Parameter] public EventCallback<bool> OnBusyChanged { get; set; }
     private OutfitEditorSession _session = default!;
     private OutfitEditorSession? _input;
+    private DotNetObjectReference<OutfitEditor>? _availabilityReference;
     private DiscardChangesGuard? _guard;
     private OutfitSlot? _editing;
     private string? _message;
@@ -120,10 +121,29 @@
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         await Javascript.InvokeVoidAsync("wardrobeUi.prepareCombinationBar", IdPrefix + "-editor");
+        if (_availabilityReference is null)
+        {
+            _availabilityReference = DotNetObjectReference.Create(this);
+            await Javascript.InvokeVoidAsync("wardrobeUi.watchOutfitAvailability", IdPrefix + "-editor", _availabilityReference);
+        }
         if (_pendingFocus is { } focus) { _pendingFocus = null; await Javascript.InvokeVoidAsync("wardrobeUi.focusById", focus); }
         else if (firstRender && AutoFocus) await Javascript.InvokeVoidAsync("wardrobeUi.focusWithinDialogById", IdPrefix + "-editor");
     }
-    public async ValueTask DisposeAsync() => await Javascript.InvokeVoidAsync("wardrobeUi.releaseCombinationBar", IdPrefix + "-editor");
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            await Javascript.InvokeVoidAsync("wardrobeUi.releaseOutfitAvailability", IdPrefix + "-editor");
+            await Javascript.InvokeVoidAsync("wardrobeUi.releaseCombinationBar", IdPrefix + "-editor");
+        }
+        finally { _availabilityReference?.Dispose(); }
+    }
+    [JSInvokable] public async Task RefreshOutfitAvailability()
+    {
+        if (Busy) return;
+        _session.RefreshAvailability();
+        await InvokeAsync(StateHasChanged);
+    }
     public async Task<bool> RequestLeaveAsync()
     {
         if (_saving || _wearBusy) return false;

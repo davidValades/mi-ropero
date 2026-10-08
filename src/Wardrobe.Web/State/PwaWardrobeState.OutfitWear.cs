@@ -73,6 +73,9 @@ public sealed partial class PwaWardrobeState
             foreach (var id in ids)
             {
                 if (current.WearHistory.Any(wear => wear.ItemId == id && wear.Date == date && !wear.IsDeleted)) continue;
+                if (current.Outbox.Any(op => op.Kind == SyncOperationKind.UndoWear &&
+                    WearOperationPayload.Read(op.Kind, op.EntityId, op.PayloadJson, op.BaseVersion).ItemId == id))
+                    throw new InvalidOperationException("Sincroniza primero el uso deshecho antes de volver a registrar esta prenda. Tu selección se conserva.");
                 if (!current.Garments.TryGetValue(id, out var garment) || garment.IsDeleted ||
                     LaundryPolicy.EffectiveAvailability(garment.Availability, garment.Laundry, startedAt) != Availability.Available)
                     throw new InvalidOperationException("Una prenda ya no está disponible. Revisa la selección antes de confirmar.");

@@ -131,6 +131,7 @@ public sealed class DesktopSyncCoordinator
     private async Task<IReadOnlyList<SyncOperationReceipt>> PushBatchAsync(IReadOnlyList<SyncOperation> prepared, CancellationToken cancellationToken)
     {
         var receipts = await _client.PushAsync(new SyncPushRequest(prepared), cancellationToken);
+        LaundryReceiptValidation.EnsureCompleteGroups(prepared, receipts, requireAllGroups: true);
         await _store.MarkSyncAcknowledged(receipts, cancellationToken);
         var retries = new List<SyncOperation>();
         var renewedIds = new HashSet<Guid>();

@@ -194,7 +194,8 @@ public sealed partial class SyncApplicationService(WardrobeDbContext db, IClock 
         try
         {
             effectivePayload = operation.EntityKind == SyncEntityKind.Garment
-                ? PreserveLaundryMetadata(GarmentStylePayload.PreserveWhenAbsent(operation.PayloadJson, state?.PayloadJson), state?.PayloadJson)
+                ? await PreserveLaundryMetadataAsync(ownerId, operation,
+                    GarmentStylePayload.PreserveWhenAbsent(operation.PayloadJson, state?.PayloadJson), state?.PayloadJson, cancellationToken)
                 : operation.PayloadJson;
         }
         catch (JsonException)

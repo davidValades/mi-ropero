@@ -23,7 +23,7 @@ public sealed class OutfitEditorSession
     private readonly HashSet<OutfitSlot> _changeSlots = [];
     private VariationUndo? _variationUndo;
     private sealed record VariationUndo(string[] BeforeIds, string[] AfterIds, IReadOnlyDictionary<OutfitSlot, string> BeforePieces, PaletteIntent? Style);
-    private IReadOnlyCollection<ClothingItem> Wardrobe => _wardrobe ??= LaundryPolicy.Project(WebCatalogMapper.ToDomain(_catalog.Garments.Values), _clock.GetUtcNow());
+    private IReadOnlyCollection<ClothingItem> Wardrobe => _wardrobe ??= WebCatalogMapper.ToDomain(_catalog.Garments.Values);
     private static readonly OutfitSlot[] BasePriority = [OutfitSlot.Swimwear, OutfitSlot.Base, OutfitSlot.MidLayer, OutfitSlot.Bottoms, OutfitSlot.Footwear, OutfitSlot.Outerwear];
 
     private OutfitEditorSession(LocalWardrobeState catalog, TimeProvider? clock = null) { _catalog = catalog; _clock = clock ?? TimeProvider.System; }
@@ -56,11 +56,13 @@ public sealed class OutfitEditorSession
         get
         {
             var fixedItems = Composer?.ActiveSlots.Where(Composer.IsLocked).Select(Composer.Selected).OfType<ClothingItem>().ToArray() ?? [];
-            var key = $"{_baseId}:{Occasion}:" + string.Join("|", fixedItems.Select(i => i.Id).Order(StringComparer.Ordinal));
+            var availability = string.Join("|", Wardrobe.OrderBy(i => i.Id, StringComparer.Ordinal).Select(i =>
+                $"{i.Id}:{LaundryPolicy.EffectiveAvailability(i.Availability, i.Laundry, _clock.GetUtcNow())}"));
+            var key = $"{_baseId}:{Occasion}:{availability}:" + string.Join("|", fixedItems.Select(i => i.Id).Order(StringComparer.Ordinal));
             if (_proposals is not null && key == _proposalKey) return _proposals;
             _proposalKey = key;
             _proposals = Composer?.AnchorId is { } id && Wardrobe.FirstOrDefault(i => i.Id == id) is { } item
-                ? StyledOutfitEngine.GetFor(item, Wardrobe, includeSwimwear: true, Occasion, fixedItems) : [];
+                ? StyledOutfitEngine.GetFor(item, Wardrobe, includeSwimwear: true, Occasion, fixedItems, now: _clock.GetUtcNow()) : [];
             return _proposals;
         }
     }
@@ -252,6 +254,15 @@ public sealed class OutfitEditorSession
         _catalog = catalog; _wardrobe = null; _proposals = null; Rebuild();
         _changeSlots.RemoveWhere(slot => !CanSelectChange(slot));
         if (!CanUndoVariation) ClearVariationUndo();
+    }
+    public void RefreshAvailability()
+    {
+        var locks = Composer?.ActiveSlots.ToDictionary(slot => slot, Composer.IsLocked);
+        _proposals = null;
+        Rebuild();
+        if (Composer is not null && locks is not null)
+            foreach (var pair in locks.Where(p => Composer.ActiveSlots.Contains(p.Key)))
+                Composer.SetLocked(pair.Key, pair.Value);
     }
     public void Reload(LocalWardrobeState catalog)
     {
