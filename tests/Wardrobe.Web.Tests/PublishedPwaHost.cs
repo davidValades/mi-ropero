@@ -147,7 +147,9 @@ internal sealed class PublishedPwaHost : IAsyncDisposable
             StartInfo = new ProcessStartInfo("dotnet")
             {
                 WorkingDirectory = repositoryRoot,
-                UseShellExecute = false
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
             }
         };
         publish.StartInfo.ArgumentList.Add("publish");
@@ -158,9 +160,14 @@ internal sealed class PublishedPwaHost : IAsyncDisposable
         publish.StartInfo.ArgumentList.Add("--output");
         publish.StartInfo.ArgumentList.Add(publishRoot);
         publish.Start();
+        // Drain both pipes ourselves: inheriting the test runner's captured
+        // output can leave the nested build waiting for that runner to drain it.
+        var standardOutput = publish.StandardOutput.ReadToEndAsync();
+        var standardError = publish.StandardError.ReadToEndAsync();
         await publish.WaitForExitAsync();
+        var diagnostics = (await standardOutput) + Environment.NewLine + (await standardError);
         if (publish.ExitCode != 0)
-            throw new InvalidOperationException($"No se pudo publicar la PWA de prueba (código de salida {publish.ExitCode}).");
+            throw new InvalidOperationException($"No se pudo publicar la PWA de prueba (código de salida {publish.ExitCode}).{Environment.NewLine}{diagnostics}");
     }
 
     private static async Task SeedAsync(string databasePath, string blobRoot, Guid ownerId, Guid deviceId, string sessionToken,

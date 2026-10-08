@@ -1,5 +1,6 @@
 using Wardrobe.Web.Sync;
 using Wardrobe.Contracts;
+using Wardrobe.Web.Offline;
 using Wardrobe.Web.Tests.Fakes;
 using Xunit;
 
@@ -7,6 +8,30 @@ namespace Wardrobe.Web.Tests;
 
 public sealed class WebSyncClientTests
 {
+    [Fact]
+    public async Task IdentityReplacedDuringPullDoesNotApplyOldDeviceDataOrExposeReceipts()
+    {
+        var store = new FakeLocalWardrobeStore();
+        var operation = WebFixtures.SavedOutfitOperation();
+        await store.SaveSnapshotAsync(LocalWardrobeState.Empty with { DeviceId = operation.DeviceId, IsOfflineEligible = true, Outbox = [operation] }, default);
+        var replacement = Guid.NewGuid();
+        var api = new ScriptedWardrobeApiClient
+        {
+            OnPull = async (_, ct) =>
+            {
+                await store.SaveSnapshotAsync(LocalWardrobeState.Empty with { DeviceId = replacement, IsOfflineEligible = true }, ct);
+                return new(1, [new(1, SyncEntityKind.Outfit, operation.EntityId, SyncOperationKind.Upsert, 1,
+                    operation.ClientChangedAtUtc, operation.PayloadJson)]);
+            }
+        };
+        var result = await new WebSyncClient(api, store).SynchronizeWithReceiptsAsync(default);
+        Assert.Equal(SyncStatus.AuthenticationRequired, result.Status);
+        Assert.Empty(result.Receipts);
+        var saved = await store.ReadAsync(default);
+        Assert.Equal(replacement, saved.DeviceId); Assert.Equal(0, saved.Cursor);
+        Assert.Empty(saved.Outfits); Assert.Empty(saved.Outbox);
+    }
+
     [Fact]
     public async Task OnlineSyncWithConcurrentSaveReturnsPendingChanges()
     {

@@ -2,7 +2,7 @@ self.importScripts('./service-worker-assets.js');
 
 const shellCachePrefix = 'mi-ropero-shell-';
 const shellCacheName = `${shellCachePrefix}${self.assetsManifest.version}`;
-const shellAsset = /\.(?:html|css|js|json|wasm|dll|pdb|woff2?)$/i;
+const shellAsset = /\.(?:html|css|js|json|wasm|dll|pdb|dat|woff2?)$/i;
 const excludedAsset = /^(?:service-worker\.js|service-worker\.published\.js)$/i;
 const assetsToCache = self.assetsManifest.assets
     .filter(asset => shellAsset.test(asset.url))
