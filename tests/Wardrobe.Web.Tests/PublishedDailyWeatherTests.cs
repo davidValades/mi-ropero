@@ -1,4 +1,8 @@
 using System.Text.Json.Nodes;
+using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Web;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Playwright;
 using Xunit;
 
@@ -6,6 +10,24 @@ namespace Wardrobe.Web.Tests;
 
 public sealed partial class PublishedPwaOfflineTests
 {
+    [Fact] public async Task PublishedDailyWeatherAllWarningsStayOnOneSecondaryLine()
+    {
+        await using var host=await PublishedPwaHost.StartAsync();
+        await using var services=new ServiceCollection().AddLogging().BuildServiceProvider();
+        await using var renderer=new HtmlRenderer(services,services.GetRequiredService<ILoggerFactory>());
+        var area=new WeatherArea(new(40.4,-3.7),"Madrid");
+        var display=new WeatherDisplay(new(WeatherLocationMode.Manual,area),new(area,new(2026,10,5),"UTC",DateTimeOffset.UtcNow,24,24,13,25,0,40,80),
+            new(ThermalBand.Mild,true,true,true,true),"Última previsión descargada",null,false);
+        var html=await renderer.Dispatcher.InvokeAsync(async()=>
+            (await renderer.RenderComponentAsync<Wardrobe.Web.Components.WeatherCard>(ParameterView.FromDictionary(new Dictionary<string,object?>{{"Display",display}}))).ToHtmlString());
+        using var playwright=await Playwright.CreateAsync();await using var browser=await playwright.Chromium.LaunchAsync(new(){Headless=true});
+        var page=await browser.NewPageAsync(new(){ViewportSize=new(){Width=320,Height=844}});
+        await page.SetContentAsync($"<html><head><link rel='stylesheet' href='{host.Url}/css/app.css'></head><body><main style='padding:16px'><section class='today-dashboard'>{html}</section></main></body></html>");
+        Assert.True(await page.Locator(".daily-weather-second-line").EvaluateAsync<bool>("e=>e.getBoundingClientRect().height<=22"),"The compact status/warnings wrap onto multiple lines.");
+        Assert.True(await page.EvaluateAsync<bool>("document.documentElement.scrollWidth<=document.documentElement.clientWidth"));
+        await CaptureToday(page,"daily-weather-all-warnings-320");
+    }
+
     private static Task OpenWeatherDetails(IPage page)=>page.Locator("[data-weather-summary]").ClickAsync();
     [Fact] public async Task PublishedDailyWeatherCompactSummaryAndPeriodsUseDailyCondition()
     {
@@ -86,11 +108,35 @@ public sealed partial class PublishedPwaOfflineTests
             await page.GetByText("Previsión de hoy",new(){Exact=true}).WaitForAsync();
             var catalog=await ReadHoyCatalog(page);
             var before=await page.EvaluateAsync<string>("async id=>JSON.stringify(JSON.parse(await (await import('/js/wardrobe-indexeddb.js')).readToday(id)).forecast)",host.DeviceId.ToString());
+            var tomorrow=DateOnly.FromDateTime(DateTime.UtcNow).AddDays(1).ToString("yyyy-MM-dd");
+            await page.EvaluateAsync("""day=>{const original=Intl.DateTimeFormat.prototype.formatToParts;Intl.DateTimeFormat.prototype.formatToParts=function(value){return original.call(this,value).map(p=>({...p,value:p.type==='year'?day.slice(0,4):p.type==='month'?day.slice(5,7):p.type==='day'?day.slice(8,10):p.value}));};window.dispatchEvent(new Event('focus'));}""",tomorrow);
+            await page.GetByText("Previsión antigua · no usada para el clima actual",new(){Exact=true}).WaitForAsync();
             await context.RouteAsync("https://api.open-meteo.com/**",route=>route.FulfillAsync(new(){Status=503,Body="Unavailable",Headers=new Dictionary<string,string>{{"Access-Control-Allow-Origin","*"}}}));
             await page.GetByRole(AriaRole.Button,new(){Name="Actualizar tiempo",Exact=true}).ClickAsync();
             await page.GetByText("No se pudo descargar la previsión. Puedes reintentar.",new(){Exact=true}).WaitForAsync();
             var after=await page.EvaluateAsync<string>("async id=>JSON.stringify(JSON.parse(await (await import('/js/wardrobe-indexeddb.js')).readToday(id)).forecast)",host.DeviceId.ToString());
             Assert.Equal(before,after); Assert.Equal(catalog,await ReadHoyCatalog(page));
+            await page.Keyboard.PressAsync("Escape");
+            await Assertions.Expect(page.Locator("[data-weather-summary]")).ToContainTextAsync("Desactualizado");
+        });
+    }
+    [Theory] [InlineData(true)] [InlineData(false)]
+    public async Task PublishedDailyWeatherCorruptOptionalCacheKeepsSummaryWithoutWritingIt(bool nullPoint)
+    {
+        await WithHoyPage(async(page,context,host,requests)=>{
+            var now=DateTimeOffset.UtcNow;var area=new WeatherArea(new(40.4,-3.7),"Madrid");
+            var forecast=new ForecastSnapshot(area,DateOnly.FromDateTime(now.UtcDateTime),"UTC",now,21,20,13,25,0,5,20)
+                {DailyWeatherCode=61,DailyWindMaxKmh=40,Hourly=[new(now,24,24,0,20,5)]};
+            var json=System.Text.Json.JsonSerializer.Serialize(forecast,new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+            await page.EvaluateAsync("""async({id,json,nullPoint})=>{const m=await import('/js/wardrobe-indexeddb.js');const r=JSON.parse(await m.readToday(id));const f=JSON.parse(json);if(nullPoint)f.hourly=[null];else f.hourly[0].temperatureC=999;const selection={mode:2,area:f.area};const lease=JSON.parse(await m.changeTodaySelection(id,r.generation,JSON.stringify(selection)));await m.saveTodayForecast(id,lease.generation,JSON.stringify(selection),JSON.stringify(f));}""",new{id=host.DeviceId.ToString(),json,nullPoint});
+            var original=await page.EvaluateAsync<string>("async id=>JSON.stringify(JSON.parse(await (await import('/js/wardrobe-indexeddb.js')).readToday(id)).forecast)",host.DeviceId.ToString());
+            await page.ReloadAsync();
+            await Assertions.Expect(page.Locator("[data-weather-summary]")).ToContainTextAsync("13°");
+            await OpenWeatherDetails(page);
+            await Assertions.Expect(page.Locator("[data-weather-period]")).ToHaveCountAsync(0);
+            await Assertions.Expect(page.GetByText("No hay previsión por franjas en estos datos.",new(){Exact=true})).ToBeVisibleAsync();
+            var current=await page.EvaluateAsync<string>("async id=>JSON.stringify(JSON.parse(await (await import('/js/wardrobe-indexeddb.js')).readToday(id)).forecast)",host.DeviceId.ToString());
+            Assert.Equal(original,current);Assert.Empty(requests);
         });
     }
 }

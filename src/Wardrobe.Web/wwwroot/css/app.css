@@ -367,7 +367,7 @@ button.color-chip { cursor: pointer; }
 .daily-weather-first-line { display: flex; justify-content: space-between; gap: .6rem; align-items: baseline; }
 .daily-weather-first-line strong { font-size: .95rem; font-weight: 600; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .daily-weather-range { font-size: 1.05rem; white-space: nowrap; }
-.daily-weather-second-line { display: flex; flex-wrap: wrap; gap: .25rem .55rem; align-items: center; margin-top: .35rem; color: #53665b; font-size: .75rem; }
+.daily-weather-second-line { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: .35rem; color: #53665b; font-size: .75rem; }
 .weather-brief-warning { border-left: 1px solid #bbc9bb; padding-left: .55rem; }
 .daily-weather-chevron { font-size: 1.4rem; }
 .weather-details-modal { max-width: 34rem; overflow-wrap: anywhere; }

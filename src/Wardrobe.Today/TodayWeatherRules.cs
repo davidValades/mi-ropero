@@ -18,6 +18,7 @@ public static class TodayWeatherRules
         => BuildContext(forecast,isSaved,forecast.DownloadedAtUtc);
     public static TodayClimateContext BuildContext(ForecastSnapshot forecast, bool isSaved,DateTimeOffset now)
     {
+        forecast=WeatherForecastValidation.NormalizeOptional(forecast);
         if(DailyWeatherSummary.GetZone(forecast.TimeZone) is not { } zone ||
             DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now,zone).DateTime)!=forecast.Day ||
             now<forecast.DownloadedAtUtc || now-forecast.DownloadedAtUtc>=TimeSpan.FromHours(24)) return TodayClimateContext.Empty;

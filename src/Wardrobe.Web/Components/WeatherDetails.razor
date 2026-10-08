@@ -18,6 +18,7 @@
             </div>
             @if(DailyWeatherSummary.BuildPeriods(forecast).Count==0) { <p class="field-help">No hay previsión por franjas en estos datos.</p> }
             @if(Display.Climate.IsApproximate){<p class="field-help">Orientación aproximada · no hay horas restantes disponibles.</p>}
+            @if(Display.Climate.CoolLater){<p class="field-help">Refresca después · considera una capa opcional.</p>}
             @if(forecast.TemperatureC is not null || forecast.ApparentC is not null)
             { <p class="weather-now" data-weather-now>Ahora: @WeatherIcon.Metric(forecast.TemperatureC)° @if(forecast.ApparentC is { } apparent){<span>· sensación @WeatherIcon.Metric(apparent)°</span>}</p> }
             @if(forecast.RainProbability is { } probability){<p class="field-help">Probabilidad máxima de lluvia: @WeatherIcon.Metric(probability) %. No indica cuánto tiempo lloverá.</p>}

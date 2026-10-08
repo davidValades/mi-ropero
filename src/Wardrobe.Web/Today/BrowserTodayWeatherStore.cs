@@ -20,7 +20,7 @@ public sealed class BrowserTodayWeatherStore(IJSRuntime javascript) : ITodayWeat
     private static TodayWeatherRecord? Decode(string? value)
     {
         if (value is null) return null;
-        var record = JsonSerializer.Deserialize<TodayWeatherRecord>(value, Json);
+        var record = Wardrobe.Today.WeatherForecastValidation.DecodeRecord(value, Json);
         if (record is null || record.SchemaVersion != 1 || record.Generation < 0 || record.Selection is null || !Enum.IsDefined(record.Selection.Mode) ||
             record.Selection.Mode != WeatherLocationMode.None && record.Selection.Area?.Cell.IsValid != true)
             throw new InvalidDataException("La configuración de Hoy no es válida.");

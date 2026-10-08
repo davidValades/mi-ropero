@@ -78,7 +78,7 @@ public sealed class FileTodayWeatherStore : ITodayWeatherStore, IDisposable
         if (!File.Exists(_path)) return new(1, null, 0, WeatherSelection.None, null);
         try
         {
-            var record = JsonSerializer.Deserialize<TodayWeatherRecord>(File.ReadAllText(_path), Json);
+            var record = Wardrobe.Today.WeatherForecastValidation.DecodeRecord(File.ReadAllText(_path), Json);
             if (record is null || record.SchemaVersion != 1 || record.Generation < 0 || record.DeviceId == Guid.Empty)
                 throw new InvalidDataException();
             ValidateSelection(record.Selection);

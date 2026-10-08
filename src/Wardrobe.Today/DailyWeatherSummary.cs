@@ -16,8 +16,8 @@ public static class DailyWeatherSummary
     }
     public static IReadOnlyList<WeatherPeriodSummary> BuildPeriods(ForecastSnapshot forecast)
     {
-        if (GetZone(forecast.TimeZone) is not { } zone || forecast.Hourly is null) return [];
-        var points=forecast.Hourly.Select(p=>new {Point=p,Local=TimeZoneInfo.ConvertTime(p.InstantUtc,zone)})
+        if (GetZone(forecast.TimeZone) is not { } zone || WeatherForecastValidation.ValidatedHourly(forecast) is not { } hourly) return [];
+        var points=hourly.Select(p=>new {Point=p,Local=TimeZoneInfo.ConvertTime(p.InstantUtc,zone)})
             .Where(p=>DateOnly.FromDateTime(p.Local.DateTime)==forecast.Day).ToArray();
         var result=new List<WeatherPeriodSummary>();
         foreach(var (period,start,end) in new[]{(WeatherPeriod.Morning,6,12),(WeatherPeriod.Afternoon,12,20),(WeatherPeriod.Night,20,24)})

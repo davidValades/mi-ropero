@@ -4,14 +4,11 @@
         <span class="daily-weather-copy" id="today-weather-summary-copy">
             <span class="daily-weather-first-line"><strong title="@(Display.Forecast?.Area.Label ?? Display.Selection.Area?.Label)">@AreaLabel</strong><span class="daily-weather-range" title="Mínima / máxima">@Range</span></span>
             <span class="daily-weather-second-line">
-                @if (Display.IsBusy) { <span>Actualizando…</span> }
-                else if (Display.Error is not null) { <span>Revisar tiempo</span> }
-                else if (Display.Forecast is null) { <span>Tiempo del día · opcional</span> }
-                else if (Display.Status.Contains("antigua",StringComparison.OrdinalIgnoreCase)) { <span>Desactualizado</span> }
-                else if (Display.Status == "Última zona consultada") { <span>Zona sin confirmar</span> }
-                else
+                <span>@Freshness</span>
+                @if (Display.IsBusy) { <span class="weather-brief-warning">Actualizando…</span> }
+                else if (Display.Error is not null) { <span class="weather-brief-warning">Revisar tiempo</span> }
+                else if (Display.Forecast is not null && Display.Climate.Band!=ThermalBand.None)
                 {
-                    <span>@(Display.Climate.IsSaved ? "Guardado" : "Hoy")</span>
                     @if (Display.Climate.RainWarning) { <span class="weather-brief-warning">Lluvia</span> }
                     @if (Display.Climate.WindWarning) { <span class="weather-brief-warning">Viento</span> }
                     @if (Display.Climate.CoolLater) { <span class="weather-brief-warning">Refresca después</span> }
@@ -26,6 +23,10 @@
 @code {
     [Parameter,EditorRequired] public WeatherDisplay Display { get; set; } = WeatherDisplay.Empty;
     private bool _details;
+    private string Freshness=>Display.Forecast is null ? "Tiempo del día · opcional" :
+        Display.Status.Contains("antigua",StringComparison.OrdinalIgnoreCase) ? "Desactualizado" :
+        Display.Status=="Última zona consultada" ? "Zona sin confirmar" :
+        Display.Climate.IsSaved || Display.Status=="Última previsión descargada" ? "Guardado" : "Hoy";
     private string AreaLabel => Display.Selection.Mode==WeatherLocationMode.Automatic ? "Tu zona" : Display.Forecast?.Area.Label ?? Display.Selection.Area?.Label ?? "Elige tu zona";
     private string Range => Display.Forecast is { } f && (f.MinC.HasValue || f.MaxC.HasValue)
         ? $"{WeatherIcon.Metric(f.MinC)}° / {WeatherIcon.Metric(f.MaxC)}°" : "";
