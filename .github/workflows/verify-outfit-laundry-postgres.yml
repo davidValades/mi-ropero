@@ -1,0 +1,43 @@
+name: Verify outfit laundry on PostgreSQL
+on:
+  push:
+    branches: [feature/outfit-laundry-weather]
+    paths:
+      - 'src/Wardrobe.Api/**'
+      - 'src/Wardrobe.Contracts/**'
+      - 'src/Wardrobe.Domain/**'
+      - 'tests/Wardrobe.Postgres.Tests/**'
+      - '.github/workflows/verify-outfit-laundry-postgres.yml'
+permissions:
+  contents: read
+jobs:
+  postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ephemeral-tests-only
+          POSTGRES_DB: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      WARDROBE_TEST_POSTGRES: Host=127.0.0.1;Port=5432;Database=postgres;Username=postgres;Password=ephemeral-tests-only
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Test atomic groups, contention and rollback
+        run: dotnet test tests/Wardrobe.Postgres.Tests/Wardrobe.Postgres.Tests.csproj -c Release --logger "trx;LogFileName=laundry-postgres.trx" --results-directory artifacts/laundry-postgres
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: laundry-postgres-results
+          path: artifacts/laundry-postgres

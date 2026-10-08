@@ -9,6 +9,7 @@ public static class GarmentSyncValidation
             item.PurchaseYear is { } year && (year < 1900 || year > currentYear + 1) ||
             item.PrimaryColor is { } color && !Enum.IsDefined(color) || !Enum.IsDefined(item.Condition) ||
             !Enum.IsDefined(item.Availability) || !Enum.IsDefined(item.SleeveLength) || !Enum.IsDefined(item.StyleProfile) ||
+            item.Laundry is { IsValid: false } ||
             item.Photos is null || item.Photos.Any(p => p is null || !Enum.IsDefined(p.Role)))
             throw new ArgumentException("Los metadatos de la prenda no son válidos.");
     }
