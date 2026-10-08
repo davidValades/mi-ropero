@@ -1,0 +1,33 @@
+@using Wardrobe.Today
+<section class="outfit-feedback" data-outfit-feedback aria-label="Valoración orientativa del outfit">
+    <div class="outfit-feedback-heading">
+        <span>@(Feedback.Score is null ? "Sin valoración" : Feedback.IsPartial ? "Valoración parcial" : Feedback.Score >= 85 ? "Bien combinado" : Feedback.Score >= 65 ? "Puedes afinarlo" : "Revisa el conjunto")</span>
+        @if (Feedback.Score is { } score) { <span class="outfit-feedback-score">@score<small>/100</small></span> }
+    </div>
+    @if (Feedback.Score is { } value)
+    { <progress value="@value" max="100" aria-label="Coherencia orientativa del conjunto">@value de 100</progress> }
+    @foreach (var tip in Feedback.Tips.Take(2)) { <p class="outfit-feedback-tip">@tip</p> }
+    <details class="outfit-feedback-details">
+        <summary>Qué puedo mejorar</summary>
+        <p>Coherencia orientativa, no una nota de moda. La barra resume los criterios evaluados con el mismo peso.</p>
+        @if (Feedback.IsPartial) { <p>Valoración parcial: los datos que faltan no suman puntos ni se inventan.</p> }
+        <dl>
+            @foreach (var dimension in Feedback.Dimensions)
+            {
+                <div><dt>@dimension.Label</dt><dd><span>@(dimension.Score is { } number ? $"{number}/100" : "Sin datos")</span>
+                    @if (dimension.Advice is { } advice) { <p>@advice</p> }
+                </dd></div>
+            }
+        </dl>
+    </details>
+    @if (Feedback.AvailabilityWarnings.Count > 0)
+    {
+        <div class="outfit-feedback-availability" data-outfit-availability>
+            <p>Disponibilidad · no afecta a la nota</p>
+            @foreach (var warning in Feedback.AvailabilityWarnings) { <p>@warning</p> }
+        </div>
+    }
+</section>
+@code {
+    [Parameter, EditorRequired] public OutfitFeedback Feedback { get; set; } = default!;
+}

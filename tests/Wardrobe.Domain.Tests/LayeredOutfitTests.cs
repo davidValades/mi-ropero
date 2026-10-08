@@ -29,13 +29,15 @@ public sealed class LayeredOutfitTests
     }
 
     [Fact]
-    public void SweaterAloneDoesNotRequireOrAutoFillBase()
+    public void SweaterProposesCompatibleBaseButManualRemovalRemainsOptional()
     {
         var composer = new OutfitComposer(Wardrobe(), "J");
-        Assert.Null(composer.Selected(OutfitSlot.Base));
+        Assert.Equal("S", composer.Selected(OutfitSlot.Base)?.Id);
         Assert.True(composer.Build().IsComplete);
-        composer.Choose(OutfitSlot.Base, "S");
-        Assert.Equal(4, composer.Build().Items.Count);
+        composer.Choose(OutfitSlot.Base, null);
+        Assert.True(composer.Build().IsComplete);
+        composer.ChangeUnlocked();
+        Assert.Null(composer.Selected(OutfitSlot.Base));
     }
 
     [Fact]
@@ -97,7 +99,51 @@ public sealed class LayeredOutfitTests
             Assert.True(result.Outfit.IsComplete);
             Assert.True(result.PaletteAvailable);
             Assert.Contains(result.Outfit.Items, i => i.Id == "J");
+            Assert.Contains(result.Outfit.Items, i => i.Id == "S");
         }
+    }
+
+    [Fact]
+    public void SweatshirtPrefersTshirtOverShirtForItsBase()
+    {
+        var sweatshirt = Item("H", "Sudadera");
+        var shirt = Item("A", "Camisa");
+        var tshirt = Item("Z", "Camiseta");
+        var composer = new OutfitComposer([sweatshirt, shirt, tshirt, Item("P", "Pantalón"), Item("F", "Zapatillas")], "H");
+        Assert.Equal("Z", composer.Selected(OutfitSlot.Base)?.Id);
+    }
+
+    [Fact]
+    public void SweaterNeverAddsUnavailableOrIncompatibleBase()
+    {
+        var wardrobe = Wardrobe();
+        wardrobe.Single(i => i.Id == "S").Availability = Availability.Laundry;
+        var sport = Item("T", "Camiseta"); sport.SetStyleProfile(GarmentStyleProfile.Training);
+        wardrobe.Single(i => i.Id == "J").SetStyleProfile(GarmentStyleProfile.Dress);
+        var composer = new OutfitComposer([..wardrobe, sport], "J", OutfitOccasion.Daily);
+        Assert.Null(composer.Selected(OutfitSlot.Base));
+    }
+
+    [Fact]
+    public void OptionalBaseNeverDisplacesRequiredPantsWhenThoseStylesConflict()
+    {
+        var sweater=Item("J","Jersey");sweater.PrimaryColor=ColorFamily.Navy;
+        var shirt=Item("S","Camisa");shirt.PrimaryColor=ColorFamily.Cream;shirt.SetStyleProfile(GarmentStyleProfile.SmartCasual);
+        var pants=Item("P","Pantalón");pants.PrimaryColor=ColorFamily.Gray;pants.SetStyleProfile(GarmentStyleProfile.Training);
+        var shoes=Item("F","Zapatillas");shoes.PrimaryColor=ColorFamily.Beige;
+        var result=OutfitProposalSearch.Find(sweater,[sweater,shirt,pants,shoes],OutfitOccasion.Daily,PaletteIntent.Balanced);
+        Assert.True(result.Outfit.IsComplete);
+        Assert.Contains(result.Outfit.Items,i=>i.Id=="P");
+        Assert.DoesNotContain(result.Outfit.Items,i=>i.Id=="S");
+    }
+
+    [Fact]
+    public void SweatshirtPrefersCompatibleTshirtEvenWhenShirtHasCloserStyleAffinity()
+    {
+        var sweatshirt=Item("H","Sudadera");var shirt=Item("A","Camisa");
+        var tshirt=Item("Z","Camiseta");tshirt.SetStyleProfile(GarmentStyleProfile.SmartCasual);
+        var composer=new OutfitComposer([sweatshirt,shirt,tshirt,Item("P","Pantalón"),Item("F","Zapatillas")],"H");
+        Assert.Equal("Z",composer.Selected(OutfitSlot.Base)?.Id);
     }
 
     [Fact]

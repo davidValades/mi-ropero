@@ -1,6 +1,9 @@
 @page "/crear-outfit"
 @inject WebAuthenticationState Authentication
 @inject PwaWardrobeState Wardrobe
+@inject TodayWeatherState Weather
+@inject TimeProvider Clock
+@implements IDisposable
 <PageTitle>Crear outfit · Mi Ropero</PageTitle>
 @if (_loading) { <p class="page-loading">Preparando tus prendas…</p> }
 else if (_availability != AuthenticationAvailability.Authenticated) { <section class="empty-state"><h1>Inicia sesión antes de crear un outfit.</h1><a class="button button-primary" href="/signin">Entrar con passkey</a></section> }
@@ -25,6 +28,12 @@ else
         if (_availability == AuthenticationAvailability.Authenticated) { await Wardrobe.LoadAsync(CancellationToken.None); await Wardrobe.SynchronizeAsync(CancellationToken.None); }
         _loading = false;
     }
-    private void SelectBase(GarmentSnapshot garment) => _session = OutfitEditorSession.Create(Wardrobe.Local, garment.Id);
+    private async Task SelectBase(GarmentSnapshot garment)
+    {
+        var session=_session=OutfitEditorSession.Create(Wardrobe.Local,garment.Id,Clock);
+        var climate=await Weather.ReadClimateForOutfitAsync(CancellationToken.None);
+        if (ReferenceEquals(_session,session)) session.SuggestInitialWeatherLayers(climate);
+    }
     private async Task ChangeBaseAsync() { if (_editor is null || await _editor.RequestLeaveAsync()) _session = null; }
+    public void Dispose() => _session=null;
 }

@@ -8,8 +8,19 @@ public static class OutfitProposalSearch
     public static OutfitSearchResult Find(ClothingItem anchor, IReadOnlyCollection<ClothingItem> wardrobe,
         OutfitOccasion occasion, PaletteIntent? intent, IReadOnlyCollection<ClothingItem>? fixedItems = null,
         IReadOnlyCollection<string>? previousSelectionIds = null, bool includeOptionalOuterwear = false)
+        => FindInitial(anchor, wardrobe, occasion, intent, fixedItems, previousSelectionIds, includeOptionalOuterwear, false);
+
+    public static OutfitSearchResult FindWithLayers(ClothingItem anchor, IReadOnlyCollection<ClothingItem> wardrobe,
+        OutfitOccasion occasion, PaletteIntent? intent, bool includeOptionalOuterwear = false,
+        IReadOnlyCollection<ClothingItem>? fixedItems = null)
+        => FindInitial(anchor, wardrobe, occasion, intent, fixedItems, null, includeOptionalOuterwear, true);
+
+    private static OutfitSearchResult FindInitial(ClothingItem anchor, IReadOnlyCollection<ClothingItem> wardrobe,
+        OutfitOccasion occasion, PaletteIntent? intent, IReadOnlyCollection<ClothingItem>? fixedItems,
+        IReadOnlyCollection<string>? previousSelectionIds, bool includeOptionalOuterwear, bool includeOptionalMidLayer)
     {
-        var result = FindCore(anchor, wardrobe, occasion, intent, fixedItems, previousSelectionIds, includeOptionalOuterwear, null, null, null);
+        var result = FindCore(anchor, wardrobe, occasion, intent, fixedItems, previousSelectionIds, includeOptionalOuterwear, null, null, null,
+            includeOptionalMidLayer: includeOptionalMidLayer);
         // Initial proposals may use a sweater alone when no complete shirt outfit
         // satisfies the requested mode. Variation never takes this path: its empty
         // optional slots and selected upper layers remain explicitly protected.
@@ -17,6 +28,10 @@ public static class OutfitProposalSearch
             OutfitSlots.Resolve(anchor.Category) is not (OutfitSlot.Base or OutfitSlot.MidLayer or OutfitSlot.Swimwear) &&
             !(fixedItems ?? []).Any(i => OutfitSlots.Resolve(i.Category) is OutfitSlot.Base or OutfitSlot.MidLayer))
         {
+            // Try a compatible base + sweater before falling back to a sweater alone.
+            var layered = FindCore(anchor, wardrobe, occasion, intent, fixedItems, previousSelectionIds, includeOptionalOuterwear, null, null, null,
+                includeOptionalMidLayer: true);
+            if (layered.Outfit.IsComplete && layered.PaletteAvailable) return layered;
             var alternative = FindCore(anchor, wardrobe.Where(i => OutfitSlots.Resolve(i.Category) != OutfitSlot.Base).ToArray(),
                 occasion, intent, fixedItems, previousSelectionIds, includeOptionalOuterwear, null, null, null);
             if (alternative.Outfit.MissingGroups.Count < result.Outfit.MissingGroups.Count ||
@@ -36,7 +51,8 @@ public static class OutfitProposalSearch
     private static OutfitSearchResult FindCore(ClothingItem anchor, IReadOnlyCollection<ClothingItem> wardrobe,
         OutfitOccasion occasion, PaletteIntent? intent, IReadOnlyCollection<ClothingItem>? fixedItems,
         IReadOnlyCollection<string>? previousSelectionIds, bool includeOptionalOuterwear, IReadOnlyCollection<string>? shownIds,
-        IReadOnlyCollection<OutfitSlot>? preserveOccupied, IReadOnlyCollection<OutfitSlot>? protectedEmpty, bool fixAnchor = true)
+        IReadOnlyCollection<OutfitSlot>? preserveOccupied, IReadOnlyCollection<OutfitSlot>? protectedEmpty, bool fixAnchor = true,
+        bool includeOptionalMidLayer = false)
     {
         ArgumentNullException.ThrowIfNull(anchor);
         ArgumentNullException.ThrowIfNull(wardrobe);
@@ -46,6 +62,15 @@ public static class OutfitProposalSearch
         bool IsReference(ClothingItem item) => OutfitSlots.Resolve(item.Category) == referenceSlot;
         var fixedPieces = (fixAnchor ? (fixedItems ?? []).Prepend(anchor) : fixedItems ?? []).DistinctBy(i => i.Id).ToArray();
         var required = slots.Where(g => !OutfitSlots.IsOptional(g, fixedPieces)).ToArray();
+        // Initial suggestions prefer a base under a sweater, without making it
+        // compulsory for saving a manually chosen outfit. Variation never refills
+        // an optional slot the user emptied.
+        var preferredLayers = new HashSet<OutfitSlot>();
+        if (shownIds is null && fixedPieces.Any(i => OutfitSlots.Resolve(i.Category) == OutfitSlot.MidLayer))
+            preferredLayers.Add(OutfitSlot.Base);
+        if (includeOptionalMidLayer && slots.Contains(OutfitSlot.MidLayer))
+            preferredLayers.Add(OutfitSlot.MidLayer);
+        var preferTshirt = shownIds is null && anchor.Category.Equals("Sudadera",StringComparison.OrdinalIgnoreCase);
         CompleteOutfit Build(IEnumerable<ClothingItem> items)
         {
             var pieces = items.OrderBy(i => OutfitSlots.Resolve(i.Category)).ThenBy(i => i.Id, StringComparer.Ordinal).ToArray();
@@ -91,12 +116,14 @@ public static class OutfitProposalSearch
         bool IsFresh(ClothingItem item) => shownIds is not null && !shown.Contains(item.Id) && !previous.Contains(item.Id);
         var searchSlots = slots.Where(g => !empty.Contains(g) && !fixedPieces.Any(i => OutfitSlots.Resolve(i.Category) == g) &&
             (g != OutfitSlot.Outerwear || includeOptionalOuterwear) &&
-            (g != OutfitSlot.MidLayer || occupied.Contains(g) || required.Contains(g)) &&
-            (g != OutfitSlot.Base || !fixedPieces.Any(i => OutfitSlots.Resolve(i.Category) == OutfitSlot.MidLayer) || occupied.Contains(g))).ToArray();
+            (g != OutfitSlot.MidLayer || occupied.Contains(g) || required.Contains(g) || preferredLayers.Contains(g)) &&
+            (g != OutfitSlot.Base || shownIds is null || !fixedPieces.Any(i => OutfitSlots.Resolve(i.Category) == OutfitSlot.MidLayer) || occupied.Contains(g))).ToArray();
         var pools = searchSlots.Select(slot => wardrobe
             .Where(i => OutfitEligibility.IsEligible(i, slot, slots) && CandidateAdmitted(i) &&
                 OutfitStyleRules.Assess(occasion, anchor, [.. fixedPieces, i]).IsCompatible)
-            .GroupBy(i => (i.StyleProfile, Color: GarmentColor.For(i)))
+            .GroupBy(i => (i.StyleProfile, Color: GarmentColor.For(i),
+                SweatshirtBase: preferTshirt &&
+                    i.Category.Equals("Camiseta", StringComparison.OrdinalIgnoreCase)))
             .SelectMany(group =>
             {
                 var ordered = group.OrderBy(i => i.Id, StringComparer.Ordinal).ToArray();
@@ -138,13 +165,17 @@ public static class OutfitProposalSearch
         var maximumChanged = fixedChanged + pools.Count(pool => pool.Any(item => !previous.Contains(item.Id)));
         var fixedFresh = fixedPieces.Count(IsFresh);
         var maximumFresh = fixedFresh + pools.Count(pool => pool.Any(IsFresh));
+        var maximumLayers = fixedPieces.Count(i=>preferredLayers.Contains(OutfitSlots.Resolve(i.Category))) +
+            searchSlots.Select((slot,index)=>(slot,index)).Count(p=>preferredLayers.Contains(p.slot) && pools[p.index].Length>0);
+        var maximumTshirt = preferTshirt && fixedPieces.Concat(pools.SelectMany(p=>p)).Any(i=>i.Category.Equals("Camiseta",StringComparison.OrdinalIgnoreCase)) ? 1 : 0;
         ClothingItem[]? best = null;
-        (int Covered, int Palette, int Fresh, int Affinity, int Changed, int Coat, int Color, string Signature) bestRank = default;
+        (int Covered, int Palette, int Layers, int Tshirt, int Fresh, int Affinity, int Changed, int Coat, int Color, string Signature) bestRank = default;
         void Visit(int depth, int covered, int penalty, int color, int accents, int related, int fresh, int changed, bool coat)
         {
             var maximumCoverage = covered + remainingRequired[depth];
             if (best is not null && (maximumCoverage < bestRank.Covered ||
                 maximumCoverage == bestRank.Covered && bestRank.Palette == 1 &&
+                bestRank.Layers == maximumLayers && bestRank.Tshirt == maximumTshirt &&
                 bestRank.Fresh == maximumFresh && (previous.Count == 0 || bestRank.Changed == maximumChanged) && penalty > -bestRank.Affinity)) return;
             if (depth < pools.Length)
             {
@@ -177,14 +208,19 @@ public static class OutfitProposalSearch
                 PaletteIntent.Accent => accents == 1,
                 _ => false
             };
-            var rank = (Covered: covered, Palette: paletteAvailable ? 1 : 0, Fresh: fresh, Affinity: -penalty,
+            var rank = (Covered: covered, Palette: paletteAvailable ? 1 : 0,
+                Layers: selected.Count(i=>preferredLayers.Contains(OutfitSlots.Resolve(i.Category))),
+                Tshirt: preferTshirt && selected.Any(i=>i.Category.Equals("Camiseta",StringComparison.OrdinalIgnoreCase)) ? 1 : 0,
+                Fresh: fresh, Affinity: -penalty,
                 Changed: previous.Count > 0 ? changed : 0,
                 Coat: includeOptionalOuterwear && coat ? 1 : 0, Color: color, Signature: "");
-            if (best is not null && rank.Covered == bestRank.Covered && rank.Palette == bestRank.Palette && rank.Fresh == bestRank.Fresh && rank.Affinity == bestRank.Affinity &&
+            if (best is not null && rank.Covered == bestRank.Covered && rank.Palette == bestRank.Palette && rank.Layers == bestRank.Layers && rank.Tshirt == bestRank.Tshirt && rank.Fresh == bestRank.Fresh && rank.Affinity == bestRank.Affinity &&
                 rank.Changed == bestRank.Changed && rank.Coat == bestRank.Coat && rank.Color == bestRank.Color)
                 rank.Signature = string.Join("|", selected.Select(item => item.Id).Order(StringComparer.Ordinal));
             bool Better() => best is null || rank.Covered != bestRank.Covered ? best is null || rank.Covered > bestRank.Covered :
                 rank.Palette != bestRank.Palette ? rank.Palette > bestRank.Palette :
+                rank.Layers != bestRank.Layers ? rank.Layers > bestRank.Layers :
+                rank.Tshirt != bestRank.Tshirt ? rank.Tshirt > bestRank.Tshirt :
                 rank.Fresh != bestRank.Fresh ? rank.Fresh > bestRank.Fresh :
                 rank.Changed != bestRank.Changed ? rank.Changed > bestRank.Changed :
                 rank.Affinity != bestRank.Affinity ? rank.Affinity > bestRank.Affinity :

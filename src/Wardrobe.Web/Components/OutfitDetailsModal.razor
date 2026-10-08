@@ -21,6 +21,7 @@
                     }
                 </div>
                 @if (Outfit.ItemIds.Count == 0) { <p>Este outfit no tiene prendas.</p> }
+                <OutfitFeedbackPanel ItemIds="Outfit.ItemIds" />
                 <OutfitWearAction ItemIds="Outfit.ItemIds" ExpectedOutfit="Outfit" IdPrefix="gallery-wear" Disabled="_deleting" OnBusyChanged="value => _wearBusy = value" OnChanged="OnWearChanged" />
                 <div class="hero-actions"><button type="button" class="button button-quiet" disabled="@_wearBusy" @onclick="() => Edit(OutfitEditMode.Edit)">Editar</button><button type="button" class="button button-quiet" disabled="@_wearBusy" @onclick="() => Edit(OutfitEditMode.Duplicate)">Duplicar</button></div>
                 <button type="button" class="text-button" aria-expanded="@_actionsOpen" disabled="@(_deleting || _wearBusy)" @onclick="() => _actionsOpen = !_actionsOpen">Acciones del outfit</button>

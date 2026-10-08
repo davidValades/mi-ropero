@@ -1,0 +1,80 @@
+@using Wardrobe.Today
+@using Microsoft.JSInterop
+@inject PwaWardrobeState Wardrobe
+@inject TodayWeatherState Weather
+@inject TimeProvider Clock
+@inject IJSRuntime Javascript
+@implements IAsyncDisposable
+<div id="@_panelId"><OutfitFeedbackCard Feedback="@Feedback" /></div>
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<string> ItemIds { get; set; } = [];
+    [Parameter] public string? ReferenceId { get; set; }
+    [Parameter] public OutfitOccasion? Occasion { get; set; }
+    [Parameter] public PaletteIntent? Mode { get; set; }
+    private readonly string _panelId="outfit-feedback-"+Guid.NewGuid().ToString("N");
+    private readonly CancellationTokenSource _lifetime=new();
+    private DotNetObjectReference<OutfitFeedbackPanel>? _reference;
+    private global::Wardrobe.Today.Models.TodayClimateContext _climate=global::Wardrobe.Today.Models.TodayClimateContext.Empty;
+    private bool _refreshing, _refreshAgain, _reloadAgain, _loadingCatalog, _disposed;
+    private OutfitFeedback Feedback
+    {
+        get
+        {
+            var ids = ItemIds.Distinct(StringComparer.Ordinal).ToArray();
+            var items = WebCatalogMapper.ToDomain(ids.Select(Wardrobe.FindGarmentSnapshot).OfType<GarmentSnapshot>()).ToArray();
+            return OutfitFeedbackService.Evaluate(items,items.FirstOrDefault(i => i.Id == ReferenceId),Occasion,Mode,
+                _climate,Clock.GetUtcNow(),ids.Length-items.Length);
+        }
+    }
+    protected override void OnInitialized()
+    {
+        Weather.Changed+=ContextChanged;Weather.OutfitContextInvalidated+=ContextChanged;Wardrobe.Changed+=CatalogChanged;
+    }
+    protected override Task OnParametersSetAsync() => RefreshAsync(false);
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || _disposed) return;
+        _reference=DotNetObjectReference.Create(this);
+        await Javascript.InvokeVoidAsync("wardrobeUi.watchOutfitAvailability",_panelId,_reference);
+    }
+    private void CatalogChanged() { if (!_loadingCatalog) ContextChanged(); }
+    private void ContextChanged()
+    {
+        if (!_disposed) _ = InvokeAsync(()=>RefreshAsync(false));
+    }
+    [JSInvokable] public Task RefreshOutfitAvailability() => RefreshAsync(true);
+    private async Task RefreshAsync(bool reloadCatalog)
+    {
+        if (_disposed) return;
+        if (_refreshing) { _refreshAgain=true;_reloadAgain|=reloadCatalog;return; }
+        _refreshing=true;
+        try
+        {
+            do
+            {
+                _refreshAgain=false;
+                // Fail closed immediately while rechecking owner/consent.
+                _climate=global::Wardrobe.Today.Models.TodayClimateContext.Empty;
+                if (reloadCatalog)
+                {
+                    _loadingCatalog=true;
+                    try { await Wardrobe.LoadAsync(_lifetime.Token); }
+                    finally { _loadingCatalog=false; }
+                }
+                var climate=await Weather.ReadClimateForOutfitAsync(_lifetime.Token);
+                if (!_disposed) { _climate=climate;await InvokeAsync(StateHasChanged); }
+                reloadCatalog=_reloadAgain;_reloadAgain=false;
+            } while (_refreshAgain && !_disposed);
+        }
+        catch (OperationCanceledException) when (_disposed) { }
+        catch { if (!_disposed) { _climate=global::Wardrobe.Today.Models.TodayClimateContext.Empty;await InvokeAsync(StateHasChanged); } }
+        finally { _refreshing=false; }
+    }
+    public async ValueTask DisposeAsync()
+    {
+        _disposed=true;_lifetime.Cancel();
+        Weather.Changed-=ContextChanged;Weather.OutfitContextInvalidated-=ContextChanged;Wardrobe.Changed-=CatalogChanged;
+        try { if (_reference is not null) await Javascript.InvokeVoidAsync("wardrobeUi.releaseOutfitAvailability",_panelId); }
+        finally { _reference?.Dispose();_lifetime.Dispose(); }
+    }
+}

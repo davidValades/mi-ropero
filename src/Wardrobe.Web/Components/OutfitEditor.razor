@@ -16,6 +16,7 @@
     else if (_session.Composer is { } composer)
     {
         <div class="editor-heading"><h3>@(_session.Mode == OutfitEditMode.Edit ? "Editar outfit" : "Tu outfit")</h3></div>
+        <OutfitFeedbackPanel ItemIds="_session.IntendedIds" ReferenceId="@composer.Reference?.Id" Occasion="_session.FeedbackOccasion" Mode="_session.FeedbackMode" />
         <fieldset class="editor-mutation-controls" disabled="@Busy">
         <div class="occasion-controls">
             <span class="control-caption">Ocasión</span>

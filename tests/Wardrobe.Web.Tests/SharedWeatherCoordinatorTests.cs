@@ -110,6 +110,47 @@ public sealed class SharedWeatherCoordinatorTests : IDisposable
         Assert.Equal(afterClose, state.Display); Assert.Equal(0, changes);
     }
 
+    [Fact]
+    public async Task OutfitClimateReadChecksLiveConsentAfterLeavingWithoutGpsHttpOrWrites()
+    {
+        using var store=Store;await using var state=State(store);
+        await state.ChooseCityAsync(City(40.4,-3.7,"Madrid"),default);state.Leave();
+        var previous=state.Display;var record=await store.ReadAsync(_identity.Id!.Value,default);
+        var gps=_environment.PositionCalls;var http=_client.Calls;
+        Assert.Equal(ThermalBand.Mild,(await state.ReadClimateForOutfitAsync(default)).Band);
+        Assert.Equal(record,await store.ReadAsync(_identity.Id.Value,default));
+        using var other=Store;await other.ForgetAsync(_identity.Id.Value,record.Generation,default);
+        Assert.Equal(ThermalBand.None,(await state.ReadClimateForOutfitAsync(default)).Band);
+        Assert.Equal(gps,_environment.PositionCalls);Assert.Equal(http,_client.Calls);
+        Assert.Equal(previous,state.Display);
+    }
+
+    [Fact]
+    public async Task OutfitClimateReadRechecksMidnightAndOwnerAfterLeaving()
+    {
+        using var store=Store;await using var state=State(store);
+        await state.ChooseCityAsync(City(40.4,-3.7,"Madrid"),default);state.Leave();
+        Assert.Equal(ThermalBand.Mild,(await state.ReadClimateForOutfitAsync(default)).Band);
+        _clock.Now=_clock.Now.AddDays(1);_environment.Day=_environment.Day.AddDays(1);
+        Assert.Equal(ThermalBand.None,(await state.ReadClimateForOutfitAsync(default)).Band);
+        _identity.Id=Guid.NewGuid();
+        Assert.Equal(ThermalBand.None,(await state.ReadClimateForOutfitAsync(default)).Band);
+        Assert.Equal(0,_environment.PositionCalls);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OutfitClimateReadDoesNotPublishOldOwnerOrCycleAfterLastAwait(bool leave)
+    {
+        var area=new WeatherArea(new(40.4,-3.7),"Madrid");
+        var store=new TodayStore {Record=new(1,_identity.Id,0,new(WeatherLocationMode.Manual,area),Forecast(area))};
+        await using var state=new TodayWeatherCoordinator(_identity,store,_client,_environment,_clock);
+        store.AfterRead=()=>{if(store.Reads==2){if(leave)state.Leave();else _identity.Id=Guid.NewGuid();}};
+        Assert.Equal(ThermalBand.None,(await state.ReadClimateForOutfitAsync(default)).Band);
+        Assert.Equal(0,_client.Calls);Assert.Equal(0,_environment.PositionCalls);Assert.Equal(0,store.Writes);
+    }
+
     public void Dispose() => Directory.Delete(_root, true);
 }
 

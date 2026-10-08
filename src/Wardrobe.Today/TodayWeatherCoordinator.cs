@@ -20,6 +20,31 @@ public sealed class TodayWeatherCoordinator : IAsyncDisposable
     private string? _locationError;
     public WeatherDisplay Display { get; private set; } = WeatherDisplay.Empty;
     public event Action? Changed;
+    public async Task<TodayClimateContext> ReadClimateForOutfitAsync(CancellationToken ct)
+    {
+        // An outfit is not a weather visit. Re-read current identity/consent,
+        // without activating the coordinator, locating, fetching or publishing.
+        var cycle=_cycle;
+        try
+        {
+            var profile=await _identity.ReadProfileIdAsync(ct);
+            if (profile is not { } id || id==Guid.Empty || _deviceId is { } previous && previous!=id) return TodayClimateContext.Empty;
+            var record=await _store.ReadAsync(id,ct);
+            if (record.DeviceId!=id || record.Forecast is not { } forecast || record.Selection.Area is not { } area ||
+                record.Selection.Mode==WeatherLocationMode.None) return TodayClimateContext.Empty;
+            var confirmed=record.Selection.Mode==WeatherLocationMode.Manual ||
+                record.Selection.Mode==WeatherLocationMode.Automatic && _active && _deviceId==id && _confirmedCell==area.Cell;
+            var day=await _browser.GetDateAsync(forecast.TimeZone,_clock.GetUtcNow(),ct);
+            if (cycle!=_cycle || await _identity.ReadProfileIdAsync(ct)!=id) return TodayClimateContext.Empty;
+            var latest=await _store.ReadAsync(id,ct);
+            if (latest.DeviceId!=id || latest.Generation!=record.Generation || latest.Selection!=record.Selection ||
+                !TodayWeatherRules.CanGuideOutfits(forecast,area,day,_clock.GetUtcNow(),confirmed)) return TodayClimateContext.Empty;
+            if (cycle!=_cycle || await _identity.ReadProfileIdAsync(ct)!=id || cycle!=_cycle) return TodayClimateContext.Empty;
+            return TodayWeatherRules.BuildContext(forecast,_savedForecast,_clock.GetUtcNow());
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch { return TodayClimateContext.Empty; }
+    }
     public TodayWeatherCoordinator(IWeatherIdentity identity, ITodayWeatherStore store, IWeatherClient client, IWeatherEnvironment environment, TimeProvider clock)
     { _identity=identity; _store=store; _client=client; _browser=environment; _clock=clock; _store.Invalidated+=OnInvalidated; }
 

@@ -216,6 +216,7 @@ public sealed partial class PublishedPwaOfflineTests
             await page.GotoAsync(host.Url + "/crear-outfit");
             await page.GetByRole(AriaRole.Button, new() { Name = "Ver todo", Exact = true }).ClickAsync();
             await page.Locator("#base-W004").ClickAsync();
+            await Assertions.Expect(page.Locator("[data-slot='Swimwear']")).ToHaveCountAsync(1);
             Assert.Equal(0, await page.Locator("[data-slot='Bottoms']").CountAsync());
             Assert.Equal(1, await page.Locator("[data-slot='Swimwear']").CountAsync());
             await page.GetByRole(AriaRole.Button, new() { Name = "Cambiar base", Exact = true }).ClickAsync();

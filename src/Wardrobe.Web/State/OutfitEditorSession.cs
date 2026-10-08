@@ -19,6 +19,8 @@ public sealed class OutfitEditorSession
     private bool _blocked;
     private OutfitOccasion? _occasion;
     private bool _occasionExplicit;
+    private bool _feedbackModeChosen;
+    private bool _feedbackInitialContext;
     private IReadOnlyCollection<ClothingItem>? _wardrobe;
     private IReadOnlyList<StyledOutfit>? _proposals;
     private string? _proposalKey;
@@ -53,6 +55,8 @@ public sealed class OutfitEditorSession
             OutfitSlots.Resolve(item.Category) == pair.Key && Composer.EligibleCandidates(pair.Key).Any(candidate => candidate.Id == pair.Value));
     public IReadOnlyList<string> IntendedIds => _intendedIds;
     public OutfitOccasion Occasion => _occasion ?? Composer?.Occasion ?? OutfitOccasion.Daily;
+    public OutfitOccasion? FeedbackOccasion => _occasionExplicit || _feedbackInitialContext || Source is null ? Occasion : null;
+    public PaletteIntent? FeedbackMode => _feedbackModeChosen || _feedbackInitialContext || Source is null ? VariationStyle : null;
     public OutfitStyleAssessment? StyleAssessment => Composer?.StyleAssessment;
     public IReadOnlyList<StyledOutfit> Proposals
     {
@@ -108,6 +112,7 @@ public sealed class OutfitEditorSession
     {
         if (!Enum.IsDefined(intent)) throw new ArgumentOutOfRangeException(nameof(intent));
         VariationStyle = intent;
+        _feedbackModeChosen = true;
     }
 
     public int ChangeSelected()
@@ -157,6 +162,34 @@ public sealed class OutfitEditorSession
     }
 
     private void ClearVariationUndo() { _variationUndo = null; LastChangedSlots = []; }
+    public bool SuggestInitialWeatherLayers(global::Wardrobe.Today.Models.TodayClimateContext climate)
+    {
+        // Weather is an optional enrichment, not a prerequisite for showing the
+        // editor. A late reply must never overwrite an edited/prepared draft.
+        if (Mode!=OutfitEditMode.Create || Source is not null || IsDirty || _feedbackModeChosen || _occasionExplicit ||
+            Composer?.Reference is not { } reference ||
+            !(climate.Band is global::Wardrobe.Today.Models.ThermalBand.Cold or global::Wardrobe.Today.Models.ThermalBand.Cool || climate.CoolLater)) return false;
+        var proposal=OutfitProposalSearch.FindWithLayers(reference,LaundryPolicy.Project(Wardrobe,_clock.GetUtcNow()),Occasion,
+            PaletteIntent.Balanced,includeOptionalOuterwear:true,fixedItems:Composer.Build().Items);
+        if (!proposal.Outfit.IsComplete || !proposal.PaletteAvailable) return false;
+        var changed=false;
+        foreach (var item in proposal.Outfit.Items)
+        {
+            var slot=OutfitSlots.Resolve(item.Category);
+            if (Composer.Selected(slot) is not null || Composer.IsLocked(slot)) continue;
+            Composer.Choose(slot,item.Id);changed=true;
+        }
+        if (changed) { CaptureSelection();UpdateIssues();_baseline=Fingerprint(); }
+        return changed;
+    }
+
+    public static OutfitEditorSession CreateForWeather(LocalWardrobeState catalog,string baseId,
+        Wardrobe.Today.Models.TodayClimateContext climate,TimeProvider? clock=null)
+    {
+        var session=Create(catalog,baseId,clock);
+        session.SuggestInitialWeatherLayers(climate);
+        return session;
+    }
 
     public static OutfitEditorSession Create(LocalWardrobeState catalog, string baseId, TimeProvider? clock = null)
     {
@@ -292,7 +325,8 @@ public sealed class OutfitEditorSession
     {
         var capture = new OutfitEditorSession(_catalog, _clock) { Mode = Mode, Name = Name, Source = Source is null ? null : Clone(Source),
             _baseId = _baseId, _fixedBase = _fixedBase, _intendedIds = _intendedIds.ToArray(), RequiredRepairGroup = RequiredRepairGroup, ActiveStyle = ActiveStyle,
-            _occasion = Occasion, _occasionExplicit = _occasionExplicit, VariationStyle = VariationStyle };
+            _occasion = Occasion, _occasionExplicit = _occasionExplicit, VariationStyle = VariationStyle, _feedbackModeChosen = _feedbackModeChosen,
+            _feedbackInitialContext = _feedbackInitialContext };
         capture._userLocks.UnionWith(_userLocks);
         capture.Rebuild();
         return capture;
@@ -300,6 +334,7 @@ public sealed class OutfitEditorSession
     public void MarkSaved(OutfitSnapshot saved, OutfitEditorSession submitted)
     {
         var unchanged = Fingerprint() == submitted.Fingerprint();
+        _feedbackInitialContext |= Source is null;
         Source = Clone(saved); Mode = OutfitEditMode.Edit;
         if (unchanged) { Name = saved.Name; _intendedIds = saved.ItemIds.ToArray(); ClearVariationUndo(); }
         // Acknowledge the persisted revision only, never edits made while CAS was pending.
@@ -309,7 +344,8 @@ public sealed class OutfitEditorSession
     {
         var copy = new OutfitEditorSession(_catalog, _clock) { Mode = OutfitEditMode.Duplicate, Name = Name + " — copia", Source = Source is null ? null : Clone(Source),
             _baseId = _baseId, _fixedBase = _fixedBase, _intendedIds = _intendedIds.ToArray(), RequiredRepairGroup = RequiredRepairGroup, ActiveStyle = ActiveStyle,
-            _occasion = Occasion, _occasionExplicit = _occasionExplicit, VariationStyle = VariationStyle };
+            _occasion = Occasion, _occasionExplicit = _occasionExplicit, VariationStyle = VariationStyle, _feedbackModeChosen = _feedbackModeChosen,
+            _feedbackInitialContext = _feedbackInitialContext };
         copy._userLocks.UnionWith(_userLocks);
         // A recovery copy is still unsaved, even if its first persistence attempt fails.
         copy.Rebuild(); copy._baseline = ""; return copy;

@@ -468,3 +468,24 @@ button.color-chip { cursor: pointer; }
 .outfit-wear-piece:focus-within { outline: 3px solid #597f6d; outline-offset: 2px; }
 .outfit-wear-action .text-button, .outfit-wear-action .hero-actions button { min-height: 44px; }
 .outfit-wear-action .notice { overflow-wrap: anywhere; }
+.outfit-feedback { margin: .75rem 0 1rem; padding: 1rem; border: 1px solid var(--line); border-radius: 1rem; background: var(--paper); min-width: 0; }
+.outfit-feedback-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; font-size: .9rem; }
+.outfit-feedback-score { font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 600; }
+.outfit-feedback-score small { color: var(--muted); font-weight: 400; margin-left: .2rem; }
+.outfit-feedback progress { display: block; width: 100%; height: .45rem; margin: .65rem 0; border: 0; border-radius: 1rem; overflow: hidden; appearance: none; background: var(--line); accent-color: var(--forest); }
+.outfit-feedback progress::-webkit-progress-bar { background: var(--line); border-radius: 1rem; }
+.outfit-feedback progress::-webkit-progress-value { background: var(--forest); border-radius: 1rem; }
+.outfit-feedback progress::-moz-progress-bar { background: var(--forest); border-radius: 1rem; }
+.outfit-feedback-tip { margin: .45rem 0 0; font-size: .85rem; overflow-wrap: anywhere; }
+.outfit-feedback-details { margin-top: .6rem; color: var(--muted); font-size: .8rem; }
+.outfit-feedback-details summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; }
+.outfit-feedback-details summary::after { content: '+'; margin-left: auto; }
+.outfit-feedback-details[open] summary::after { content: '−'; }
+.outfit-feedback-details dl { margin: .5rem 0 0; }
+.outfit-feedback-details dl > div { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: .1rem 1rem; color: var(--ink); }
+.outfit-feedback-details dd { display: contents; margin: 0; }
+.outfit-feedback-details dd > span { white-space: nowrap; }
+.outfit-feedback-details dd > p { grid-column: 1 / -1; color: var(--muted); }
+.outfit-feedback-details p { margin: .45rem 0 .8rem; overflow-wrap: anywhere; }
+.outfit-feedback-availability { border-top: 1px solid var(--line); margin-top: .5rem; padding-top: .5rem; color: #7c4b22; font-size: .8rem; }
+.outfit-feedback-availability p { margin: .35rem 0; overflow-wrap: anywhere; }

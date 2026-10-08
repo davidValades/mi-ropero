@@ -61,9 +61,14 @@ internal sealed class TodayStore : ITodayWeatherStore
     public bool FailWrites { get; set; }
     public int Writes { get; private set; }
     public TaskCompletionSource<TodayWeatherRecord>? PendingRead { get; set; }
+    public int Reads { get; private set; }
+    public Action? AfterRead { get; set; }
     public event Action? Invalidated;
     public void Invalidate() => Invalidated?.Invoke();
-    public Task<TodayWeatherRecord> ReadAsync(Guid id, CancellationToken ct) => PendingRead?.Task ?? Task.FromResult(Record with { DeviceId = id });
+    public Task<TodayWeatherRecord> ReadAsync(Guid id, CancellationToken ct)
+    {
+        Reads++;var result=PendingRead?.Task ?? Task.FromResult(Record with { DeviceId = id });AfterRead?.Invoke();return result;
+    }
     public Task<TodayWeatherRecord?> ChangeSelectionAsync(Guid id, long gen, WeatherSelection next, CancellationToken ct)
     {
         if (FailWrites) throw new IOException();

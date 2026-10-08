@@ -1,4 +1,7 @@
 @inject PwaWardrobeState Wardrobe
+@inject TodayWeatherState Weather
+@inject TimeProvider Clock
+@implements IDisposable
 @if (_session is not null) { <OutfitEditor @ref="_editor" Session="_session" IdPrefix="modal" AutoFocus="false" OnSaved="_ => OnSaved.InvokeAsync()" OnLeavePrompted="OnLeavePrompted" /> }
 else { <p class="notice">Esta prenda no está disponible para crear un outfit. Elige arriba, pantalón, baño, calzado o abrigo.</p> }
 @code {
@@ -9,11 +12,16 @@ else { <p class="notice">Esta prenda no está disponible para crear un outfit. E
     private OutfitEditorSession? _session;
     private OutfitEditor? _editor;
     public bool HasPendingChanges => _session?.IsDirty == true;
-    protected override void OnParametersSet() {
+    protected override async Task OnParametersSetAsync() {
         if (_id == Garment.Id) return;
         _id = Garment.Id;
-        try { _session = OutfitEditorSession.Create(Wardrobe.Local, Garment.Id); }
-        catch (ArgumentException) { _session = null; }
+        var id=Garment.Id;
+        try { _session=OutfitEditorSession.Create(Wardrobe.Local,id,Clock); }
+        catch (ArgumentException) { _session=null;return; }
+        var session=_session;
+        var climate=await Weather.ReadClimateForOutfitAsync(CancellationToken.None);
+        if (_id==id && ReferenceEquals(_session,session)) session.SuggestInitialWeatherLayers(climate);
     }
     public Task<bool> RequestLeaveAsync() => _editor?.RequestLeaveAsync() ?? Task.FromResult(true);
+    public void Dispose() => _session=null;
 }

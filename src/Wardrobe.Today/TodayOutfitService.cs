@@ -42,7 +42,10 @@ public sealed class TodayOutfitService
             }).Take(12);
         foreach(var anchor in bases)
         {
-            var result=OutfitProposalSearch.Find(anchor,pool,occasion,PaletteIntent.Balanced,includeOptionalOuterwear:climate.Band is ThermalBand.Cold or ThermalBand.Cool || climate.CoolLater);
+            var needsLayer=climate.Band is ThermalBand.Cold or ThermalBand.Cool || climate.CoolLater;
+            var result=needsLayer
+                ? OutfitProposalSearch.FindWithLayers(anchor,pool,occasion,PaletteIntent.Balanced,includeOptionalOuterwear:true)
+                : OutfitProposalSearch.Find(anchor,pool,occasion,PaletteIntent.Balanced);
             if(result.Outfit.IsComplete) Add(anchor,result.Outfit.Items,null);
         }
         return proposals.OrderByDescending(p=>p.WeatherAdjusted).ThenBy(p=>p.SourceOutfitId is null ? 1:0)
