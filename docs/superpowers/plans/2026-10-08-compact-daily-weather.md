@@ -35,7 +35,7 @@ Crear `src/Wardrobe.Today/DailyWeatherSummary.cs`: `enum WeatherPeriod { Morning
 
 Fuente técnica: https://open-meteo.com/en/docs . El código diario es la condición más severa; no representa duración ni predominancia. Consultar `timeformat=unixtime` para identificar horas repetidas; esto también cambia daily.time y current.time, por lo que el parser debe admitir y validar ambos formatos, no solo el array horario.
 
-### Tarea 1: Datos diarios/horarios y caché compatible
+### Task 1: Datos diarios/horarios y caché compatible
 
 **Files:** Modificar `src/Wardrobe.Today/WeatherModels.cs`, `OpenMeteoWeatherClient.cs`, `OpenMeteoParser.cs`; crear `DailyWeatherSummary.cs`. Ampliar `tests/Wardrobe.Web.Tests/OpenMeteoWeatherClientTests.cs`, `DesktopWeatherCacheShapeTests.cs`, `TodayWeatherStoreTests.cs`; crear `DailyWeatherSummaryTests.cs`.
 
@@ -48,7 +48,7 @@ Fuente técnica: https://open-meteo.com/en/docs . El código diario es la condic
 - [ ] Validar unidades, rangos existentes, longitudes y finitud por sección. Datos diarios inválidos rechazan pronóstico; hourly opcional inválido se omite, sin fabricar valores. Agrupar puntos reales por intervalos semiabiertos [06,12), [12,20), [20,24); extrema/lluvia/viento solo de valores presentes; para código de franja usar prioridad WMO explícita tormenta>nieve>lluvia>niebla>nubosidad>despejado, no máximo numérico arbitrario. No rellenar horas inexistentes.
 - [ ] Repetir filtros y suites de stores/privacy/paridad compartida. Commit `feat: add backward-compatible daily and hourly weather`.
 
-### Tarea 2: Orientación térmica del resto del día
+### Task 2: Orientación térmica del resto del día
 
 **Files:** Modificar `src/Wardrobe.Today/TodayWeatherRules.cs`, `TodayWeatherCoordinator.cs`, `TodayOutfitService.cs`; ampliar `tests/Wardrobe.Web.Tests/TodayWeatherRulesTests.cs`, `SharedWeatherCoordinatorTests.cs`, `TodayOutfitServiceTests.cs`, `SharedTodayParityTests.cs`.
 
@@ -60,7 +60,7 @@ Fuente técnica: https://open-meteo.com/en/docs . El código diario es la condic
 - [ ] CoolLater solo cuando la banda representativa sea Mild/Hot y haya temperatura futura <14°C fuera del tramo representativo. Lluvia/viento: umbrales actuales 60%/35 km/h, usando máximos diarios para avisos del día; no confundir probabilidad con duración. Revalidar fecha/zona y frescura con las reglas actuales antes de guiar outfits; mantener consultas/redondeo/consentimiento y protección de identidad.
 - [ ] Repetir pruebas de paridad web/escritorio y recomendaciones de estilo/capas; commit `feat: guide outfits with remaining-day weather`.
 
-### Tarea 3: Hoy minimalista y detalle accesible
+### Task 3: Hoy minimalista y detalle accesible
 
 **Files:** Modificar `src/Wardrobe.Web/Components/WeatherCard.razor`, `TodayDashboard.razor`, `wwwroot/css/app.css`. Crear `WeatherDetails.razor` y `tests/Wardrobe.Web.Tests/PublishedDailyWeatherTests.cs`; ampliar `PublishedTodayTests.cs`, `PublishedTodayPrivacyTests.cs`, `PublishedTodayNavigationTests.cs`.
 

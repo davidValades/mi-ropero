@@ -22,7 +22,14 @@ public sealed record WeatherSelection(WeatherLocationMode Mode, WeatherArea? Are
 }
 public sealed record ForecastSnapshot(WeatherArea Area, DateOnly Day, string TimeZone,
     DateTimeOffset DownloadedAtUtc, double? TemperatureC, double? ApparentC,
-    double? MinC, double? MaxC, int? WeatherCode, double? WindKmh, double? RainProbability);
+    double? MinC, double? MaxC, int? WeatherCode, double? WindKmh, double? RainProbability)
+{
+    public int? DailyWeatherCode { get; init; }
+    public double? DailyWindMaxKmh { get; init; }
+    public IReadOnlyList<HourlyWeatherPoint>? Hourly { get; init; }
+}
+public sealed record HourlyWeatherPoint(DateTimeOffset InstantUtc, double? TemperatureC, double? ApparentC,
+    int? WeatherCode, double? RainProbability, double? WindKmh);
 public sealed record TodayClimateContext(ThermalBand Band, bool IsSaved, bool RainWarning, bool WindWarning, bool CoolLater)
 {
     public static TodayClimateContext Empty => new(ThermalBand.None, false, false, false, false);

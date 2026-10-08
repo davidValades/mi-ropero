@@ -15,7 +15,7 @@ public sealed class OpenMeteoWeatherClientTests
         Assert.Equal(21, result.TemperatureC); Assert.Equal(13, result.MinC);
         var request = handler.LastRequest!;
         Assert.Equal("api.open-meteo.com", request.RequestUri!.Host); Assert.Equal("https", request.RequestUri.Scheme);
-        foreach (var part in new[] { "latitude=40.4", "longitude=-3.7", "forecast_days=1", "timezone=auto", "temperature_unit=celsius", "wind_speed_unit=kmh", "precipitation_probability_max" })
+        foreach (var part in new[] { "latitude=40.4", "longitude=-3.7", "forecast_days=1", "timezone=auto", "temperature_unit=celsius", "wind_speed_unit=kmh", "precipitation_probability_max", "timeformat=unixtime", "wind_speed_10m_max", "hourly=temperature_2m,apparent_temperature,weather_code,precipitation_probability,wind_speed_10m" })
             Assert.Contains(part, request.RequestUri.Query);
         Assert.False(request.Headers.Contains("Authorization")); Assert.False(request.Headers.Contains("Cookie"));
         var options = Assert.IsAssignableFrom<IDictionary<string, object>>(request.Options.Single(x => x.Key == "WebAssemblyFetchOptions").Value);
