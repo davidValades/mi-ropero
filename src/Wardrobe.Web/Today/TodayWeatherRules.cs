@@ -9,4 +9,6 @@ public static class TodayWeatherRules
         => Wardrobe.Today.TodayWeatherRules.CanGuideOutfits(forecast, area, localDay, now, locationConfirmed);
     public static TodayClimateContext BuildContext(ForecastSnapshot forecast, bool isSaved)
         => Wardrobe.Today.TodayWeatherRules.BuildContext(forecast, isSaved);
+    public static TodayClimateContext BuildContext(ForecastSnapshot forecast, bool isSaved, DateTimeOffset now)
+        => Wardrobe.Today.TodayWeatherRules.BuildContext(forecast,isSaved,now);
 }

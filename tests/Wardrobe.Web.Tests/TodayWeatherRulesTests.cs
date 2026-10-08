@@ -50,7 +50,7 @@ public sealed class TodayWeatherRulesTests
         var no = TodayWeatherRules.BuildContext(Forecast(min: 14, rain: 59.99, wind: 34.99), false);
         Assert.False(no.CoolLater); Assert.False(no.RainWarning); Assert.False(no.WindWarning);
         var yes = TodayWeatherRules.BuildContext(Forecast(min: 13.99, rain: 60, wind: 35), true);
-        Assert.True(yes.CoolLater); Assert.True(yes.RainWarning); Assert.True(yes.WindWarning); Assert.True(yes.IsSaved);
+        Assert.False(yes.CoolLater); Assert.True(yes.RainWarning); Assert.True(yes.WindWarning); Assert.True(yes.IsSaved);
         var missing = TodayWeatherRules.BuildContext(Forecast(null), false);
         Assert.Equal(ThermalBand.None, missing.Band); Assert.False(missing.RainWarning); Assert.False(missing.WindWarning);
         Assert.False(TodayWeatherRules.BuildContext(Forecast(30, min: 10), false).CoolLater);

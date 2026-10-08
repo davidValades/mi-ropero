@@ -30,7 +30,7 @@ public sealed class SharedWeatherCoordinatorTests : IDisposable
     }
 
     [Fact]
-    public async Task ProfileReplacementDropsLateForecast()
+    public async Task ChangedIdentityDoesNotReuseClimate()
     {
         using var store = Store; await using var state = State(store); await state.EnterAsync(default);
         var pending = new TaskCompletionSource<ForecastSnapshot>(); _client.Pending = pending;
@@ -39,6 +39,7 @@ public sealed class SharedWeatherCoordinatorTests : IDisposable
         await state.EnterAsync(default); var afterReplacement = state.Display; var changes = 0; state.Changed += () => changes++;
         pending.SetResult(Forecast(new(new(40.4, -3.7), "Old"))); await old;
         Assert.Equal(afterReplacement, state.Display); Assert.Null(state.Display.Forecast);
+        Assert.Equal(TodayClimateContext.Empty,state.Display.Climate);
         Assert.Null((await store.ReadAsync(_identity.Id!.Value, default)).Forecast); Assert.Equal(0, changes);
     }
 

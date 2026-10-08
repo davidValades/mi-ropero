@@ -32,7 +32,7 @@ public sealed class TodayOutfitService
                 .OrderBy(i=>OutfitSlots.Resolve(i.Category)).ThenBy(i=>i.Id,StringComparer.Ordinal).FirstOrDefault();
             if(anchor is not null) Add(anchor,pieces,saved.Id);
         }
-        var pool=wardrobe.Where(i=>climate.Band!=ThermalBand.Hot || OutfitSlots.Resolve(i.Category) is not (OutfitSlot.MidLayer or OutfitSlot.Outerwear)).ToArray();
+        var pool=wardrobe.Where(i=>climate.Band!=ThermalBand.Hot || climate.CoolLater || OutfitSlots.Resolve(i.Category) is not (OutfitSlot.MidLayer or OutfitSlot.Outerwear)).ToArray();
         if(climate.Band is ThermalBand.Cold or ThermalBand.Cool) pool=pool.Where(i=>OutfitSlots.Resolve(i.Category)!=OutfitSlot.Bottoms || !i.Category.StartsWith("Short",StringComparison.OrdinalIgnoreCase)).ToArray();
         var bases=pool.Where(i=>OutfitSlots.Resolve(i.Category) is OutfitSlot.Base or OutfitSlot.MidLayer && OutfitStyleRules.Assess(occasion,i,[i]).IsCompatible)
             .GroupBy(i=>Priority(i,climate)).OrderBy(g=>g.Key).SelectMany(group=>
@@ -42,7 +42,7 @@ public sealed class TodayOutfitService
             }).Take(12);
         foreach(var anchor in bases)
         {
-            var result=OutfitProposalSearch.Find(anchor,pool,occasion,PaletteIntent.Balanced,includeOptionalOuterwear:climate.Band is ThermalBand.Cold or ThermalBand.Cool);
+            var result=OutfitProposalSearch.Find(anchor,pool,occasion,PaletteIntent.Balanced,includeOptionalOuterwear:climate.Band is ThermalBand.Cold or ThermalBand.Cool || climate.CoolLater);
             if(result.Outfit.IsComplete) Add(anchor,result.Outfit.Items,null);
         }
         return proposals.OrderByDescending(p=>p.WeatherAdjusted).ThenBy(p=>p.SourceOutfitId is null ? 1:0)

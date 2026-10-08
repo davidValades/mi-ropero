@@ -163,7 +163,7 @@ public sealed class TodayWeatherCoordinator : IAsyncDisposable
         _savedForecast=saved;
         var usable=forecast is not null && _record?.Selection.Area is { } area && TodayWeatherRules.CanGuideOutfits(forecast,area,day,_clock.GetUtcNow(),confirmed);
         var status=forecast is null ? "Tiempo no disponible sin conexión" : !confirmed ? "Última zona consultada" : usable ? saved ? "Última previsión descargada" : "Previsión de hoy" : "Previsión antigua · no usada para el clima actual";
-        Set(Display with {Selection=_record!.Selection,Forecast=forecast,Climate=usable?TodayWeatherRules.BuildContext(forecast!,saved):TodayClimateContext.Empty,Status=status});
+        Set(Display with {Selection=_record!.Selection,Forecast=forecast,Climate=usable?TodayWeatherRules.BuildContext(forecast!,saved,_clock.GetUtcNow()):TodayClimateContext.Empty,Status=status});
     }
     public async Task<IReadOnlyList<CityChoice>> SearchCitiesAsync(string query,CancellationToken ct)
     {

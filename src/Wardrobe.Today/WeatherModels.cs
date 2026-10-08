@@ -32,6 +32,7 @@ public sealed record HourlyWeatherPoint(DateTimeOffset InstantUtc, double? Tempe
     int? WeatherCode, double? RainProbability, double? WindKmh);
 public sealed record TodayClimateContext(ThermalBand Band, bool IsSaved, bool RainWarning, bool WindWarning, bool CoolLater)
 {
+    public bool IsApproximate { get; init; }
     public static TodayClimateContext Empty => new(ThermalBand.None, false, false, false, false);
 }
 public sealed record TodayWeatherRecord(int SchemaVersion, Guid? DeviceId, long Generation,
