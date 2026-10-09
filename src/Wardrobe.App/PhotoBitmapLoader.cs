@@ -2,12 +2,30 @@ using System.IO;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.PixelFormats;
 using SixLabors.ImageSharp.Formats;
+using SixLabors.ImageSharp.Memory;
 using System.Windows.Media.Imaging;
 
 namespace Wardrobe.App;
 
 internal static class PhotoBitmapLoader
 {
+    // WPF may re-evaluate a converter when templates are rebound. Keep only reduced,
+    // frozen previews so the same tile is not decoded repeatedly and full viewers stay uncached.
+    private const int ThumbnailCacheCapacity = 48;
+    private static readonly object ThumbnailCacheLock = new();
+    private static readonly Dictionary<ThumbnailCacheKey, BitmapImage> ThumbnailCache = [];
+
+    static PhotoBitmapLoader()
+    {
+        // Phone photos can be many megapixels. ImageSharp's default allocator may retain
+        // their source buffers indefinitely, even after a 480 px preview has been created.
+        Configuration.Default.MemoryAllocator = MemoryAllocator.Create(new MemoryAllocatorOptions
+        {
+            MaximumPoolSizeMegabytes = 96,
+            AllocationLimitMegabytes = 256
+        });
+    }
+
     public static bool CanLoad(string path)
     {
         try
@@ -25,11 +43,43 @@ internal static class PhotoBitmapLoader
     }
     public static BitmapImage Load(string path, int? decodePixelWidth = null)
     {
+        if (decodePixelWidth is > 0)
+        {
+            var key = ThumbnailCacheKey.Create(path, decodePixelWidth.Value);
+            lock (ThumbnailCacheLock)
+            {
+                if (ThumbnailCache.TryGetValue(key, out var cached)) return cached;
+                var preview = LoadUncached(path, decodePixelWidth);
+                if (ThumbnailCache.Count >= ThumbnailCacheCapacity) ThumbnailCache.Clear();
+                ThumbnailCache[key] = preview;
+                return preview;
+            }
+        }
+
+        return LoadUncached(path, decodePixelWidth);
+    }
+
+    internal static void ClearThumbnailCache()
+    {
+        lock (ThumbnailCacheLock) ThumbnailCache.Clear();
+    }
+
+    private static BitmapImage LoadUncached(string path, int? decodePixelWidth)
+    {
         using var source = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
         ValidateContainer(source);
         try { return Decode(source, decodePixelWidth); }
         catch (Exception ex) when (ex is UnknownImageFormatException or ImageFormatException)
         { throw new IOException("La imagen está dañada o incompleta.", ex); }
+    }
+
+    private readonly record struct ThumbnailCacheKey(string Path, long Length, long LastWriteUtcTicks, int Width)
+    {
+        public static ThumbnailCacheKey Create(string path, int width)
+        {
+            var file = new FileInfo(path);
+            return new(file.FullName, file.Length, file.LastWriteTimeUtc.Ticks, width);
+        }
     }
 
     private static void ValidateContainer(Stream source)

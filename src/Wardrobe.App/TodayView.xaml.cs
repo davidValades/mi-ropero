@@ -101,11 +101,12 @@ public partial class TodayView : UserControl, IDisposable
         foreach (var id in ids)
         {
             var item = _store.GetById(id); if (item is null) continue;
-            var row = new ItemRow(item, _photos); _rows.Add(row);
+            var row = new ItemRow(item, _photos, preparePhotoPresentation: false); _rows.Add(row);
             var tile = new StackPanel { Width = 145, Margin = new(0, 6, 8, 0) };
             var image = new Image { Height = 170, Stretch = System.Windows.Media.Stretch.Uniform, Tag = row };
             image.SetBinding(Image.SourceProperty, new Binding(nameof(ItemRow.PreviewPath)) { Source = row, Converter = new PhotoPathConverter() });
             tile.Children.Add(image); tile.Children.Add(Text(row.Title)); panel.Children.Add(tile);
+            _ = row.RefreshPhotoPresentationAsync();
         }
         return panel;
     }

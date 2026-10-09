@@ -380,6 +380,12 @@ public sealed class ItemRow : System.ComponentModel.INotifyPropertyChanged
 
     public Task<PreparedPhotoPresentation> PreparePhotoPresentationAsync() => Task.Run(BuildPhotoPresentation);
 
+    public async Task RefreshPhotoPresentationAsync()
+    {
+        var presentation = await PreparePhotoPresentationAsync();
+        ApplyPhotoPresentation(presentation);
+    }
+
     private PreparedPhotoPresentation BuildPhotoPresentation()
     {
         var preferences = new PrimaryPhotoPreferencesStore(Path.GetDirectoryName(_photosRoot)!);
@@ -470,7 +476,8 @@ public sealed class SuggestionRow : System.ComponentModel.INotifyPropertyChanged
     public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
     public SuggestionRow(OutfitSuggestion suggestion, string photosRoot)
     {
-        Row = new ItemRow(suggestion.Item, photosRoot);
+        Row = new ItemRow(suggestion.Item, photosRoot, preparePhotoPresentation: false);
+        _ = Row.RefreshPhotoPresentationAsync();
         Row.PropertyChanged += (_, changed) =>
         {
             if (changed.PropertyName != nameof(ItemRow.PreviewPath)) return;

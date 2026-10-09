@@ -391,7 +391,7 @@ public partial class WardrobeDashboard : UserControl
         var strip = new WrapPanel { Margin = new Thickness(0, 10, 0, 8) };
         foreach (var item in items)
         {
-            var row = new ItemRow(item, _photosRoot);
+            var row = new ItemRow(item, _photosRoot, preparePhotoPresentation: false);
             _photoRows.Add(new(row));
             var column = new StackPanel { Width = 155, Margin = new Thickness(0, 0, 12, 8) };
             var button = new Button { Width = 150, Height = 187.5, Padding = new Thickness(0), Tag = row,
@@ -399,8 +399,8 @@ public partial class WardrobeDashboard : UserControl
             var image = new Image { Stretch = Stretch.Uniform };
             image.SetBinding(Image.SourceProperty, new System.Windows.Data.Binding(nameof(ItemRow.PreviewPath))
                 { Source = row, Converter = new PhotoPathConverter() });
-            button.Content = image.Source is null ? Label("Sin foto disponible") : image;
-            button.IsEnabled = image.Source is not null;
+            button.Content = image;
+            button.IsEnabled = item.Photos.Count > 0;
             button.Click += (_, _) => PhotoRequested?.Invoke(this, row);
             column.Children.Add(button);
             column.Children.Add(Label($"{item.Id} · {row.Title}", 12, true));
@@ -408,6 +408,7 @@ public partial class WardrobeDashboard : UserControl
             if (active is not null && !active.Contains(item.Id)) column.Children.Add(Label("En la papelera", 12, true));
             else if (item.Availability != Availability.Available) column.Children.Add(Label(FeatureOptions.AvailabilityLabel(item.Availability), 12, true));
             strip.Children.Add(column);
+            _ = row.RefreshPhotoPresentationAsync();
         }
         return strip;
     }

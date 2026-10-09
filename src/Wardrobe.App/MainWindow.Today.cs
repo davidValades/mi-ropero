@@ -102,10 +102,13 @@ public partial class MainWindow
         var photos = new WrapPanel();
         foreach (var item in current)
         {
-            var row = new ItemRow(item!, _photosRoot);
+            var row = new ItemRow(item!, _photosRoot, preparePhotoPresentation: false);
             var tile = new StackPanel { Width = 180, Margin = new(0, 0, 10, 10) };
-            tile.Children.Add(new Image { Height = 220, Source = LoadPreview(row.PreviewPath), Stretch = System.Windows.Media.Stretch.Uniform });
+            var image = new Image { Height = 220, Stretch = System.Windows.Media.Stretch.Uniform };
+            image.SetBinding(Image.SourceProperty, new System.Windows.Data.Binding(nameof(ItemRow.PreviewPath)) { Source = row, Converter = new PhotoPathConverter() });
+            tile.Children.Add(image);
             tile.Children.Add(new TextBlock { Text = row.Title, TextWrapping = TextWrapping.Wrap }); photos.Children.Add(tile);
+            _ = row.RefreshPhotoPresentationAsync();
         }
         body.Children.Add(photos);
         var close = new Button { Content = "Volver a Hoy", HorizontalAlignment = HorizontalAlignment.Left };

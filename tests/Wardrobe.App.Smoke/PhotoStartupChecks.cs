@@ -61,6 +61,12 @@ internal static partial class Program
         Require(full.PixelWidth == 4000 && full.PixelHeight == 3000, "Unbounded viewer preserves full camera resolution");
         var hero = (BitmapImage)load.Invoke(null, [path, 640])!;
         Require(hero.PixelWidth == 640 && hero.PixelHeight == 480, "Hero preview uses its requested width and preserves aspect ratio");
+        var clearThumbnailCache = loader.GetMethod("ClearThumbnailCache", BindingFlags.Static | BindingFlags.NonPublic)!;
+        clearThumbnailCache.Invoke(null, null);
+        var firstThumbnail = (BitmapImage)load.Invoke(null, [path, 160])!;
+        var repeatedThumbnail = (BitmapImage)load.Invoke(null, [path, 160])!;
+        Require(ReferenceEquals(firstThumbnail, repeatedThumbnail),
+            "Repeated tile reads reuse the same reduced bitmap instead of decoding it again");
         var damaged = Path.Combine(root, "bad.jpg");
         File.WriteAllText(damaged, "not a photograph");
         Require(!(bool)canLoad.Invoke(null, [damaged])!, "Fast validation still rejects corrupt photos");
@@ -104,6 +110,9 @@ internal static partial class Program
         lazyRows[1].ApplyPhotoPresentation(prepared);
         Require(lazyRows[1].PreviewPath is not null && lazyRows[1].Photos.Single().OriginalAvailable,
             "Prepared photo presentation can be applied on the UI thread");
+        lazyRows[2].RefreshPhotoPresentationAsync().GetAwaiter().GetResult();
+        Require(lazyRows[2].PreviewPath is not null && lazyRows[2].Photos.Single().OriginalAvailable,
+            "Deferred card can complete its photo presentation without a synchronous constructor read");
         lazyRows[0].RefreshPhotoPresentation();
         Require(lazyRows[0].PreviewPath is not null && lazyRows[0].Photos.Single().OriginalAvailable,
             "Displayed garment still validates and exposes its full photo choices");
