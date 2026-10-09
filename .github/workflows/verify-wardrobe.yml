@@ -55,6 +55,9 @@ jobs:
       - name: Check the desktop integration against a temporary inventory
         run: dotnet run --project tests/Wardrobe.App.Smoke/Wardrobe.App.Smoke.csproj --configuration Release --no-build -- "$env:RUNNER_TEMP" --style-check
 
+      - name: Check desktop photo startup with large camera and WebP fixtures
+        run: dotnet run --project tests/Wardrobe.App.Smoke/Wardrobe.App.Smoke.csproj --configuration Release --no-build -- "$env:RUNNER_TEMP" --photo-startup-check
+
       - name: Check the Vercel packaging and JavaScript
         run: |
           node --test deploy/vercel/*.test.mjs

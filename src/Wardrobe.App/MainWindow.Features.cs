@@ -17,7 +17,7 @@ public partial class MainWindow
         if (path is null) return null;
         try
         {
-            return PhotoBitmapLoader.Load(path);
+            return PhotoBitmapLoader.Load(path, 640);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException) { return null; }
     }
