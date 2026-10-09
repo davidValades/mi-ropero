@@ -1,0 +1,24 @@
+@inject PwaWardrobeState Wardrobe
+@{
+    var changes = PendingChangePresentation.Create(Wardrobe.Local);
+}
+@if (changes.Count > 0)
+{
+    <section class="security-card pending-changes-panel" aria-labelledby="pending-changes-title">
+        <div class="pending-changes-heading"><div><p class="eyebrow">Sincronización</p><h2 id="pending-changes-title">Cambios pendientes</h2></div><span>@changes.Count</span></div>
+        <p>Esto es lo que se guardará cuando vuelvas a sincronizar.</p>
+        <div class="pending-change-list">
+            @foreach (var change in changes)
+            {
+                <article class="pending-change-card" @key="change.OperationId">
+                    <div class="pending-change-photos" aria-hidden="true">
+                        @if (change.Photos.Count == 0) { <span class="pending-change-icon">↗</span> }
+                        else { @foreach (var photo in change.Photos) { <StudioPhoto Photo="photo" Decorative="true" /> } }
+                    </div>
+                    <div class="pending-change-copy"><span class="pending-change-action">@change.Action</span><h3>@change.Title</h3><p>@change.Detail</p></div>
+                    @if (change.NeedsReview) { <span class="pending-change-review">Revisar</span> }
+                </article>
+            }
+        </div>
+    </section>
+}

@@ -49,7 +49,29 @@ public partial class MainWindow
         RefreshFamilies(); ShowNavigationPage();
     }
 
+    private int _photoWarmupGeneration;
+
+    private async void QueuePhotoPresentation(IEnumerable<ItemRow> rows, Action? afterEachPrepared = null)
+    {
+        var pending = rows.Where(row => row.PreviewPath is null && row.Item.Photos.Count > 0).ToArray();
+        if (pending.Length == 0) return;
+        var generation = ++_photoWarmupGeneration;
+        foreach (var row in pending)
+        {
+            var prepared = await row.PreparePhotoPresentationAsync();
+            if (generation != _photoWarmupGeneration) return;
+            row.ApplyPhotoPresentation(prepared);
+            afterEachPrepared?.Invoke();
+            await Dispatcher.InvokeAsync(static () => { }, System.Windows.Threading.DispatcherPriority.Background);
+        }
+    }
+
     private void RefreshFamilies()
+    {
+        BindFamilyCards(queuePhotoPreparation: true);
+    }
+
+    private void BindFamilyCards(bool queuePhotoPreparation)
     {
         var groups = MainFamilies.AsEnumerable();
         if (_allRows.Any(r => FamilyFor(r.Item) == CategoryGroup.Unknown)) groups = groups.Append(CategoryGroup.Unknown);
@@ -62,6 +84,12 @@ public partial class MainWindow
         }).ToList();
         FamilyNav.ItemsSource = FamilyCards.ItemsSource = families;
         RefreshSubtypeChoices();
+        if (queuePhotoPreparation)
+        {
+            QueuePhotoPresentation(
+                families.Select(family => _allRows.FirstOrDefault(row => row.Item.Photos.Count > 0 && FamilyFor(row.Item) == family.Group)).OfType<ItemRow>(),
+                () => BindFamilyCards(queuePhotoPreparation: false));
+        }
     }
 
     private void RefreshSubtypeChoices()
@@ -89,6 +117,7 @@ public partial class MainWindow
         _family = group; _familyHome = false; _detailsOpen = false;
         _updatingNavigation = true; CategoryFilter.SelectedIndex = 0; _updatingNavigation = false;
         RefreshFamilies(); ApplyFilters();
+        QueuePhotoPresentation(ItemsList.Items.Cast<ItemRow>());
     }
 
     private void AllGarments_Click(object sender, RoutedEventArgs e)
@@ -98,6 +127,7 @@ public partial class MainWindow
         _family = null; _familyHome = false; _detailsOpen = false;
         _updatingNavigation = true; CategoryFilter.SelectedIndex = 0; _updatingNavigation = false;
         RefreshFamilies(); ApplyFilters();
+        QueuePhotoPresentation(ItemsList.Items.Cast<ItemRow>());
     }
 
     private void FamilyHome_Click(object sender, RoutedEventArgs e)

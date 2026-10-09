@@ -39,9 +39,20 @@ public sealed class CatalogCoverRotation
         LaundryPolicy.EffectiveAvailability(garment.Availability, garment.Laundry, now) == Availability.Available &&
         garment.Photos.Any(IsStudioFront);
 
-    public static bool IsStudioFront(PhotoSnapshot photo)
+    public static PhotoSnapshot? SelectDisplayPhoto(IEnumerable<PhotoSnapshot> photos)
     {
-        if (photo.Role != PhotoRole.Front || string.IsNullOrWhiteSpace(photo.Sha256) || photo.Sha256 == photo.SourceSha256) return false;
+        ArgumentNullException.ThrowIfNull(photos);
+        var candidates = photos.ToArray();
+        return candidates.FirstOrDefault(IsStudioFront) ??
+            candidates.FirstOrDefault(IsStudioPhoto) ??
+            candidates.FirstOrDefault(photo => photo.Role == PhotoRole.Front);
+    }
+
+    public static bool IsStudioFront(PhotoSnapshot photo) => photo.Role == PhotoRole.Front && IsStudioPhoto(photo);
+
+    private static bool IsStudioPhoto(PhotoSnapshot photo)
+    {
+        if (string.IsNullOrWhiteSpace(photo.Sha256) || photo.Sha256 == photo.SourceSha256) return false;
         var path = photo.RelativePath.Replace('\\', '/');
         // Explicit studio path or separate original digest is evidence for older exports.
         if (path.Split('/').Contains("studio", StringComparer.OrdinalIgnoreCase) || !string.IsNullOrWhiteSpace(photo.SourceSha256)) return true;

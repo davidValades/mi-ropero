@@ -12,6 +12,7 @@ else
         <button type="button" class="button button-primary" disabled="@_syncing" @onclick="SyncAsync">@(_syncing ? "Sincronizando…" : "Sincronizar ahora")</button>
         @if (Wardrobe.LastSyncStatus == SyncStatus.AuthenticationRequired) { <a class="text-link" href="/signin">Volver a iniciar sesión</a> }
     </section>
+    <PendingChangesPanel />
     <LibraryDownloadPanel />
     <OtherChangeReviews IsBusy="_syncing" OnChanged="() => StateHasChanged()" />
     <section class="security-card"><h2>Acceso a tu armario</h2><p>Empareja dispositivos o retira un acceso.</p><a class="button button-quiet" href="/seguridad">Seguridad y dispositivos</a></section>

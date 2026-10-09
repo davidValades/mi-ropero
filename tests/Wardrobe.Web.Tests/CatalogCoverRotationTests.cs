@@ -53,4 +53,34 @@ public sealed class CatalogCoverRotationTests
         Assert.False(CatalogCoverRotation.IsCoverCandidate(item with { Photos = [studio with { SourceSha256 = studio.Sha256 }] }));
         Assert.False(CatalogCoverRotation.IsCoverCandidate(item with { Photos = [studio with { ContentType = "image/jpeg" }] }));
     }
+
+    [Fact]
+    public void DisplayPhotoFallsBackToApprovedStudioPhotoWhenFrontIsNotPublishedStudio()
+    {
+        var originalFront = WebFixtures.FrontStudioPhoto() with
+        {
+            RelativePath = "W007/front.jpg",
+            ContentType = "image/jpeg",
+            SourceSha256 = new string('a', 64)
+        };
+        var studioBack = originalFront with
+        {
+            RelativePath = "W007/studio/back.webp",
+            Role = PhotoRole.Back,
+            ContentType = "image/webp",
+            Sha256 = new string('b', 64),
+            SourceSha256 = new string('a', 64),
+            SourceRelativePath = "W007/back.jpg"
+        };
+
+        Assert.Same(studioBack, CatalogCoverRotation.SelectDisplayPhoto([originalFront, studioBack]));
+    }
+
+    [Fact]
+    public void DisplayPhotoKeepsLegacyFrontWhenNoStudioPhotoIsPublished()
+    {
+        var legacyFront = WebFixtures.OutfitReadyWardrobe().Garments["W003"].Photos.Single();
+
+        Assert.Same(legacyFront, CatalogCoverRotation.SelectDisplayPhoto([legacyFront]));
+    }
 }

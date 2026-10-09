@@ -10,7 +10,7 @@
             @foreach (var tile in _browse.Families(Garments, RotateCovers ? _covers : null))
             {
                 <button type="button" class="family-tile" data-family="@tile.Family" data-cover-id="@tile.Representative?.Id" @onclick="() => _browse.SelectFamily(tile.Family)">
-                    <StudioPhoto Photo="@(tile.Representative?.Photos.FirstOrDefault(p => RotateCovers ? CatalogCoverRotation.IsStudioFront(p) : p.Role == PhotoRole.Front))" Decorative="true" />
+                    <StudioPhoto Photo="@(CatalogCoverRotation.SelectDisplayPhoto(tile.Representative?.Photos ?? []))" Decorative="true" />
                     <span><strong>@tile.Label</strong><small>@tile.Count prendas</small></span>
                 </button>
             }

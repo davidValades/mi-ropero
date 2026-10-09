@@ -47,7 +47,24 @@ public partial class WardrobeDashboard : UserControl
         MaintenanceTab.Visibility = management ? Visibility.Visible : Visibility.Collapsed;
         Sections.SelectedIndex = !management && selectedTab == 3 ? 1 : selectedTab;
         BackupLocation.Text = "Destino: " + _backupRoot;
-        RefreshAll();
+        RefreshSelectedSection();
+    }
+
+    private void Sections_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_ready || e.OriginalSource != Sections) return;
+        RefreshSelectedSection();
+    }
+
+    private void RefreshSelectedSection()
+    {
+        switch (Sections.SelectedIndex)
+        {
+            case 0: RefreshOutfits(); break;
+            case 1: RefreshFavorites(); break;
+            case 2: RefreshActivity(); break;
+            case 3: RefreshTrash(); break;
+        }
     }
 
     private void RefreshAll()
@@ -329,7 +346,7 @@ public partial class WardrobeDashboard : UserControl
         {
             var count = counts.GetValueOrDefault(item.Id);
             var body = Card(ActivityCards);
-            var title = new ItemRow(item, _photosRoot).Title;
+            var title = ItemRow.TitleFor(item);
             var last = history.FirstOrDefault(h => h.ItemId == item.Id)?.Date.ToString("dd/MM/yyyy") ?? "nunca registrado";
             body.Children.Add(Label($"{item.Id} · {title}", 14, true));
             body.Children.Add(Label($"{count} usos · Último: {last} · " +

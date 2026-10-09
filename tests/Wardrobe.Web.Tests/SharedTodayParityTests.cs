@@ -77,4 +77,25 @@ public sealed class SharedTodayParityTests
         Assert.All(result, p => Assert.Empty(OutfitSlots.Missing(OutfitEligibility.ActiveSlotsFor(catalog.Garments.Single(i => i.Id == p.BaseId)),
             catalog.Garments.Where(i => p.ItemIds.Contains(i.Id)).ToArray())));
     }
+
+    [Fact]
+    public void TodayIdeasDoNotRepeatTheSameCoreLookOnlyChangingOuterwear()
+    {
+        var catalog = WebFixtures.EditingWardrobe();
+        var garments = catalog.Garments.ToDictionary();
+        garments["J002"] = garments["W007"] with { Id = "J002" };
+        garments["J003"] = garments["W007"] with { Id = "J003" };
+        var outfits = new Dictionary<string, OutfitSnapshot>
+        {
+            ["O1"] = new("O1", "Con abrigo uno", ["W001", "W002", "W003", "W007"], false, 0),
+            ["O2"] = new("O2", "Con abrigo dos", ["W001", "W002", "W003", "J002"], false, 0),
+            ["O3"] = new("O3", "Con abrigo tres", ["W001", "W002", "W003", "J003"], false, 0)
+        };
+
+        var proposals = new Wardrobe.Today.TodayOutfitService().Generate(Map(catalog with { Garments = garments, Outfits = outfits }),
+            TodayClimateContext.Empty, Day, OutfitOccasion.Daily);
+
+        Assert.Single(proposals);
+        Assert.Equal(["W001", "W002", "W003", "W007"], proposals[0].ItemIds);
+    }
 }

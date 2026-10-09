@@ -69,7 +69,9 @@ public partial class MainWindow : Window
     {
         _allRows.Clear();
         _favoriteIds = _store.GetFavoriteItemIds();
-        foreach (var item in _store.GetAll()) _allRows.Add(new ItemRow(item, _photosRoot) { IsFavorite = _favoriteIds.Contains(item.Id) });
+        // Catalogue metadata is enough to show the shell. Photo validation is deliberately
+        // deferred until the garment is selected or its tile is reached on an idle turn.
+        foreach (var item in _store.GetAll()) _allRows.Add(new ItemRow(item, _photosRoot, preparePhotoPresentation: false) { IsFavorite = _favoriteIds.Contains(item.Id) });
         FavoriteItemsButton.Content = $"☆  Mis favoritas · {_favoriteIds.Count}";
         RefreshFamilies();
         ApplyFilters(retainEdited: true);
@@ -134,6 +136,7 @@ public partial class MainWindow : Window
             return;
         }
         if (ItemsList.SelectedItem is not ItemRow row) return;
+        row.RefreshPhotoPresentation();
         _selectedItem = row.Item;
         UpdateFavoriteDetail();
         ItemIdentifier.Text = row.Item.Id;
@@ -342,6 +345,8 @@ public partial class MainWindow : Window
     private static string? NullIfEmpty(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }
 
+public sealed record PreparedPhotoPresentation(string? PreviewPath, string? PhotoNotice, IReadOnlyList<PhotoCard> Photos);
+
 public sealed class ItemRow : System.ComponentModel.INotifyPropertyChanged
 {
     private readonly string _photosRoot;
@@ -360,38 +365,55 @@ public sealed class ItemRow : System.ComponentModel.INotifyPropertyChanged
     }
     public string FavoriteSymbol => IsFavorite ? "★" : "☆";
     public string FavoriteAction => (IsFavorite ? "Quitar de favoritas: " : "Guardar en favoritas: ") + Title;
-    public ItemRow(ClothingItem item, string photosRoot)
+    public ItemRow(ClothingItem item, string photosRoot, bool preparePhotoPresentation = true)
     {
         Item = item;
         _photosRoot = photosRoot;
-        Title = string.IsNullOrWhiteSpace(item.Brand) ? item.Category : $"{item.Brand} · {item.Category}";
+        Title = TitleFor(item);
         Subtitle = item.Colors ?? item.Category;
         ConditionLabel = ConditionOptions.LabelFor(item.Condition);
         PhotoSummary = item.Photos.Count == 0 ? "Todavía no hay fotos asignadas." : $"{item.Photos.Count} foto(s) local(es): " + string.Join(", ", item.Photos.Select(photo => photo.Role.ToString().ToLowerInvariant()));
-        RefreshPhotoPresentation();
+        if (preparePhotoPresentation) RefreshPhotoPresentation();
     }
 
-    public void RefreshPhotoPresentation()
+    public static string TitleFor(ClothingItem item) => string.IsNullOrWhiteSpace(item.Brand) ? item.Category : $"{item.Brand} · {item.Category}";
+
+    public Task<PreparedPhotoPresentation> PreparePhotoPresentationAsync() => Task.Run(BuildPhotoPresentation);
+
+    private PreparedPhotoPresentation BuildPhotoPresentation()
     {
         var preferences = new PrimaryPhotoPreferencesStore(Path.GetDirectoryName(_photosRoot)!);
         var choice = preferences.Read(Item.Id);
+        string? previewPath;
+        string? photoNotice;
         try
         {
             var resolved = new PrimaryPhotoResolver(new(_photosRoot), PhotoBitmapLoader.CanLoad).Resolve(Item, _photosRoot, choice);
-            PreviewPath = resolved.DisplayPath; PhotoNotice = resolved.Notice ?? preferences.ReadNotice;
+            previewPath = resolved.DisplayPath; photoNotice = resolved.Notice ?? preferences.ReadNotice;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            PreviewPath = null;
-            PhotoNotice = "La foto elegida no está disponible; tu elección se conserva. " + ex.Message;
-            try { PreviewPath = new PrimaryPhotoResolver(new(_photosRoot), PhotoBitmapLoader.CanLoad).Resolve(Item, _photosRoot, null).DisplayPath; }
+            previewPath = null;
+            photoNotice = "La foto elegida no está disponible; tu elección se conserva. " + ex.Message;
+            try { previewPath = new PrimaryPhotoResolver(new(_photosRoot), PhotoBitmapLoader.CanLoad).Resolve(Item, _photosRoot, null).DisplayPath; }
             catch (Exception fallbackError) when (fallbackError is IOException or UnauthorizedAccessException) { }
         }
-        Photos = Item.Photos.Select(photo => new PhotoCard(photo, _photosRoot, Item.Id,
+        var photos = Item.Photos.Select(photo => new PhotoCard(photo, _photosRoot, Item.Id,
             choice?.RelativePath.Equals(photo.RelativePath, StringComparison.OrdinalIgnoreCase) == true ? choice.Variant : PhotoVariant.Studio)).ToList();
+        return new(previewPath, photoNotice, photos);
+    }
+
+    public void ApplyPhotoPresentation(PreparedPhotoPresentation presentation)
+    {
+        ArgumentNullException.ThrowIfNull(presentation);
+        PreviewPath = presentation.PreviewPath;
+        PhotoNotice = presentation.PhotoNotice;
+        Photos = presentation.Photos;
         foreach (var name in new[] { nameof(PreviewPath), nameof(Photos), nameof(PhotoNotice) })
             PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(name));
     }
+
+    public void RefreshPhotoPresentation() => ApplyPhotoPresentation(BuildPhotoPresentation());
 
     public ClothingItem Item { get; }
     public string? PreviewPath { get; private set; }

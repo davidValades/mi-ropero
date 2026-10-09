@@ -93,6 +93,20 @@ internal static partial class Program
             item.AddPhoto(new(id + "/front.webp", PhotoRole.Front, "front.webp", "front.webp"));
             rows.Add(item);
         }
+        var lazyTimer = Stopwatch.StartNew();
+        var lazyRows = rows.Select(item => new ItemRow(item, photos, preparePhotoPresentation: false)).ToArray();
+        lazyTimer.Stop();
+        Require(lazyRows.All(row => row.PreviewPath is null && row.Photos.Count == 0) && lazyTimer.Elapsed < TimeSpan.FromSeconds(1),
+            $"Catalogue construction defers photo validation until a garment is displayed ({lazyTimer.Elapsed.TotalSeconds:0.00}s)");
+        var prepared = lazyRows[1].PreparePhotoPresentationAsync().GetAwaiter().GetResult();
+        Require(lazyRows[1].PreviewPath is null && lazyRows[1].Photos.Count == 0 && prepared.PreviewPath is not null,
+            "Background photo preparation does not mutate a card before the UI applies it");
+        lazyRows[1].ApplyPhotoPresentation(prepared);
+        Require(lazyRows[1].PreviewPath is not null && lazyRows[1].Photos.Single().OriginalAvailable,
+            "Prepared photo presentation can be applied on the UI thread");
+        lazyRows[0].RefreshPhotoPresentation();
+        Require(lazyRows[0].PreviewPath is not null && lazyRows[0].Photos.Single().OriginalAvailable,
+            "Displayed garment still validates and exposes its full photo choices");
         var timer = Stopwatch.StartNew();
         var catalogRows = rows.Select(item => new ItemRow(item, photos)).ToArray();
         timer.Stop();

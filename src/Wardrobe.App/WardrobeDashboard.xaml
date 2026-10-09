@@ -77,7 +77,7 @@
                 <TextBlock Text="Combina, utiliza y cuida tu ropa" FontSize="25" FontWeight="SemiBold" Margin="0,4,0,0" />
             </StackPanel>
         </DockPanel>
-        <TabControl x:Name="Sections" Grid.Row="1" Background="Transparent" BorderBrush="{StaticResource LineBrush}">
+        <TabControl x:Name="Sections" Grid.Row="1" Background="Transparent" BorderBrush="{StaticResource LineBrush}" SelectionChanged="Sections_SelectionChanged">
             <TabItem Header="Editor outfit">
                 <Grid Margin="14">
                     <StackPanel x:Name="CreateChoicePanel" Visibility="Collapsed" VerticalAlignment="Top">

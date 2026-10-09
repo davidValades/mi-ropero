@@ -17,6 +17,10 @@ public sealed class TodayOutfitService
                 pieces.GroupBy(i=>OutfitSlots.Resolve(i.Category)).Any(g=>g.Count()>1) || !OutfitStyleRules.Assess(occasion,anchor,pieces).IsCompatible) return;
             var ids=pieces.Select(i=>i.Id).Order(StringComparer.Ordinal).ToArray(); var signature=JsonSerializer.Serialize(ids);
             if (proposals.Any(p=>p.Key==signature)) return;
+            // The optional outer layer can vary without making this a genuinely new daily look.
+            // Prefer fewer ideas over showing the same base/top, bottoms and footwear repeatedly.
+            var core=CoreSignature(pieces);
+            if (proposals.Any(p=>CoreSignature(p.ItemIds.Select(id=>byId[id]))==core)) return;
             var adjusted=Adjusted(pieces,climate);
             var reason=climate.Band==ThermalBand.None?"Una idea con tu ropa":!adjusted?"Sin ajuste meteorológico · revisa las capas y mangas":climate.Band switch
             {ThermalBand.Cold=>"Con una capa para el frío",ThermalBand.Cool=>"Con una capa para el fresco",ThermalBand.Hot=>"Sin capas para el calor",_=>climate.CoolLater?"Suave ahora; puede refrescar después":"Para un día templado"};
@@ -59,6 +63,10 @@ public sealed class TodayOutfitService
             (item.Season??"").Contains("verano",StringComparison.OrdinalIgnoreCase) ? 0:1;
         return 0;
     }
+    private static string CoreSignature(IEnumerable<ClothingItem> items) => string.Join("|", items
+        .Where(item => OutfitSlots.Resolve(item.Category) is OutfitSlot.Base or OutfitSlot.MidLayer or OutfitSlot.Bottoms or OutfitSlot.Footwear)
+        .OrderBy(item => OutfitSlots.Resolve(item.Category)).ThenBy(item => item.Id, StringComparer.Ordinal)
+        .Select(item => $"{OutfitSlots.Resolve(item.Category)}:{item.Id}"));
     private static bool Adjusted(IReadOnlyList<ClothingItem> items,TodayClimateContext climate)
     {
         if(climate.Band==ThermalBand.None) return false;
