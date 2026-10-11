@@ -5,6 +5,8 @@ namespace Wardrobe.Web.Tests.Fakes;
 
 internal sealed class ScriptedWardrobeApiClient : IWardrobeApiClient
 {
+    public SyncCapabilities Capabilities { get; init; } = new(1, 1) { WearLookProtocol = 1 };
+    public Task<SyncCapabilities> GetCapabilitiesAsync(CancellationToken ct) => Task.FromResult(Capabilities);
     public Func<SyncPushRequest, CancellationToken, Task<IReadOnlyList<SyncOperationReceipt>>> OnPush { get; init; } =
         (r, _) => Task.FromResult<IReadOnlyList<SyncOperationReceipt>>(r.Operations.Select(o => new SyncOperationReceipt(o.OperationId, SyncApplyStatus.Applied, 1, null)).ToArray());
     public Func<long, CancellationToken, Task<SyncPullResponse>> OnPull { get; init; } = (cursor, _) => Task.FromResult(new SyncPullResponse(cursor, []));

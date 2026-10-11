@@ -132,7 +132,10 @@ public class OutfitWearTests
         var (store, state, _) = await Setup();
         var result = await state.RecordOutfitWearTodayAsync(["W001", "W002"], null, default);
         await state.RecordWearTodayAsync("W002", false, default);
-        await state.ReleaseLaundryAsync("W002", (await store.ReadAsync(default)).Garments["W002"].Laundry!.Id, default);
+        Assert.Null((await store.ReadAsync(default)).Garments["W002"].Laundry);
+        var undone = await store.ReadAsync(default);
+        await store.ApplyRemoteAsync(undone.Outbox.Select((o, i) => new SyncOperationReceipt(o.OperationId,
+            SyncApplyStatus.Applied, i + 1, null)).ToArray(), new(3, []), default);
         await state.RecordWearTodayAsync("W002", true, default);
         var before = store.RawJson;
         await Assert.ThrowsAsync<InvalidOperationException>(() => state.UndoOutfitWearAsync(result, default));

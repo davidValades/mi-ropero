@@ -39,6 +39,10 @@ function emptyState() {
         wearHistory: [],
         pendingBasePayloads: {},
         wearVersions: {},
+        wearLooks: [],
+        wearLookVersions: {},
+        wearSources: {},
+        wearLookProjections: {},
         changeReviews: []
     };
 }
@@ -85,6 +89,32 @@ function comparableEnvelope(envelope) {
         const id = `${wear.itemId}|${wear.date}`;
         state.wearVersions[id] = Math.max(state.wearVersions[id] ?? 0, wear.version ?? 0);
     }
+    // Match LocalWardrobeState.Normalize when a pending companion is recovered
+    // from an older/incomplete cache. Comparison must use the same view as read.
+    const looks = new Map(state.wearLooks.map(look => [look.id, look]));
+    state.wearLookVersions = { ...state.wearLookVersions };
+    state.wearLookProjections = { ...state.wearLookProjections };
+    for (const look of looks.values())
+        state.wearLookVersions[look.id] = Math.max(state.wearLookVersions[look.id] ?? 0, look.version ?? 0);
+    for (const operation of envelope.outbox ?? []) {
+        if (operation.kind !== 4) continue;
+        const payload = JSON.parse(operation.payloadJson);
+        if (!payload.look || (state.wearLookVersions[payload.look.id] ?? 0) > 0) continue;
+        looks.set(payload.look.id, payload.look);
+        state.wearLookVersions[payload.look.id] ??= 0;
+        state.wearLookProjections[payload.look.id] = {
+            phase: state.wearLookProjections[payload.look.id]?.phase ?? 0,
+            sourceOperationIds: payload.groupOperationIds,
+            hidden: false
+        };
+    }
+    for (const [id, projection] of Object.entries(state.wearLookProjections)) {
+        state.wearLookProjections[id] = { ...projection,
+            hidden: projection.phase === 0 && projection.sourceOperationIds.length > 0 &&
+                projection.sourceOperationIds.every(source => Object.values(state.wearSources)
+                    .some(wear => wear.operationId === source && wear.isCurrent && wear.isUndone)) };
+    }
+    state.wearLooks = [...looks.values()].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
     state.favoriteItemIds = [...new Set(state.favoriteItemIds)].sort();
     const outbox = (envelope.outbox ?? []).map(operation => {
         const fraction = operation.clientChangedAtUtc.match(/\.(\d+)/)?.[1] ?? '';

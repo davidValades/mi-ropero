@@ -4,7 +4,7 @@ using Wardrobe.Domain;
 
 namespace Wardrobe.Web.Offline;
 
-public sealed record LocalWardrobeState(
+public sealed partial record LocalWardrobeState(
     long Cursor,
     Guid? DeviceId,
     bool IsOfflineEligible,
@@ -18,6 +18,10 @@ public sealed record LocalWardrobeState(
     public IReadOnlyDictionary<Guid, string> PendingBasePayloads { get; init; } = new Dictionary<Guid, string>();
     public IReadOnlyDictionary<string, long> WearVersions { get; init; } = new Dictionary<string, long>(StringComparer.Ordinal);
     public IReadOnlyList<LocalChangeReview> ChangeReviews { get; init; } = [];
+    public IReadOnlyList<WearLookSnapshot> WearLooks { get; init; } = [];
+    public IReadOnlyDictionary<Guid, long> WearLookVersions { get; init; } = new Dictionary<Guid, long>();
+    public IReadOnlyDictionary<string, WearSourceProvenance> WearSources { get; init; } = new Dictionary<string, WearSourceProvenance>(StringComparer.Ordinal);
+    public IReadOnlyDictionary<Guid, WearLookProjection> WearLookProjections { get; init; } = new Dictionary<Guid, WearLookProjection>();
 
     public static LocalWardrobeState Empty => new(
         0,
@@ -73,18 +77,26 @@ public sealed record LocalWardrobeState(
             var id = $"{entry.ItemId}|{entry.Date:yyyy-MM-dd}";
             wearVersions[id] = Math.Max(wearVersions.GetValueOrDefault(id), entry.Version);
         }
-        return this with
+        var lookVersions = new Dictionary<Guid, long>(WearLookVersions ?? new Dictionary<Guid, long>());
+        foreach (var look in WearLooks ?? [])
+            lookVersions[look.Id] = Math.Max(lookVersions.GetValueOrDefault(look.Id), look.Version);
+        var normalized = this with
         {
             Garments = garments,
             Outfits = outfits,
             FavoriteItemIds = favorites,
             WearHistory = WearHistory.ToArray(),
             WearVersions = wearVersions,
+            WearLooks = (WearLooks ?? []).ToArray(),
+            WearLookVersions = lookVersions,
+            WearSources = new Dictionary<string, WearSourceProvenance>(WearSources ?? new Dictionary<string, WearSourceProvenance>(), StringComparer.Ordinal),
+            WearLookProjections = new Dictionary<Guid, WearLookProjection>(WearLookProjections ?? new Dictionary<Guid, WearLookProjection>()),
             PendingBasePayloads = new Dictionary<Guid, string>(PendingBasePayloads ?? new Dictionary<Guid, string>()),
             ChangeReviews = (ChangeReviews ?? []).DistinctBy(r => r.OperationId).ToArray(),
             Outbox = outbox.OrderBy(operation => operation.ClientChangedAtUtc)
                 .ThenBy(operation => operation.OperationId.ToString("N"), StringComparer.Ordinal).ToArray()
         };
+        return normalized.ProjectWearLooks(normalized, [], new(normalized.Cursor, []));
     }
 
     public static LocalWardrobeState ApplyRemote(
@@ -107,6 +119,7 @@ public sealed record LocalWardrobeState(
         var favorites = new HashSet<string>(normalized.FavoriteItemIds, StringComparer.Ordinal);
         var wear = normalized.WearHistory.ToList();
         var wearVersions = new Dictionary<string, long>(normalized.WearVersions, StringComparer.Ordinal);
+        var sources = UpdateWearSources(normalized, receipts, pull);
         var latestRemote = pull.Changes.GroupBy(c => (c.EntityKind, c.EntityId))
             .ToDictionary(g => g.Key, g => g.OrderBy(c => c.ServerRevision).Last());
         // CAS can read a state advanced by another sync after this response was fetched.
@@ -186,6 +199,18 @@ public sealed record LocalWardrobeState(
         }
         foreach (var operation in pending.ToArray())
         {
+            if (operation.Kind == SyncOperationKind.WearWithLaundry &&
+                sources.TryGetValue(operation.EntityId, out var originalSource) && !originalSource.IsCurrent)
+                continue;
+            if (operation.Kind == SyncOperationKind.UndoWear)
+            {
+                var undo = JsonSerializer.Deserialize<WearUndoSnapshot>(operation.PayloadJson, Json)!;
+                if (!sources.TryGetValue(operation.EntityId, out var source) || !source.IsCurrent ||
+                    source.DeviceId != operation.DeviceId || source.OperationId != undo.OriginalOperationId ||
+                    source.Version != wearVersions.GetValueOrDefault(operation.EntityId))
+                    continue; // The server can validate the real source; item/date alone cannot authorize a local delete.
+                sources[operation.EntityId] = source with { IsUndone = true };
+            }
             if (operation.EntityKind == SyncEntityKind.Garment && operation.Kind == SyncOperationKind.Upsert &&
                 latestRemote.TryGetValue((operation.EntityKind, operation.EntityId), out var remote) &&
                 garments.TryGetValue(operation.EntityId, out var authoritative) && remote.EntityVersion >= authoritative.Version)
@@ -224,9 +249,13 @@ public sealed record LocalWardrobeState(
             pending)
         {
             WearVersions = wearVersions,
+            WearLooks = normalized.WearLooks,
+            WearLookVersions = normalized.WearLookVersions,
+            WearSources = sources,
+            WearLookProjections = normalized.WearLookProjections,
             ChangeReviews = reviews.Values.OrderBy(r => r.Attempted.ClientChangedAtUtc).ToArray(),
             PendingBasePayloads = normalized.PendingBasePayloads.Where(p => pending.Any(o => o.OperationId == p.Key)).ToDictionary(p => p.Key, p => p.Value)
-        }.Normalize();
+        }.ProjectWearLooks(normalized, receipts, pull).Normalize();
     }
 
     private static string ReviewPayload(SyncChange change)
@@ -254,6 +283,8 @@ public sealed record LocalWardrobeState(
     {
         switch (change.EntityKind)
         {
+            case SyncEntityKind.WearLook:
+                break; // Companion revisions are merged by ProjectWearLooks, with independent version guards.
             case SyncEntityKind.Garment:
             {
                 if (change.Kind == SyncOperationKind.SetLaundryAvailability)
@@ -341,6 +372,8 @@ public sealed record LocalWardrobeState(
 
     private static void ValidateOperation(SyncOperation operation)
     {
+        if (operation?.EntityKind == SyncEntityKind.WearLook)
+            throw new ArgumentException("El historial de looks solo cambia mediante su grupo de uso.", nameof(operation));
         if (operation is null || operation.OperationId == Guid.Empty || operation.DeviceId == Guid.Empty ||
             string.IsNullOrWhiteSpace(operation.EntityId) || operation.BaseVersion < 0 || string.IsNullOrWhiteSpace(operation.PayloadJson))
             throw new ArgumentException("La operación local no es válida.", nameof(operation));

@@ -35,9 +35,13 @@ public class GarmentWearTests
         var reloaded = new PwaWardrobeState(store, new(new FakeWardrobeApiClient(), store), clientDateProvider: date);
         await reloaded.RecordWearTodayAsync("W001", false, default);
         Assert.Empty((await store.ReadAsync(default)).WearHistory);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => reloaded.RecordWearTodayAsync("W001", true, default));
+        var undone = await store.ReadAsync(default);
+        await store.ApplyRemoteAsync(undone.Outbox.Select((o, i) => new Wardrobe.Contracts.SyncOperationReceipt(o.OperationId,
+            Wardrobe.Contracts.SyncApplyStatus.Applied, i + 1, null)).ToArray(), new(2, []), default);
         await reloaded.RecordWearTodayAsync("W001", true, default);
         Assert.Single((await store.ReadAsync(default)).WearHistory);
-        Assert.Equal(3, (await store.ReadAsync(default)).Outbox.Count);
+        Assert.Single((await store.ReadAsync(default)).Outbox);
     }
     [Fact]
     public async Task OpeningBeforeMidnightRecordsTheDayOfTheClick()

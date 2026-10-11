@@ -108,7 +108,11 @@ public sealed class IndexedDbWardrobeStore : ILocalWardrobeStore, IAsyncDisposab
         IReadOnlyList<WearSnapshot> WearHistory,
         IReadOnlyDictionary<Guid, string>? PendingBasePayloads = null,
         IReadOnlyDictionary<string, long>? WearVersions = null,
-        IReadOnlyList<LocalChangeReview>? ChangeReviews = null)
+        IReadOnlyList<LocalChangeReview>? ChangeReviews = null,
+        IReadOnlyList<WearLookSnapshot>? WearLooks = null,
+        IReadOnlyDictionary<Guid, long>? WearLookVersions = null,
+        IReadOnlyDictionary<string, WearSourceProvenance>? WearSources = null,
+        IReadOnlyDictionary<Guid, WearLookProjection>? WearLookProjections = null)
     {
         public static PersistedState From(LocalWardrobeState state) => new(
             state.Cursor,
@@ -117,7 +121,8 @@ public sealed class IndexedDbWardrobeStore : ILocalWardrobeStore, IAsyncDisposab
             state.Garments,
             state.Outfits,
             state.FavoriteItemIds.OrderBy(id => id, StringComparer.Ordinal).ToArray(),
-            state.WearHistory, state.PendingBasePayloads, state.WearVersions, state.ChangeReviews);
+            state.WearHistory, state.PendingBasePayloads, state.WearVersions, state.ChangeReviews,
+            state.WearLooks, state.WearLookVersions, state.WearSources, state.WearLookProjections);
 
         public LocalWardrobeState ToLocalState(IReadOnlyList<SyncOperation> outbox) => new(
             Cursor,
@@ -131,7 +136,11 @@ public sealed class IndexedDbWardrobeStore : ILocalWardrobeStore, IAsyncDisposab
         {
             PendingBasePayloads = PendingBasePayloads ?? new Dictionary<Guid, string>(),
             WearVersions = WearVersions ?? new Dictionary<string, long>(StringComparer.Ordinal),
-            ChangeReviews = ChangeReviews ?? []
+            ChangeReviews = ChangeReviews ?? [],
+            WearLooks = WearLooks ?? [],
+            WearLookVersions = WearLookVersions ?? new Dictionary<Guid, long>(),
+            WearSources = WearSources ?? new Dictionary<string, WearSourceProvenance>(StringComparer.Ordinal),
+            WearLookProjections = WearLookProjections ?? new Dictionary<Guid, WearLookProjection>()
         };
     }
 }

@@ -1,0 +1,97 @@
+using System.Text.Json;
+using Microsoft.Playwright;
+using Wardrobe.Contracts;
+using Wardrobe.Web.Offline;
+using Wardrobe.Web.Tests.Fakes;
+using Xunit;
+
+namespace Wardrobe.Web.Tests;
+
+public sealed class WearLookStorageTests
+{
+    [Fact]
+    public async Task LegacyStoredJsonDefaultsHistoryAndProvenanceWithoutInventingSources()
+    {
+        var storage = new SerializedLocalStoreJavascript();
+        await storage.InvokeAsync<object>("saveSnapshot", ["{\"cursor\":4,\"deviceId\":null,\"isOfflineEligible\":false,\"garments\":{},\"outfits\":{},\"favoriteItemIds\":[],\"wearHistory\":[]}", "[]"]);
+        await using var reader = new IndexedDbWardrobeStore(storage);
+        var saved = await reader.ReadAsync(default);
+        Assert.Equal(4, saved.Cursor);
+        Assert.Empty(saved.WearLooks);
+        Assert.Empty(saved.WearLookVersions);
+        Assert.Empty(saved.WearSources);
+        Assert.Empty(saved.WearLookProjections);
+    }
+
+    [Fact]
+    public async Task AcceptedLookAndWearSourceVersionsRoundTripThroughRealStoreSerializer()
+    {
+        var (store, state) = await GarmentWearLookTests.Setup();
+        var result = await state.RecordOutfitWearTodayAsync(["W001"], null, default);
+        var pending = await store.ReadAsync(default);
+        var source = pending.Outbox.Single();
+        var look = pending.WearLooks.Single();
+        await store.ApplyRemoteAsync([new(source.OperationId, SyncApplyStatus.Applied, 1, null)], new(2, [
+            new(1, SyncEntityKind.Wear, source.EntityId, SyncOperationKind.Upsert, 1, source.ClientChangedAtUtc,
+                JsonSerializer.Serialize(new WearSnapshot("W001", result.Date, false, 1), JsonSerializerOptions.Web)),
+            new(2, SyncEntityKind.WearLook, look.Id.ToString("D"), SyncOperationKind.Upsert, 7, source.ClientChangedAtUtc,
+                JsonSerializer.Serialize(look, JsonSerializerOptions.Web))]), default);
+        var storage = new SerializedLocalStoreJavascript();
+        await using (var writer = new IndexedDbWardrobeStore(storage)) await writer.SaveSnapshotAsync(await store.ReadAsync(default), default);
+        await using var reader = new IndexedDbWardrobeStore(storage);
+        var reloaded = await reader.ReadAsync(default);
+        Assert.Equal(7, reloaded.WearLookVersions[look.Id]);
+        Assert.Equal(7, Assert.Single(reloaded.WearLooks).Version);
+        Assert.Equal(1, reloaded.WearSources[source.EntityId].Version);
+        Assert.Equal(source.OperationId, reloaded.WearSources[source.EntityId].OperationId);
+        Assert.True(reloaded.WearSources[source.EntityId].IsCurrent);
+        Assert.Empty(reloaded.WearLookProjections);
+    }
+
+    [Fact]
+    public async Task BrowserCasIncludesEveryLookAndProvenanceFieldAndAcceptsLegacyDefaults()
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root is not null && !Directory.Exists(Path.Combine(root.FullName, "src", "Wardrobe.Web"))) root = root.Parent;
+        Assert.NotNull(root);
+        var script = await File.ReadAllTextAsync(Path.Combine(root.FullName, "src", "Wardrobe.Web", "wwwroot", "js", "wardrobe-indexeddb.js"));
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
+        var page = await browser.NewPageAsync();
+        await page.RouteAsync("https://wardrobe.test/**", route => route.FulfillAsync(new()
+        {
+            ContentType = route.Request.Url.EndsWith(".js") ? "text/javascript" : "text/html",
+            Body = route.Request.Url.EndsWith(".js") ? script : "<html></html>"
+        }));
+        await page.GotoAsync("https://wardrobe.test/");
+        var result = await page.EvaluateAsync<bool>("""
+            async () => {
+                const m = await import('/wardrobe-indexeddb.js');
+                const legacy = {cursor: 0, deviceId: null, isOfflineEligible: false, garments: {}, outfits: {}, favoriteItemIds: [], wearHistory: []};
+                const fields = {wearLooks: [{id: 'look'}], wearLookVersions: {look: 4}, wearSources: {wear: {operationId: 'source'}}, wearLookProjections: {look: {phase: 2}}};
+                for (const [field, value] of Object.entries(fields)) {
+                    await m.saveSnapshot(JSON.stringify(legacy), '[]');
+                    const before = JSON.parse(await m.read());
+                    const normalized = {state: {...legacy, pendingBasePayloads: {}, wearVersions: {}, changeReviews: [], wearLooks: [], wearLookVersions: {}, wearSources: {}, wearLookProjections: {}}, outbox: []};
+                    if (!await m.trySaveSnapshot(JSON.stringify(before), JSON.stringify(normalized))) return false;
+                    const next = structuredClone(normalized); next.state[field] = value;
+                    if (!await m.trySaveSnapshot(JSON.stringify(normalized), JSON.stringify(next))) return false;
+                    if (await m.trySaveSnapshot(JSON.stringify(normalized), JSON.stringify(normalized))) return false;
+                    const saved = JSON.parse(await m.read());
+                    if (JSON.stringify(saved.state[field]) !== JSON.stringify(value)) return false;
+                }
+                const lookId = '11111111-1111-1111-1111-111111111111';
+                const operationId = '22222222-2222-2222-2222-222222222222';
+                const look = {id: lookId, date: '2026-10-11', itemIds: ['W001'], sourceOutfitId: null, sourceOutfitName: null, version: 0, isDeleted: false};
+                const operation = {operationId, deviceId: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', entityKind: 3, entityId: 'W001|2026-10-11', kind: 4,
+                    baseVersion: 0, clientChangedAtUtc: '2026-10-11T12:00:00Z', payloadJson: JSON.stringify({look, groupId: lookId, groupOperationIds: [operationId]})};
+                await m.saveSnapshot(JSON.stringify(legacy), JSON.stringify([operation]));
+                const recovered = {state: {...legacy, pendingBasePayloads: {}, wearVersions: {}, changeReviews: [], wearLooks: [look],
+                    wearLookVersions: {[lookId]: 0}, wearSources: {}, wearLookProjections: {[lookId]: {phase: 0, sourceOperationIds: [operationId], hidden: false}}}, outbox: [operation]};
+                const afterRecovery = structuredClone(recovered); afterRecovery.state.cursor = 1;
+                return await m.trySaveSnapshot(JSON.stringify(recovered), JSON.stringify(afterRecovery));
+            }
+            """);
+        Assert.True(result, "Every new field must participate in the same IndexedDB CAS.");
+    }
+}

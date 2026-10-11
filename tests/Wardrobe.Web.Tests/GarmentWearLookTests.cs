@@ -1,0 +1,53 @@
+using System.Text.Json;
+using Wardrobe.Contracts;
+using Wardrobe.Domain;
+using Wardrobe.Web.Offline;
+using Wardrobe.Web.State;
+using Wardrobe.Web.Tests.Fakes;
+using Xunit;
+
+namespace Wardrobe.Web.Tests;
+
+public sealed class GarmentWearLookTests
+{
+    [Fact]
+    public async Task DirectUseCreatesTimedLaundryAndAtomicOneItemLook()
+    {
+        var (store, state) = await Setup();
+        await state.RecordWearTodayAsync("W001", true, default);
+        var saved = await store.ReadAsync(default);
+        Assert.Equal(Availability.Laundry, saved.Garments["W001"].Availability);
+        var hold = saved.Garments["W001"].Laundry!;
+        Assert.Equal(TimeSpan.FromHours(96), hold.AvailableAtUtc - hold.StartedAtUtc);
+        var operation = Assert.Single(saved.Outbox);
+        Assert.Equal(SyncOperationKind.WearWithLaundry, operation.Kind);
+        using var payload = JsonDocument.Parse(operation.PayloadJson);
+        var look = payload.RootElement.GetProperty("look");
+        Assert.Equal(payload.RootElement.GetProperty("groupId").GetGuid(), look.GetProperty("id").GetGuid());
+        Assert.Equal("W001", Assert.Single(look.GetProperty("itemIds").EnumerateArray()).GetString());
+        Assert.Equal(JsonValueKind.Null, look.GetProperty("sourceOutfitId").ValueKind);
+    }
+
+    [Fact]
+    public async Task ReloadedDirectUndoUsesOriginalSourceAndWaitsForSyncBeforeRewear()
+    {
+        var (store, state) = await Setup();
+        await state.RecordWearTodayAsync("W001", true, default);
+        var source = Assert.Single((await store.ReadAsync(default)).Outbox).OperationId;
+        var reopened = new PwaWardrobeState(store, new(new FakeWardrobeApiClient(), store), clientDateProvider: new FakeClientDateProvider());
+        await reopened.RecordWearTodayAsync("W001", false, default);
+        var saved = await store.ReadAsync(default);
+        var undo = Assert.Single(saved.Outbox, o => o.Kind == SyncOperationKind.UndoWear);
+        Assert.Equal(source, JsonSerializer.Deserialize<WearUndoSnapshot>(undo.PayloadJson, JsonSerializerOptions.Web)!.OriginalOperationId);
+        Assert.Empty(saved.WearHistory);
+        Assert.Null(saved.Garments["W001"].Laundry);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => reopened.RecordWearTodayAsync("W001", true, default));
+    }
+
+    internal static async Task<(FakeLocalWardrobeStore Store, PwaWardrobeState State)> Setup()
+    {
+        var store = new FakeLocalWardrobeStore();
+        await store.SaveSnapshotAsync(WebFixtures.EditingWardrobe(), default);
+        return (store, new(store, new(new FakeWardrobeApiClient(), store), clientDateProvider: new FakeClientDateProvider()));
+    }
+}

@@ -13,6 +13,11 @@ public sealed partial class PwaWardrobeState
 
     public async Task<WearActionResult> RecordWearTodayAsync(string garmentId, bool worn, CancellationToken cancellationToken)
     {
+        if (worn)
+        {
+            var result = await RecordOutfitWearTodayAsync([garmentId], null, cancellationToken);
+            return new(result.Date, result.Changes.Count > 0);
+        }
         var date = await GetTodayAsync(cancellationToken);
         var id = $"{garmentId}|{date:yyyy-MM-dd}";
         var operationId = Guid.NewGuid();
@@ -26,6 +31,14 @@ public sealed partial class PwaWardrobeState
             if (current.ChangeReviews.Any(r => r.Attempted.EntityKind == SyncEntityKind.Wear && r.Attempted.EntityId == id))
                 throw new InvalidOperationException("Revisa primero el uso pendiente de este día.");
             if ((existing is not null) == worn) { Replace(current); return new(date, false); }
+            if (current.WearSources.TryGetValue(id, out var source))
+            {
+                if (source.DeviceId != device || !source.IsCurrent || source.Version != current.WearVersions.GetValueOrDefault(id))
+                    throw new InvalidOperationException("Este uso ha cambiado. Sincroniza y revisa su origen antes de deshacerlo.");
+                await UndoOutfitWearAsync(new(device, date, [new(garmentId, source.OperationId, source.UndoOperationId)], 0)
+                    { LookId = source.LookId }, cancellationToken);
+                return new(date, true);
+            }
             var version = current.WearVersions.GetValueOrDefault(id, existing?.Version ?? 0);
             var payload = new WearSnapshot(garmentId, date, !worn, version);
             var op = NewOperation(current, operationId, device, SyncEntityKind.Wear, id,

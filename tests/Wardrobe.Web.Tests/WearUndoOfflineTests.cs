@@ -42,8 +42,11 @@ public sealed class WearUndoOfflineTests
         var remote = new WearSnapshot("W001", new(2026, 10, 6), false, 3);
         await store.ApplyRemoteAsync([], new(3, [new(3, SyncEntityKind.Wear, "W001|2026-10-06", SyncOperationKind.Upsert, 3,
             DateTimeOffset.UtcNow, JsonSerializer.Serialize(remote, Json))]), default);
-        await state.RecordWearTodayAsync("W001", false, default);
-        Assert.Empty((await store.ReadAsync(default)).WearHistory);
+        var before = store.RawJson;
+        await Assert.ThrowsAsync<InvalidOperationException>(() => state.RecordWearTodayAsync("W001", false, default));
+        Assert.Equal(before, store.RawJson);
+        await state.LoadAsync(default);
+        Assert.Equal(3, Assert.Single((await store.ReadAsync(default)).WearHistory).Version);
         Assert.NotEqual(WearUndoPhase.Confirmed, state.GetOutfitWearUndoStatus(result).Phase);
     }
 
@@ -147,7 +150,7 @@ public sealed class WearUndoOfflineTests
 
     private sealed class ReceiptApi : IWardrobeApiClient
     {
-        public Task<SyncCapabilities> GetCapabilitiesAsync(CancellationToken ct) => Task.FromResult(new SyncCapabilities(1, 1));
+        public Task<SyncCapabilities> GetCapabilitiesAsync(CancellationToken ct) => Task.FromResult(new SyncCapabilities(1, 1) { WearLookProtocol = 1 });
         private readonly List<SyncChange> _changes = [];
         public List<SyncOperation> Submitted { get; } = [];
         public string? RejectItem { get; init; }

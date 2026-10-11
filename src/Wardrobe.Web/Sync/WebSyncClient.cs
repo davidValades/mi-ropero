@@ -1,5 +1,6 @@
 using Wardrobe.Contracts;
 using Wardrobe.Web.Offline;
+using System.Text.Json;
 
 namespace Wardrobe.Web.Sync;
 
@@ -25,9 +26,14 @@ public sealed class WebSyncClient(IWardrobeApiClient api, ILocalWardrobeStore lo
         try
         {
             IReadOnlyList<SyncOperationReceipt> receipts = [];
-            if (current.Outbox.Any(o => o.Kind is SyncOperationKind.WearWithLaundry or SyncOperationKind.SetLaundryAvailability) &&
-                (await api.GetCapabilitiesAsync(cancellationToken)).OutfitLaundryProtocol < 1)
-                return new(SyncStatus.CompatibilityRequired, []);
+            if (current.Outbox.Any(o => o.Kind is SyncOperationKind.WearWithLaundry or SyncOperationKind.SetLaundryAvailability))
+            {
+                var capabilities = await api.GetCapabilitiesAsync(cancellationToken);
+                var hasLooks = current.Outbox.Any(o => o.Kind == SyncOperationKind.WearWithLaundry &&
+                    JsonSerializer.Deserialize<WearWithLaundrySnapshot>(o.PayloadJson, JsonSerializerOptions.Web)?.Look is not null);
+                if (capabilities.OutfitLaundryProtocol < 1 || hasLooks && capabilities.WearLookProtocol < 1)
+                    return new(SyncStatus.CompatibilityRequired, []);
+            }
             if (current.Outbox.Count > 0)
             {
                 receipts = await api.PushAsync(new SyncPushRequest(current.Outbox), cancellationToken);
