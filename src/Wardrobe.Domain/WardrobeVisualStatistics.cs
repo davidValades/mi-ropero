@@ -6,6 +6,7 @@ public static class WardrobeVisualStatistics
     public static WardrobeVisualSummary Compute(IReadOnlyList<ClothingItem> items)
     {
         ArgumentNullException.ThrowIfNull(items);
+        items = items.Where(item => item.Availability != Availability.Retired).ToArray();
         var colors = items.Select(GarmentColor.For).ToArray();
         return new(items.Count, items.GroupBy(i => i.Category, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase),
             colors.Where(c => c != ColorFamily.Unknown).GroupBy(c => c).ToDictionary(g => g.Key, g => g.Count()),
