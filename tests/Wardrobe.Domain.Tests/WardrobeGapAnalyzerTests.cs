@@ -38,6 +38,20 @@ public sealed class WardrobeGapAnalyzerTests
             Assert.All(idea.Examples,e=>Assert.All(e.ItemIds,id=>Assert.Contains(Useful(),i=>i.Id==id)));
         }
     }
+    [Fact]
+    public void PurchaseIdeasNeverRepeatTheSameRoleAndColour()
+    {
+        var items = Useful().Concat([
+            Item("CASUAL-1", "Camisa", ColorFamily.Navy, GarmentStyleProfile.Casual),
+            Item("CASUAL-2", "Camiseta", ColorFamily.Blue, GarmentStyleProfile.Casual),
+            Item("CASUAL-B", "Chino", ColorFamily.Beige, GarmentStyleProfile.Casual),
+            Item("CASUAL-F", "Zapatos", ColorFamily.White, GarmentStyleProfile.Casual)
+        ]).ToArray();
+
+        var ideas = Analyze(items, OutfitOccasion.Daily).Ideas;
+
+        Assert.Equal(ideas.Count, ideas.Select(idea => (idea.Slot, idea.Color)).Distinct().Count());
+    }
     [Theory]
     [InlineData(Availability.Available)] [InlineData(Availability.Laundry)] [InlineData(Availability.Repair)] [InlineData(Availability.Retired)]
     public void OwnedEquivalentAcrossAvailabilitySuppressesIdea(Availability availability)

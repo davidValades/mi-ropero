@@ -108,7 +108,8 @@ public sealed class WardrobeGapAnalysisJob
         Result = new(_selected.Where(c => c.Examples.Count >= 2)
             .OrderByDescending(c => c.Examples.Values.SelectMany(e => e.ItemIds).Distinct(StringComparer.Ordinal).Count())
             .ThenByDescending(c => c.Examples.Count).ThenByDescending(c => c.Examples.Values.Count(e => e.Intent == PaletteIntent.Balanced))
-            .ThenBy(c => c.Key, StringComparer.Ordinal).Take(2)
+            .ThenBy(c => c.Key, StringComparer.Ordinal)
+            .GroupBy(c => (c.Slot, c.Color)).Select(group => group.First()).Take(2)
             .Select(c => new GapIdea(c.Key, c.Slot, c.Color, c.Style, _occasion,
                 c.Examples.OrderBy(e => e.Value.Intent).ThenBy(e => e.Key, StringComparer.Ordinal).Take(3).Select(e => e.Value).ToArray())).ToArray(),
             _review.Order(StringComparer.Ordinal).ToArray(), SearchesPerformed);

@@ -34,7 +34,9 @@ public sealed class GapPresentationTests
             return WebUtility.HtmlDecode(component.ToHtmlString());
         });
         Assert.Contains("Idea de compra · no está en tu armario", html);
+        Assert.Contains("Qué buscar", html);
         Assert.Contains("Podría encajar con estas prendas", html);
+        Assert.DoesNotContain("Silueta ilustrativa", html);
         Assert.Contains("Foto de estudio no disponible", html);
         Assert.DoesNotContain("Guardar", html); Assert.DoesNotContain("__wardrobe-gap__", html);
         foreach (var id in idea.Examples.SelectMany(e => e.ItemIds).Distinct())

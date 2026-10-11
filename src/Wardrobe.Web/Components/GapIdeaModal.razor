@@ -5,12 +5,9 @@
 <div class="modal-backdrop" role="presentation" @onclick="CloseAsync">
     <section id="gap-idea-dialog" class="garment-modal gap-idea-modal" role="dialog" aria-modal="true" aria-labelledby="gap-idea-title" tabindex="-1" @onclick:stopPropagation="true" @onkeydown="KeyAsync">
         <header class="modal-header"><div><p class="eyebrow">Idea de compra · no está en tu armario</p><h2 id="gap-idea-title">@GapIdeaCard.RoleName(Idea.Slot) · @GarmentLabels.Family(Idea.Color)</h2></div><button type="button" class="icon-button" aria-label="Cerrar idea de compra" @onclick="CloseAsync">×</button></header>
-        <div class="gap-hypothetical" aria-label="Silueta ilustrativa, no es una prenda real">
-            <svg viewBox="0 0 100 100" aria-hidden="true" style="fill:@GapIdeaCard.Swatch(Idea.Color)">
-                @if (Idea.Slot == OutfitSlot.Bottoms) { <path d="M27 12H73L78 90H57L50 43L43 90H22Z" /> }
-                else if (Idea.Slot == OutfitSlot.Footwear) { <path d="M15 55L35 28L58 60L87 67L92 84H10Z" /> }
-                else { <path d="M32 12L42 20H58L68 12L92 34L77 48L69 41V90H31V41L23 48L8 34Z" /> }
-            </svg><span>Silueta orientativa · el tono puede variar</span>
+        <div class="gap-purchase-brief">
+            <span class="gap-swatch" style="background:@GapIdeaCard.Swatch(Idea.Color)" aria-hidden="true"></span>
+            <div><p class="eyebrow">Qué buscar</p><strong>@GapIdeaCard.RoleName(Idea.Slot) en @GarmentLabels.Family(Idea.Color).ToLowerInvariant()</strong><small>Una pieza que complete combinaciones que ya tienes.</small></div>
         </div>
         <h3>Podría encajar con estas prendas</h3>
         @if (_stale) { <p class="notice" role="status">Tu armario ha cambiado. Cierra esta idea para volver a revisarla.</p> }

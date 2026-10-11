@@ -424,8 +424,12 @@ button.color-chip { cursor: pointer; }
 .today-shortcuts a { display: grid; min-width: 0; gap: .3rem; border-radius: 1rem; padding: 1rem; text-decoration: none; background: var(--paper); border: 1px solid var(--line); }
 .today-shortcuts a > span { font-size: 1.5rem; }
 .today-shortcuts small { color: var(--muted); }
-.laundry-basket { margin: 1.25rem 0 1.5rem; padding: 1rem; border: 1px solid #d8dfd3; border-radius: 1rem; background: #f7f8f3; }
-.laundry-basket .eyebrow { margin: 0 0 .15rem; }
+.laundry-basket { margin: 1.25rem 0 1.5rem; padding: .2rem 1rem; border: 1px solid #d8dfd3; border-radius: 1rem; background: #f7f8f3; }
+.laundry-basket summary { min-height: 52px; display: flex; align-items: center; justify-content: space-between; gap: .75rem; cursor: pointer; list-style: none; }
+.laundry-basket summary::-webkit-details-marker { display: none; }
+.laundry-basket summary > span:first-child { display: grid; gap: .12rem; }
+.laundry-basket summary small { color: var(--muted); font-size: .78rem; }
+.laundry-basket[open] { padding-bottom: 1rem; }
 .laundry-basket-list { display: grid; gap: .65rem; margin-top: .75rem; }
 .laundry-basket-item { display: grid; grid-template-columns: 3.4rem minmax(0,1fr) auto; align-items: center; gap: .75rem; padding: .45rem; border: 1px solid var(--line); border-radius: .85rem; background: var(--paper); }
 .laundry-basket-photo { width: 3.4rem; height: 4.25rem; padding: 0; overflow: hidden; border: 0; border-radius: .55rem; background: #f1eee8; cursor: pointer; }
@@ -464,9 +468,11 @@ button.color-chip { cursor: pointer; }
 .gap-actions { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: .8rem; }
 .gap-actions button, .gap-example-pieces button, .gap-review button { min-height: 44px; }
 .gap-status { color: var(--muted,#69736c); }
-.gap-hypothetical { display: grid; justify-items: center; gap: .5rem; padding: 1rem; background: #f3f0e9; border-radius: 18px; margin: 1rem 0; }
-.gap-hypothetical svg { width: 100px; height: 100px; stroke: #0002; }
-.gap-hypothetical span { font-size: .85rem; }
+.gap-purchase-brief { display: flex; align-items: center; gap: .8rem; padding: .9rem; background: #f3f0e9; border-radius: 14px; margin: 1rem 0; }
+.gap-purchase-brief .gap-swatch { width: 42px; height: 42px; flex-basis: 42px; }
+.gap-purchase-brief p { margin: 0 0 .15rem; }
+.gap-purchase-brief strong, .gap-purchase-brief small { display: block; }
+.gap-purchase-brief small { margin-top: .3rem; color: var(--muted); }
 .gap-example { margin: 1rem 0; }
 .gap-example-pieces { grid-template-columns: repeat(3,minmax(0,1fr)); }
 .gap-example-pieces button { border: 1px solid var(--line,#e4e0d8); background: transparent; border-radius: 12px; padding: .3rem; color: inherit; min-width: 0; }
