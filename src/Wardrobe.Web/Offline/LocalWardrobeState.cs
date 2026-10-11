@@ -199,9 +199,17 @@ public sealed partial record LocalWardrobeState(
         }
         foreach (var operation in pending.ToArray())
         {
-            if (operation.Kind == SyncOperationKind.WearWithLaundry &&
-                sources.TryGetValue(operation.EntityId, out var originalSource) && !originalSource.IsCurrent)
-                continue;
+            if (operation.Kind == SyncOperationKind.WearWithLaundry)
+            {
+                if (sources.TryGetValue(operation.EntityId, out var originalSource))
+                {
+                    if (!originalSource.IsCurrent || originalSource.OperationId != operation.OperationId ||
+                        originalSource.DeviceId != operation.DeviceId)
+                        continue; // A newer same-day source does not authorize replaying the old operation's hold.
+                }
+                else if (JsonSerializer.Deserialize<WearWithLaundrySnapshot>(operation.PayloadJson, Json)!.Look is not null)
+                    continue; // Only legacy lookless envelopes may project without persisted source provenance.
+            }
             if (operation.Kind == SyncOperationKind.UndoWear)
             {
                 var undo = JsonSerializer.Deserialize<WearUndoSnapshot>(operation.PayloadJson, Json)!;

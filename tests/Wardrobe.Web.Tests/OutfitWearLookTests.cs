@@ -12,6 +12,102 @@ namespace Wardrobe.Web.Tests;
 public sealed class OutfitWearLookTests
 {
     [Fact]
+    public async Task RemoteInvalidationThenSameDayRegistrationAndUndoNeverReprojectsOldHold()
+    {
+        var (store, state) = await GarmentWearLookTests.Setup();
+        var original = await state.RecordOutfitWearTodayAsync(["W001"], null, default);
+        var queued = await store.ReadAsync(default);
+        var oldOperation = queued.Outbox.Single();
+        var available = queued.Garments["W001"] with { Version = 2, Availability = Availability.Available, Laundry = null };
+        var remoteDeletion = new WearSnapshot("W001", original.Date, true, 2);
+        await store.ApplyRemoteAsync([], new(2, [
+            new(1, SyncEntityKind.Wear, oldOperation.EntityId, SyncOperationKind.Delete, 2, oldOperation.ClientChangedAtUtc,
+                JsonSerializer.Serialize(remoteDeletion, JsonSerializerOptions.Web)),
+            new(2, SyncEntityKind.Garment, "W001", SyncOperationKind.Upsert, 2, oldOperation.ClientChangedAtUtc,
+                JsonSerializer.Serialize(available, JsonSerializerOptions.Web))]), default);
+        var invalidated = await store.ReadAsync(default);
+        Assert.False(invalidated.WearSources[oldOperation.EntityId].IsCurrent);
+        Assert.Empty(invalidated.WearHistory);
+        Assert.Null(invalidated.Garments["W001"].Laundry);
+        Assert.Equal(oldOperation.OperationId, Assert.Single(invalidated.Outbox).OperationId);
+
+        var replacement = await state.RecordOutfitWearTodayAsync(["W001"], null, default);
+        var newSource = Assert.Single(replacement.Changes).OperationId;
+        Assert.NotEqual(oldOperation.OperationId, newSource);
+        var registered = await store.ReadAsync(default);
+        Assert.Equal(2, registered.Outbox.Count);
+        Assert.Contains(registered.Outbox, o => o.OperationId == oldOperation.OperationId);
+        Assert.Equal(newSource, registered.WearSources[oldOperation.EntityId].OperationId);
+        Assert.Equal(2, Assert.Single(registered.WearHistory).Version);
+        Assert.Equal(newSource, registered.Garments["W001"].Laundry!.Id);
+        Assert.Equal(newSource, registered.Garments["W001"].Laundry!.SourceWearOperationId);
+        Assert.Equal(Availability.Laundry, registered.Garments["W001"].Availability);
+
+        await state.UndoOutfitWearAsync(replacement, default);
+        var undone = await store.ReadAsync(default);
+        Assert.Empty(undone.WearHistory);
+        Assert.Null(undone.Garments["W001"].Laundry);
+        Assert.Equal(Availability.Available, undone.Garments["W001"].Availability);
+        Assert.Equal(newSource, JsonSerializer.Deserialize<WearUndoSnapshot>(
+            Assert.Single(undone.Outbox, o => o.Kind == SyncOperationKind.UndoWear).PayloadJson, JsonSerializerOptions.Web)!.OriginalOperationId);
+        var reprojected = LocalWardrobeState.ApplyRemote(undone, [], new(undone.Cursor, []));
+        Assert.Empty(reprojected.WearHistory);
+        Assert.Null(reprojected.Garments["W001"].Laundry);
+        Assert.Equal(Availability.Available, reprojected.Garments["W001"].Availability);
+    }
+
+    [Fact]
+    public async Task PendingSourcedWearCannotProjectWithAnotherDeviceProvenance()
+    {
+        var (store, state) = await GarmentWearLookTests.Setup();
+        await state.RecordOutfitWearTodayAsync(["W001"], null, default);
+        var queued = await store.ReadAsync(default);
+        var operation = queued.Outbox.Single();
+        var sources = queued.WearSources.ToDictionary(p => p.Key, p => p.Value);
+        sources[operation.EntityId] = sources[operation.EntityId] with { DeviceId = Guid.NewGuid() };
+        var garments = queued.Garments.ToDictionary(p => p.Key, p => p.Value);
+        garments["W001"] = garments["W001"] with { Availability = Availability.Available, Laundry = null };
+        var projected = LocalWardrobeState.ApplyRemote(queued with { WearSources = sources, Garments = garments, WearHistory = [] }, [], new(queued.Cursor, []));
+        Assert.Empty(projected.WearHistory);
+        Assert.Null(projected.Garments["W001"].Laundry);
+        Assert.Equal(Availability.Available, projected.Garments["W001"].Availability);
+        Assert.Equal(operation, Assert.Single(projected.Outbox));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MissingProvenanceProjectsOnlyLegacyLooklessWear(bool hasLook)
+    {
+        var (store, state) = await GarmentWearLookTests.Setup();
+        await state.RecordOutfitWearTodayAsync(["W001"], null, default);
+        var queued = await store.ReadAsync(default);
+        var operation = queued.Outbox.Single();
+        var envelope = JsonSerializer.Deserialize<WearWithLaundrySnapshot>(operation.PayloadJson, JsonSerializerOptions.Web)!;
+        if (!hasLook) operation = operation with { PayloadJson = JsonSerializer.Serialize(envelope with { Look = null }, JsonSerializerOptions.Web) };
+        var garments = queued.Garments.ToDictionary(p => p.Key, p => p.Value);
+        garments["W001"] = garments["W001"] with { Availability = Availability.Available, Laundry = null };
+        var projected = LocalWardrobeState.ApplyRemote(queued with { WearSources = new Dictionary<string, WearSourceProvenance>(),
+            Garments = garments, WearHistory = [], Outbox = [operation], WearLooks = [],
+            WearLookVersions = new Dictionary<Guid, long>(), WearLookProjections = new Dictionary<Guid, WearLookProjection>() }, [], new(queued.Cursor, []));
+        if (hasLook)
+        {
+            Assert.Empty(projected.WearHistory);
+            Assert.Null(projected.Garments["W001"].Laundry);
+            Assert.Equal(Availability.Available, projected.Garments["W001"].Availability);
+        }
+        else
+        {
+            Assert.Equal("W001", Assert.Single(projected.WearHistory).ItemId);
+            Assert.Equal(operation.OperationId, projected.Garments["W001"].Laundry!.SourceWearOperationId);
+            Assert.Equal(Availability.Laundry, projected.Garments["W001"].Availability);
+            Assert.Empty(projected.WearLooks);
+        }
+        Assert.Empty(projected.WearSources);
+        Assert.Equal(operation, Assert.Single(projected.Outbox));
+    }
+
+    [Fact]
     public async Task EveryNewMemberSharesOneImmutableLookAndRetryAddsNoHistory()
     {
         var (store, state) = await GarmentWearLookTests.Setup();
