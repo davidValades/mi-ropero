@@ -10,8 +10,18 @@ public sealed partial class SyncApplicationService
 {
     private static Guid? ReadLaundryGroupId(SyncOperation operation)
     {
-        try { return JsonSerializer.Deserialize<WearWithLaundrySnapshot>(operation.PayloadJson, Json)?.GroupId; }
+        // Read the group identity independently of companion deserialization so a
+        // malformed Look still rejects every member of its group at the savepoint.
+        try
+        {
+            using var document = JsonDocument.Parse(operation.PayloadJson);
+            foreach (var property in document.RootElement.EnumerateObject())
+                if (string.Equals(property.Name, "groupId", StringComparison.OrdinalIgnoreCase) &&
+                    property.Value.ValueKind == JsonValueKind.String && property.Value.TryGetGuid(out var id)) return id;
+            return null;
+        }
         catch (JsonException) { return null; }
+        catch (InvalidOperationException) { return null; }
     }
 
     private async Task<string> PreserveLaundryMetadataAsync(Guid ownerId, SyncOperation operation,
@@ -58,7 +68,8 @@ public sealed partial class SyncApplicationService
                 payload = JsonSerializer.Deserialize<WearWithLaundrySnapshot>(operation.PayloadJson, Json)
                     ?? throw new JsonException();
             }
-            catch (JsonException) { throw new OperationRejectedException("invalid_payload"); }
+            catch (Exception exception) when (exception is JsonException or ArgumentException)
+            { throw new OperationRejectedException("invalid_payload"); }
             if (operation.EntityKind != SyncEntityKind.Wear || payload.Wear is null || payload.GroupId == Guid.Empty ||
                 payload.GroupOperationIds is null || !payload.GroupOperationIds.SequenceEqual(ids) ||
                 payload.GarmentBaseVersion < 0 || payload.Wear.IsDeleted || payload.Wear.Date == default ||
@@ -75,6 +86,8 @@ public sealed partial class SyncApplicationService
         if (payloads.Select(p => p.Wear.ItemId).Distinct(StringComparer.Ordinal).Count() != operations.Count)
             throw new OperationRejectedException("invalid_laundry_group");
 
+        var look = ValidateWearLookGroup(payloads);
+
         var previous = await db.SyncOperations.Where(o => ids.Contains(o.OperationId)).ToListAsync(ct);
         if (previous.Any(o => o.OwnerId != ownerId || o.DeviceId != deviceId)) throw new UnauthorizedAccessException();
         if (previous.Count > 0)
@@ -88,6 +101,8 @@ public sealed partial class SyncApplicationService
         // Receipt recovery is read-only and permits any order. New effects must
         // not move across an ordinary operation inside the supplied queue.
         if (!contiguous) throw new OperationRejectedException("laundry_group_interleaved");
+
+        if (look is not null) await ValidateWearLookSelectionsAsync(ownerId, look, payloads, ct);
 
         var garments = new List<(EntityStateEntity State, GarmentSnapshot Snapshot)>();
         var wears = new List<EntityStateEntity?>();
@@ -134,6 +149,11 @@ public sealed partial class SyncApplicationService
                     Laundry = expired ? null : hold }, Json), operation.ClientChangedAtUtc, ct);
             await db.SaveChangesAsync(ct);
             result.Add(new(operation.OperationId, SyncApplyStatus.Applied, revision, null));
+        }
+        if (look is not null)
+        {
+            var source = operations.Single(o => o.OperationId == ids[0]);
+            await WriteWearLookAsync(ownerId, source, look, ct);
         }
         return operations.Select(op => result.Single(r => r.OperationId == op.OperationId)).ToArray();
     }

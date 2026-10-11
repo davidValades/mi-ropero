@@ -94,6 +94,7 @@ public sealed partial class SyncApplicationService
             }
             else if (garmentState is { IsDeleted: false } && garment is { Laundry: not null })
                 detail = "laundry_preserved";
+            await TombstoneSourceWearLookIfCompleteAsync(ownerId, source, operation, ct);
         }
         savedOperation.Detail = detail;
         return new(operation.OperationId, SyncApplyStatus.Applied, revision, detail);

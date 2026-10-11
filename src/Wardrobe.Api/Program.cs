@@ -67,7 +67,7 @@ if (builder.Configuration.GetValue<bool>("Database:ApplyMigrationsOnStart"))
 app.UseApiExceptionResponses();
 app.UseStaticFiles();
 app.MapStaticAssets();
-app.MapGet("/health", () => Results.Ok(new { status = "ok", wearUndoProtocol = 1, outfitLaundryProtocol = 1 }));
+app.MapGet("/health", () => Results.Ok(new { status = "ok", wearUndoProtocol = 1, outfitLaundryProtocol = 1, wearLookProtocol = 1 }));
 app.MapIdentityEndpoints();
 app.MapSyncEndpoints();
 app.MapMediaEndpoints();

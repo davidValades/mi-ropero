@@ -83,6 +83,11 @@ public sealed partial class SyncApplicationService(WardrobeDbContext db, IClock 
                 // submitted operation must still identify the authenticated device.
                 if (existing.OwnerId != ownerId || operation.DeviceId != deviceId)
                     throw new UnauthorizedAccessException("La operación no pertenece a este armario o dispositivo autorizado.");
+                if (operation.EntityKind == SyncEntityKind.WearLook)
+                {
+                    receipts.Add(new(operation.OperationId, SyncApplyStatus.Rejected, 0, "invalid_operation"));
+                    continue;
+                }
                 if (operation.Kind == SyncOperationKind.SetLaundryAvailability &&
                     (existing.Kind != operation.Kind || existing.EntityKind != operation.EntityKind ||
                      existing.EntityId != operation.EntityId || existing.BaseVersion != operation.BaseVersion ||
@@ -152,6 +157,8 @@ public sealed partial class SyncApplicationService(WardrobeDbContext db, IClock 
         CancellationToken cancellationToken)
     {
         ValidateOperationIdentity(deviceId, operation);
+        if (operation.EntityKind == SyncEntityKind.WearLook)
+            throw new OperationRejectedException("invalid_operation");
         if (operation.Kind == SyncOperationKind.SetLaundryAvailability)
             return await ApplyLaundryAvailabilityAsync(ownerId, deviceId, operation, cancellationToken);
         if (operation.Kind == SyncOperationKind.UndoWear)
