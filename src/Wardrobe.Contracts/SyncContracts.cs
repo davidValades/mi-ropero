@@ -2,10 +2,11 @@ namespace Wardrobe.Contracts;
 
 public enum SyncEntityKind
 {
-    Garment,
-    Favorite,
-    Outfit,
-    Wear
+    Garment = 0,
+    Favorite = 1,
+    Outfit = 2,
+    Wear = 3,
+    WearLook = 4
 }
 
 public enum SyncOperationKind

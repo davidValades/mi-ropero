@@ -14,6 +14,76 @@ public sealed class SyncContractTests
         Condition.New, Availability.Available, SleeveLength.Long, null, false, null, 0,
         [new("W1/front.webp", PhotoRole.Front, "front.jpeg", "W1/originals/front.jpeg", null, null, null)]);
 
+    [Theory]
+    [InlineData(SyncEntityKind.Garment, 0)]
+    [InlineData(SyncEntityKind.Favorite, 1)]
+    [InlineData(SyncEntityKind.Outfit, 2)]
+    [InlineData(SyncEntityKind.Wear, 3)]
+    [InlineData(SyncEntityKind.WearLook, 4)]
+    public void WireEntityKindsKeepTheirNumericCompatibility(SyncEntityKind kind, int number)
+    {
+        var operation = SyncFixtures.GarmentOperation() with { EntityKind = kind };
+        var wire = JsonSerializer.SerializeToNode(operation, WebJson)!;
+
+        Assert.Equal(number, wire["entityKind"]!.GetValue<int>());
+        Assert.Equal(kind, JsonSerializer.Deserialize<SyncOperation>(wire.ToJsonString(), WebJson)!.EntityKind);
+        Assert.Equal(SyncEntityKind.WearLook, Enum.Parse<SyncEntityKind>("WearLook"));
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void WearLookSnapshotRoundTripsOrderedIdsAndMetadata(bool webDefaults, bool deleted)
+    {
+        var options = webDefaults ? WebJson : new JsonSerializerOptions();
+        var snapshot = new WearLookSnapshot(
+            Guid.Parse("22222222-2222-2222-2222-222222222222"), new DateOnly(2026, 10, 11),
+            ["W001", "W002"], deleted ? null : "O001", deleted ? null : "Look de otoño", 7, deleted);
+
+        var json = JsonSerializer.Serialize(snapshot, options);
+        var wire = JsonNode.Parse(json)!;
+        Assert.Equal("2026-10-11", wire[webDefaults ? "date" : "Date"]!.GetValue<string>());
+        Assert.Equal(new[] { "W001", "W002" }, wire[webDefaults ? "itemIds" : "ItemIds"]!
+            .AsArray().Select(id => id!.GetValue<string>()));
+        var restored = JsonSerializer.Deserialize<WearLookSnapshot>(json, options)!;
+
+        Assert.Equal(Guid.Parse("22222222-2222-2222-2222-222222222222"), restored.Id);
+        Assert.Equal(new DateOnly(2026, 10, 11), restored.Date);
+        Assert.Equal(new[] { "W001", "W002" }, restored.ItemIds);
+        Assert.Equal(deleted ? null : "O001", restored.SourceOutfitId);
+        Assert.Equal(deleted ? null : "Look de otoño", restored.SourceOutfitName);
+        Assert.Equal(7, restored.Version);
+        Assert.Equal(deleted, restored.IsDeleted);
+        Assert.Throws<NotSupportedException>(() => ((IList<string>)restored.ItemIds)[0] = "W003");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void WearLookSnapshotDefensivelyCopiesItemIds(bool arrayInput)
+    {
+        IList<string> input = arrayInput ? new[] { "W001", "W002" } : new List<string> { "W001", "W002" };
+        var snapshot = new WearLookSnapshot(Guid.NewGuid(), new DateOnly(2026, 10, 11),
+            (IReadOnlyList<string>)input, null, null, 1, false);
+
+        input[0] = "W003";
+
+        Assert.Equal(new[] { "W001", "W002" }, snapshot.ItemIds);
+        Assert.Throws<NotSupportedException>(() => ((IList<string>)snapshot.ItemIds)[0] = "W004");
+        Assert.Equal(new[] { "W001", "W002" }, snapshot.ItemIds);
+    }
+
+    [Fact]
+    public void WearLookSnapshotRejectsNullItemIds()
+    {
+        var exception = Assert.Throws<ArgumentNullException>(() => new WearLookSnapshot(
+            Guid.NewGuid(), new DateOnly(2026, 10, 11), null!, null, null, 1, false));
+
+        Assert.Equal("ItemIds", exception.ParamName);
+    }
+
     [Fact]
     public void LegacyGarmentWithoutStyleDeserializesAsUnknown()
     {
