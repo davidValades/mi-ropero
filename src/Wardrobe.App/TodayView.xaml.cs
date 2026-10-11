@@ -66,7 +66,8 @@ public partial class TodayView : UserControl, IDisposable
     }
     private void RenderIdeas()
     {
-        _rows.Clear(); IdeaCards.Children.Clear(); GapCards.Children.Clear(); TodayStatus.Text = _controller.Status ?? "";
+        _rows.Clear(); IdeaCards.Children.Clear(); GapCards.Children.Clear(); LaundryCards.Children.Clear(); TodayStatus.Text = _controller.Status ?? "";
+        RenderLaundryBasket();
         foreach (var proposal in _controller.Proposals)
         {
             var body = Card(IdeaCards); body.Children.Add(Text(proposal.Reason));
@@ -89,6 +90,27 @@ public partial class TodayView : UserControl, IDisposable
         }
         if (_controller.Gaps is { Ideas.Count: 0, ReviewItemIds.Count: > 0 }) GapCards.Children.Add(Text("Completa color y estilo en las fichas para descubrir oportunidades."));
         else if (_controller.Gaps is { Ideas.Count: 0 }) GapCards.Children.Add(Text("No hay un color pendiente con suficientes combinaciones comprobadas."));
+    }
+    private void RenderLaundryBasket()
+    {
+        var now = _clock.GetUtcNow();
+        var laundry = _store.GetAll().Where(item => item.Availability == Availability.Laundry &&
+            (item.Laundry is null || LaundryPolicy.EffectiveAvailability(item.Availability, item.Laundry, now) == Availability.Laundry)).ToArray();
+        LaundryBasket.Visibility = laundry.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        if (laundry.Length == 0) return;
+        LaundryTitle.Text = laundry.Length == 1 ? "1 prenda en la cesta de lavado" : $"{laundry.Length} prendas en la cesta de lavado";
+        foreach (var item in laundry)
+        {
+            var title = new ItemRow(item, _photos, preparePhotoPresentation: false).Title;
+            var label = item.Laundry is not { } hold ? "Lavado manual · márcala limpia desde su ficha." :
+                LaundryLabel(hold.AvailableAtUtc, now);
+            LaundryCards.Children.Add(Text($"{title} · {label}"));
+        }
+    }
+    private static string LaundryLabel(DateTimeOffset availableAtUtc, DateTimeOffset now)
+    {
+        var days = DateOnly.FromDateTime(availableAtUtc.LocalDateTime).DayNumber - DateOnly.FromDateTime(now.LocalDateTime).DayNumber;
+        return days switch { <= 0 => "lista hoy", 1 => "lista mañana", _ => $"lista en {days} días" };
     }
     private static TextBlock Text(string value) => new() { Text = value, TextWrapping = TextWrapping.Wrap, Margin = new(0, 4, 0, 4) };
     private StackPanel Card(Panel parent)

@@ -424,6 +424,16 @@ button.color-chip { cursor: pointer; }
 .today-shortcuts a { display: grid; min-width: 0; gap: .3rem; border-radius: 1rem; padding: 1rem; text-decoration: none; background: var(--paper); border: 1px solid var(--line); }
 .today-shortcuts a > span { font-size: 1.5rem; }
 .today-shortcuts small { color: var(--muted); }
+.laundry-basket { margin: 1.25rem 0 1.5rem; padding: 1rem; border: 1px solid #d8dfd3; border-radius: 1rem; background: #f7f8f3; }
+.laundry-basket .eyebrow { margin: 0 0 .15rem; }
+.laundry-basket-list { display: grid; gap: .65rem; margin-top: .75rem; }
+.laundry-basket-item { display: grid; grid-template-columns: 3.4rem minmax(0,1fr) auto; align-items: center; gap: .75rem; padding: .45rem; border: 1px solid var(--line); border-radius: .85rem; background: var(--paper); }
+.laundry-basket-photo { width: 3.4rem; height: 4.25rem; padding: 0; overflow: hidden; border: 0; border-radius: .55rem; background: #f1eee8; cursor: pointer; }
+.laundry-basket-photo .garment-image-frame { height: 100%; }
+.laundry-basket-copy { display: grid; gap: .25rem; min-width: 0; }
+.laundry-basket-copy strong, .laundry-basket-copy small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.laundry-basket-copy small { color: var(--muted); font-size: .78rem; }
+.laundry-basket-item .text-button { padding: .45rem; }
 .today-city-picker { border-top: 1px solid #cbd5c7; margin-top: 1rem; padding-top: 1rem; }
 .today-city-picker label { display: block; margin-bottom: .5rem; }
 .today-city-search { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }

@@ -5,8 +5,23 @@ using Wardrobe.Web.Sync;
 
 namespace Wardrobe.Web.State;
 
+public sealed record LaundryBasketEntry(GarmentSnapshot Garment, DateTimeOffset? AvailableAtUtc);
+
 public sealed partial class PwaWardrobeState
 {
+    public IReadOnlyList<LaundryBasketEntry> GetLaundryBasket()
+    {
+        var now = _timeProvider.GetUtcNow();
+        return Local.Garments.Values
+            .Where(garment => !garment.IsDeleted && garment.Availability == Availability.Laundry &&
+                (garment.Laundry is null || LaundryPolicy.EffectiveAvailability(garment.Availability, garment.Laundry, now) == Availability.Laundry))
+            .Select(garment => new LaundryBasketEntry(garment, garment.Laundry?.AvailableAtUtc))
+            .OrderBy(entry => entry.AvailableAtUtc is null ? 1 : 0)
+            .ThenBy(entry => entry.AvailableAtUtc)
+            .ThenBy(entry => entry.Garment.Id, StringComparer.Ordinal)
+            .ToArray();
+    }
+
     public bool CanRecordWear(string garmentId, DateOnly date) => Local.Garments.TryGetValue(garmentId, out var garment) &&
         !garment.IsDeleted && (EffectiveAvailability(garment) == Availability.Available ||
             Local.WearHistory.Any(w => w.ItemId == garmentId && w.Date == date && !w.IsDeleted));

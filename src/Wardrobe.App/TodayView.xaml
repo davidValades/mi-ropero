@@ -31,6 +31,14 @@
     <Button Content="Estadísticas" Tag="statistics" Click="Action_Click" Margin="0,0,8,8"/>
     <Button Content="Preferencias" Tag="preferences" Click="Action_Click" Margin="0,0,8,8"/>
    </WrapPanel>
+   <Border x:Name="LaundryBasket" Background="{StaticResource PanelBrush}" CornerRadius="14" Padding="16" Margin="0,0,0,18" Visibility="Collapsed">
+    <StackPanel>
+     <TextBlock x:Name="LaundryTitle" FontSize="20" FontWeight="SemiBold"/>
+     <TextBlock Text="Estas prendas no aparecerán al crear conjuntos hasta que estén listas." Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,10"/>
+     <StackPanel x:Name="LaundryCards"/>
+     <Button Content="Abrir armario" Tag="wardrobe" Click="Action_Click" HorizontalAlignment="Left" Margin="0,8,0,0"/>
+    </StackPanel>
+   </Border>
    <TextBlock Text="Ideas con tu ropa" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,12"/>
    <WrapPanel>
     <ComboBox x:Name="TodayOccasion" Width="180" DisplayMemberPath="Label" SelectedValuePath="Value" SelectionChanged="Occasion_Changed" Margin="0,0,10,10" ToolTip="Ocasión de los conjuntos"/>

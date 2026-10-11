@@ -6,6 +6,25 @@
     else if (_hasAccess)
     {
         <WeatherCard Display="Weather.Display" />
+        @if (Wardrobe.GetLaundryBasket() is { Count: > 0 } laundry)
+        {
+            <section class="laundry-basket" aria-labelledby="laundry-title">
+                <div class="today-section-heading"><div><p class="eyebrow">@(laundry.Count == 1 ? "1 prenda" : $"{laundry.Count} prendas")</p><h2 id="laundry-title">En la cesta de lavado</h2></div></div>
+                <div class="laundry-basket-list">
+                    @foreach (var entry in laundry)
+                    {
+                        var garment = entry.Garment;
+                        <article class="laundry-basket-item">
+                            <button type="button" class="laundry-basket-photo" aria-label="Ver @GarmentLabel(garment)" @onclick="() => OpenGarmentAsync(garment.Id)">
+                                <StudioPhoto Photo="@(garment.Photos.FirstOrDefault(p => p.Role == PhotoRole.Front))" Alt="@GarmentLabel(garment)" />
+                            </button>
+                            <div class="laundry-basket-copy"><strong>@GarmentLabel(garment)</strong><small>@LaundryAvailabilityLabel(entry)</small></div>
+                            <button type="button" class="text-button" @onclick="() => ReleaseLaundryAsync(entry)">Ya está limpia</button>
+                        </article>
+                    }
+                </div>
+            </section>
+        }
         <div class="today-section-heading"><h2>Ideas para hoy</h2><a href="/crear-outfit" class="text-button">Crear manualmente</a></div>
         <div class="strategy-filters today-occasions" role="group" aria-label="Ocasión de hoy">
             @foreach (var occasion in Enum.GetValues<OutfitOccasion>())

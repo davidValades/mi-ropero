@@ -104,6 +104,41 @@ public partial class TodayDashboard
         catch { if (!_disposed) await InvokeAsync(async () => { _hasAccess = false; _session = null; _garment = null; Gaps.Reset(); await OnAccessLost.InvokeAsync(); }); }
     }
     private void SetOccasion(OutfitOccasion occasion) { _occasion = occasion; Recompute(); }
+    private static string GarmentLabel(GarmentSnapshot garment) => string.IsNullOrWhiteSpace(garment.Model)
+        ? garment.Category : $"{garment.Category} · {garment.Model}";
+    private string LaundryAvailabilityLabel(LaundryBasketEntry entry)
+    {
+        if (entry.AvailableAtUtc is not { } availableAt) return "Lavado manual · márcala limpia cuando termine.";
+        var today = DateOnly.FromDateTime(Clock.GetLocalNow().DateTime);
+        var availableDay = DateOnly.FromDateTime(availableAt.LocalDateTime);
+        var days = availableDay.DayNumber - today.DayNumber;
+        var date = availableAt.LocalDateTime.ToString("d MMM", CultureInfo.GetCultureInfo("es-ES"));
+        return days switch
+        {
+            <= 0 => "Lista hoy",
+            1 => $"Lista el {date} · queda 1 día",
+            _ => $"Lista el {date} · quedan {days} días"
+        };
+    }
+    private async Task ReleaseLaundryAsync(LaundryBasketEntry entry)
+    {
+        try
+        {
+            if (entry.Garment.Laundry is { Id: var holdId })
+                await Wardrobe.ReleaseLaundryAsync(entry.Garment.Id, holdId, _lifetime.Token);
+            else
+            {
+                var editor = GarmentEditorSession.Open(entry.Garment);
+                editor.Update(editor.Values with { Availability = Availability.Available });
+                await Wardrobe.SaveGarmentAsync(editor, _lifetime.Token);
+            }
+            RefreshCatalog();
+            _notice = $"{GarmentLabel(entry.Garment)} vuelve a estar disponible.";
+        }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+        catch (Exception exception) when (exception is InvalidOperationException or GarmentChangedException)
+        { _notice = "No se pudo devolver esta prenda al armario. Actualiza la pantalla e inténtalo de nuevo."; }
+    }
     private async Task OpenOutfitAsync(TodayOutfitProposal proposal, string returnId)
     {
         await Wardrobe.LoadAsync(_lifetime.Token);

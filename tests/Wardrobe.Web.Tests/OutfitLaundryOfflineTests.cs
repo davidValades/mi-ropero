@@ -12,6 +12,32 @@ namespace Wardrobe.Web.Tests;
 public sealed class OutfitLaundryOfflineTests
 {
     [Fact]
+    public async Task LaundryBasketKeepsActiveHoldsAndManualLaundryButHidesExpiredHolds()
+    {
+        var (store, state, clock) = await Setup();
+        await state.RecordOutfitWearTodayAsync(["W001"], null, default);
+        var current = await store.ReadAsync(default);
+        var expiredHoldId = Guid.NewGuid();
+        var garments = new Dictionary<string, GarmentSnapshot>(current.Garments)
+        {
+            ["W002"] = current.Garments["W002"] with { Availability = Availability.Laundry, Laundry = null },
+            ["W003"] = current.Garments["W003"] with
+            {
+                Availability = Availability.Laundry,
+                Laundry = new(expiredHoldId, expiredHoldId, clock.Now.AddHours(-96), clock.Now)
+            }
+        };
+        await store.SaveSnapshotAsync(current with { Garments = garments }, default);
+        await state.LoadAsync(default);
+
+        var basket = state.GetLaundryBasket();
+
+        Assert.Equal(["W001", "W002"], basket.Select(entry => entry.Garment.Id));
+        Assert.NotNull(basket[0].AvailableAtUtc);
+        Assert.Null(basket[1].AvailableAtUtc);
+    }
+
+    [Fact]
     public async Task RewearWaitsForPendingUndoWithoutChangingTheQueue()
     {
         var (store, state, _) = await Setup();
