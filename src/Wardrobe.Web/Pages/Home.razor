@@ -5,7 +5,7 @@
 <PageTitle>Mi Ropero</PageTitle>
 
 @if (_loading) { <p class="page-loading">Abriendo tu armario guardado…</p> }
-else if (_private) { <TodayDashboard OnAccessLost="AccessLost" /> }
+else if (_private) { <a class="text-button statistics-link" href="/estadisticas">Estadísticas de mi armario ↗</a><TodayDashboard OnAccessLost="AccessLost" /> }
 else
 {
 <section class="welcome-panel" aria-labelledby="welcome-title">

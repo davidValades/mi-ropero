@@ -53,7 +53,7 @@ public sealed class WardrobeGapAnalyzerTests
         Assert.Equal(ideas.Count, ideas.Select(idea => (idea.Slot, idea.Color)).Distinct().Count());
     }
     [Theory]
-    [InlineData(Availability.Available)] [InlineData(Availability.Laundry)] [InlineData(Availability.Repair)] [InlineData(Availability.Retired)]
+    [InlineData(Availability.Available)] [InlineData(Availability.Laundry)] [InlineData(Availability.Repair)]
     public void OwnedEquivalentAcrossAvailabilitySuppressesIdea(Availability availability)
     {
         var items=Useful(); var suggestion=Assert.Single(Analyze(items).Ideas.Take(1));

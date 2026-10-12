@@ -1,0 +1,16 @@
+<li class="usage-row" data-usage-item="@Garment.Id">
+    <span class="usage-photo"><StudioPhoto Photo="@Garment.Photos.FirstOrDefault(p => p.Role == PhotoRole.Front)" Alt="@(Garment.Model ?? Garment.Category)" /></span>
+    <span class="usage-row-copy"><strong>@(Garment.Model ?? Garment.Category)</strong>
+        <span>@(Stats.Count switch { 0 => "Sin usos registrados", 1 => "1 uso registrado", _ => $"{Stats.Count} usos registrados" })</span>
+        @if (ShowCost)
+        {
+            <small>@(Stats.CostPerWear is { } cost ? $"{cost.ToString("N2", Spanish)} € por uso" : "Coste por uso desconocido")</small>
+        }
+    </span>
+</li>
+@code {
+    [Parameter, EditorRequired] public GarmentSnapshot Garment { get; set; } = default!;
+    [Parameter, EditorRequired] public WearStats Stats { get; set; } = default!;
+    [Parameter] public bool ShowCost { get; set; }
+    private static readonly System.Globalization.CultureInfo Spanish = System.Globalization.CultureInfo.GetCultureInfo("es-ES");
+}

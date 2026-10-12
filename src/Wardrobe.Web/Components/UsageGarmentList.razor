@@ -1,0 +1,24 @@
+<section class="usage-garment-list" data-usage-section="@Section" aria-label="@Title">
+    <div class="today-section-heading"><h2>@Title</h2><small>@Entries.Count prendas</small></div>
+    @if (Entries.Count == 0) { <p class="usage-empty">@EmptyText</p> }
+    else
+    {
+        <ul>@foreach (var entry in Entries.Take(3))
+        { if (Garments.TryGetValue(entry.ItemId, out var garment)) { <UsageGarmentRow @key="entry.ItemId" Garment="garment" Stats="entry.Stats" ShowCost="ShowCost" /> } }</ul>
+        @if (Entries.Count > 3)
+        {
+            <details class="usage-list-more"><summary>Ver @(Entries.Count - 3) más</summary>
+                <ul>@foreach (var entry in Entries.Skip(3))
+                { if (Garments.TryGetValue(entry.ItemId, out var garment)) { <UsageGarmentRow @key="entry.ItemId" Garment="garment" Stats="entry.Stats" ShowCost="ShowCost" /> } }</ul>
+            </details>
+        }
+    }
+</section>
+@code {
+    [Parameter] public string Title { get; set; } = "";
+    [Parameter] public string Section { get; set; } = "";
+    [Parameter] public string EmptyText { get; set; } = "Sin prendas";
+    [Parameter] public bool ShowCost { get; set; }
+    [Parameter] public IReadOnlyList<ItemUsageEntry> Entries { get; set; } = [];
+    [Parameter] public IReadOnlyDictionary<string, GarmentSnapshot> Garments { get; set; } = new Dictionary<string, GarmentSnapshot>();
+}

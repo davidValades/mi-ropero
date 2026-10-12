@@ -27,6 +27,7 @@ else
         <SyncStatusPill Status="Wardrobe.LastSyncStatus" PendingCount="@(Wardrobe.Local.Outbox.Count + Wardrobe.Local.ChangeReviews.Count)" />
     </section>
 
+    <a class="text-button statistics-link" href="/estadisticas">Estadísticas de mi armario ↗</a>
     @if (ReviewGarments.Any())
     {
         <details class="pending-garment-reviews"><summary>Revisar cambios pendientes</summary>

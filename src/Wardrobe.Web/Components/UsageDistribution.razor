@@ -1,0 +1,15 @@
+<section class="usage-distribution" aria-label="@Title">
+    <h2>@Title</h2>
+    @foreach (var entry in Entries.OrderByDescending(e => e.Value).ThenBy(e => e.Key, StringComparer.CurrentCulture))
+    {
+        <div class="usage-distribution-row" @key="entry.Key">
+            <span>@entry.Key · @entry.Value</span>
+            <meter min="0" max="@Math.Max(1, Total)" value="@entry.Value" aria-label="@($"{entry.Key}: {entry.Value} de {Total} prendas")">@entry.Value de @Total</meter>
+        </div>
+    }
+</section>
+@code {
+    [Parameter] public string Title { get; set; } = "";
+    [Parameter] public int Total { get; set; }
+    [Parameter] public IReadOnlyList<KeyValuePair<string, int>> Entries { get; set; } = [];
+}

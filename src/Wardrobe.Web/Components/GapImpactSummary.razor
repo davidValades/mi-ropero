@@ -1,0 +1,16 @@
+@if (Impact is { } impact)
+{
+    <div class="gap-impact"><span class="gap-impact-chip">@Label(impact.Classification)</span>
+        <small>@impact.VerifiedCombinationCount combinaciones comprobadas · @impact.CoveredGarmentCount prendas propias</small>
+        <p>@Basis(impact.Classification)</p>
+    </div>
+}
+@code {
+    [Parameter] public GapImpact? Impact { get; set; }
+    private static string Label(GapImpactClassification classification) => classification switch {
+        GapImpactClassification.Essential => "esencial", GapImpactClassification.Versatile => "versátil", _ => "prescindible" };
+    private static string Basis(GapImpactClassification classification) => classification switch {
+        GapImpactClassification.Essential => "Completa un tipo de prenda compatible que falta.",
+        GapImpactClassification.Versatile => "Comprobada en al menos 3 combinaciones con 4 prendas propias.",
+        _ => "Con los ejemplos comprobados, puedes priorizar lo que ya tienes." };
+}

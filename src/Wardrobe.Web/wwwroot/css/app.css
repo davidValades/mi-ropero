@@ -558,3 +558,27 @@ button.color-chip { cursor: pointer; }
 .today-last-worn { color: var(--muted); font-size: .75rem; }
 .direct-wear-confirmation { display: flex; flex-wrap: wrap; gap: .5rem; }
 .outfits-tabs button:focus-visible, .calendar-day:focus-visible, .history-piece:focus-visible, .quality-next:focus-visible { outline: 3px solid #8baf98; outline-offset: 2px; }
+
+/* Usage summaries: compact owned thumbnails and text equivalents for every bar. */
+.statistics-link { display: inline-flex; align-items: center; margin-bottom: .75rem; }
+.usage-total { font-size: 1rem; }
+.usage-context, .usage-empty { color: var(--muted); }
+.usage-distributions, .usage-lists { display: grid; gap: 1rem; margin: 1rem 0; grid-template-columns: minmax(0, 1fr); }
+.usage-distribution, .usage-garment-list { min-width: 0; padding: 1rem; background: var(--paper); border: 1px solid var(--line); border-radius: 1rem; }
+.usage-distribution h2, .usage-garment-list h2 { margin: 0 0 .7rem; font-size: 1rem; }
+.usage-distribution-row { display: grid; gap: .25rem; margin: .65rem 0; overflow-wrap: anywhere; }
+.usage-distribution-row meter { display: block; width: 100%; height: .7rem; accent-color: var(--forest); }
+.usage-distribution-row meter::-webkit-meter-bar { background: var(--forest-soft); border: 0; border-radius: 1rem; }
+.usage-distribution-row meter::-webkit-meter-optimum-value { background: var(--forest); }
+.usage-garment-list ul { list-style: none; padding: 0; margin: 0; }
+.usage-row { display: flex; align-items: center; gap: .65rem; padding: .6rem 0; min-width: 0; }
+.usage-photo { flex: 0 0 48px; width: 48px; }
+.usage-photo .garment-image-frame { width: 48px; height: 60px; border-radius: .6rem; }
+.usage-row-copy { min-width: 0; display: grid; gap: .2rem; overflow-wrap: anywhere; }
+.usage-row-copy span, .usage-row-copy small { color: var(--muted); font-size: .8rem; }
+.usage-list-more summary { min-height: 44px; padding: .8rem 0; cursor: pointer; color: var(--forest); }
+.usage-garment-list .today-section-heading { align-items: start; flex-wrap: wrap; }
+.gap-impact { display: grid; gap: .4rem; margin: .75rem 0; overflow-wrap: anywhere; }
+.gap-impact-chip { justify-self: start; border-radius: 1rem; padding: .3rem .65rem; background: var(--forest-soft); color: var(--forest); }
+.gap-impact p { font-size: .85rem; color: var(--muted); margin: 0; }
+@media (min-width: 60rem) { .usage-distributions, .usage-lists { grid-template-columns: repeat(3, minmax(0, 1fr)); } }

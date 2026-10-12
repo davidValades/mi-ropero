@@ -24,7 +24,8 @@ public sealed class WardrobeGapAnalysisJob
 
     internal WardrobeGapAnalysisJob(IReadOnlyCollection<ClothingItem> owned, OutfitOccasion occasion)
     {
-        _owned = owned.Select(Copy).OrderBy(i => i.Id, StringComparer.Ordinal).ToArray();
+        // Retired items are outside both the ownership blockers and the eligible evidence pool.
+        _owned = owned.Where(i => i.Availability != Availability.Retired).Select(Copy).OrderBy(i => i.Id, StringComparer.Ordinal).ToArray();
         if (_owned.Select(i => i.Id).Distinct(StringComparer.Ordinal).Count() != _owned.Length)
             throw new ArgumentException("Los identificadores de prendas deben ser únicos.", nameof(owned));
         _occasion = occasion;
@@ -111,7 +112,8 @@ public sealed class WardrobeGapAnalysisJob
             .ThenBy(c => c.Key, StringComparer.Ordinal)
             .GroupBy(c => (c.Slot, c.Color)).Select(group => group.First()).Take(2)
             .Select(c => new GapIdea(c.Key, c.Slot, c.Color, c.Style, _occasion,
-                c.Examples.OrderBy(e => e.Value.Intent).ThenBy(e => e.Key, StringComparer.Ordinal).Take(3).Select(e => e.Value).ToArray())).ToArray(),
+                c.Examples.OrderBy(e => e.Value.Intent).ThenBy(e => e.Key, StringComparer.Ordinal).Take(3).Select(e => e.Value).ToArray())
+                { Impact = Impact(c) }).ToArray(),
             _review.Order(StringComparer.Ordinal).ToArray(), SearchesPerformed);
         IsComplete = true; return true;
     }
@@ -136,8 +138,12 @@ public sealed class WardrobeGapAnalysisJob
     }
     private void Score(Candidate candidate, Group reference)
     {
-        if (candidate.Blocked || candidate.Slot == reference.Slot ||
+        if (candidate.Blocked ||
             !OutfitStyleRules.Assess(_occasion, reference.Items[0], [candidate.Item]).IsCompatible) return;
+        // Record role presence within the existing incremental group-check budget.
+        if (candidate.Slot == reference.Slot || candidate.Slot == OutfitSlot.Base && reference.Slot == OutfitSlot.MidLayer)
+            candidate.HasCompatibleOwnedRole = true;
+        if (candidate.Slot == reference.Slot) return;
         candidate.CompatibleRoles.Add(reference.Slot);
         if (!ContextualPalette.For(reference.Color).Any(p => p.Color == candidate.Color)) return;
         candidate.Coverage += reference.Items.Length;
@@ -147,6 +153,14 @@ public sealed class WardrobeGapAnalysisJob
         (candidate.Slot == OutfitSlot.Base || candidate.CompatibleRoles.Contains(OutfitSlot.Base) || candidate.CompatibleRoles.Contains(OutfitSlot.MidLayer)) &&
         (candidate.Slot == OutfitSlot.Bottoms || candidate.CompatibleRoles.Contains(OutfitSlot.Bottoms)) &&
         (candidate.Slot == OutfitSlot.Footwear || candidate.CompatibleRoles.Contains(OutfitSlot.Footwear));
+    private GapImpact Impact(Candidate candidate)
+    {
+        // Examples are unique verified owned-ID sets; count before the presentation Take(3).
+        var combinations = candidate.Examples.Count;
+        var garments = candidate.Examples.Values.SelectMany(e => e.ItemIds).Distinct(StringComparer.Ordinal).Count();
+        return new(combinations, garments, !candidate.HasCompatibleOwnedRole ? GapImpactClassification.Essential :
+            combinations >= 3 && garments >= 4 ? GapImpactClassification.Versatile : GapImpactClassification.Dispensable);
+    }
     private static ClothingItem[] References(Candidate candidate)
     {
         var groups = candidate.Admitted.GroupBy(g => (g.Slot, g.Color)).OrderBy(g => g.Key.Slot).ThenBy(g => g.Key.Color)
@@ -176,6 +190,7 @@ public sealed class WardrobeGapAnalysisJob
         public ClothingItem Item { get; } = item;
         public string Key { get; } = $"{(int)slot}:{(int)color}:{(int)style}";
         public bool Blocked { get; set; }
+        public bool HasCompatibleOwnedRole { get; set; }
         public int Coverage { get; set; }
         public List<Group> Admitted { get; } = [];
         public HashSet<OutfitSlot> CompatibleRoles { get; } = [];

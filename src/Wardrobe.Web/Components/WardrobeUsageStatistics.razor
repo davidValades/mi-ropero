@@ -1,0 +1,33 @@
+<section class="wardrobe-usage-statistics" data-usage-statistics aria-label="Estadísticas de tu armario">
+    <p class="usage-total"><strong>@_summary.Visual.Total prendas</strong> en tu armario activo</p>
+    @if (_summary.Visual.Total == 0) { <p class="usage-empty">Aún no hay prendas en tu armario activo.</p> }
+    <div class="usage-distributions">
+        <UsageDistribution Title="Categorías" Total="_summary.Visual.Total" Entries="@_summary.Visual.Categories.ToArray()" />
+        <UsageDistribution Title="Colores" Total="_summary.Visual.Total" Entries="_colors" />
+        <UsageDistribution Title="Marcas" Total="_summary.Visual.Total" Entries="@_summary.Visual.Brands.ToArray()" />
+    </div>
+    <div class="usage-lists">
+        <UsageGarmentList Title="Prendas sin uso" Section="unused" EmptyText="@(_summary.Visual.Total == 0 ? "Aún no hay prendas." : "Todas tienen algún uso registrado.")" Entries="_unused" Garments="Catalog.Garments" />
+        <UsageGarmentList Title="Más usadas" Section="most-used" EmptyText="Sin usos registrados." Entries="_summary.MostUsed" Garments="Catalog.Garments" />
+        <UsageGarmentList Title="Coste por uso" Section="cost" EmptyText="Aún no hay prendas." Entries="_cost" Garments="Catalog.Garments" ShowCost="true" />
+    </div>
+    <DataQualityQueue Queue="_quality" Garments="Catalog.Garments" OnEdit="OnEdit" />
+</section>
+@code {
+    [Parameter, EditorRequired] public LocalWardrobeState Catalog { get; set; } = LocalWardrobeState.Empty;
+    [Parameter] public EventCallback<string> OnEdit { get; set; }
+    private WardrobeUsageSummary _summary = WardrobeUsageInsights.ComputeUsageSummary([], []);
+    private IReadOnlyList<DataQualityEntry> _quality = [];
+    private IReadOnlyList<KeyValuePair<string, int>> _colors = [];
+    private IReadOnlyList<ItemUsageEntry> _unused = [], _cost = [];
+    protected override void OnParametersSet()
+    {
+        var items = WebCatalogMapper.ToDomain(Catalog.Garments.Values).ToArray();
+        _summary = WardrobeUsageInsights.ComputeUsageSummary(items, Catalog.WearHistory.Where(w => !w.IsDeleted).Select(w => new WearEntry(w.ItemId, w.Date)));
+        _quality = WardrobeUsageInsights.GetDataQualityQueue(items);
+        _colors = _summary.Visual.Colors.Select(c => new KeyValuePair<string, int>(GarmentLabels.Family(c.Key), c.Value))
+            .Concat(_summary.Visual.UnknownColors > 0 ? [new KeyValuePair<string, int>("Sin color", _summary.Visual.UnknownColors)] : []).ToArray();
+        _unused = _summary.UnusedItemIds.Select(id => new ItemUsageEntry(id, new(0, null, null))).ToArray();
+        _cost = _summary.CostPerWearItems.Concat(_summary.MostUsed.Where(e => e.Stats.CostPerWear is null)).Concat(_unused).ToArray();
+    }
+}

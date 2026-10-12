@@ -1,0 +1,258 @@
+using System.Net;
+using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Web;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.JSInterop;
+using Microsoft.Playwright;
+using Wardrobe.Contracts;
+using Wardrobe.Domain;
+using Wardrobe.Web.Auth;
+using Wardrobe.Web.Media;
+using Wardrobe.Web.Offline;
+using Wardrobe.Web.State;
+using Wardrobe.Web.Tests.Fakes;
+using Wardrobe.Web.Today;
+using Xunit;
+
+namespace Wardrobe.Web.Tests;
+
+public sealed class WardrobeUsageStatisticsTests
+{
+    [Fact]
+    public async Task EmptyCatalogShowsZeroAndHonestUsageSections()
+    {
+        var html = await Render("Components.WardrobeUsageStatistics", LocalWardrobeState.Empty);
+        Assert.Contains("0 prendas", html); Assert.Contains("Prendas sin uso", html);
+        Assert.Contains("Coste por uso", html); Assert.Contains("Aún no hay prendas", html);
+        Assert.DoesNotContain("data-usage-item=", html);
+    }
+
+    [Fact]
+    public async Task ActiveOnlyAggregatesAndListsReflectPendingMetadataAndNondeletedWears()
+    {
+        var catalog = Catalog();
+        var html = await Render("Components.WardrobeUsageStatistics", catalog);
+        Assert.Contains("4 prendas", html);
+        Assert.Contains("Camisa · 2", html); Assert.Contains("Chino · 1", html); Assert.Contains("Zapatillas · 1", html);
+        Assert.Contains("Sin color · 1", html); Assert.Contains("Sin marca · 1", html); Assert.Contains("Marca local · 1", html);
+        Assert.DoesNotContain("Marca retirada", html); Assert.DoesNotContain("Marca borrada", html);
+        Assert.DoesNotContain("data-usage-item=\"retired\"", html); Assert.DoesNotContain("data-usage-item=\"deleted\"", html);
+        Assert.Contains("2 usos registrados", html); Assert.Contains("20,00", html);
+        Assert.Contains("2 pendientes", html);
+        Assert.Contains("data-quality-garment=\"unused\"", html);
+    }
+
+    [Fact]
+    public async Task ZeroUsesAndMissingPriceShowUnknownCostInsteadOfZero()
+    {
+        var html = await Render("Components.WardrobeUsageStatistics", Catalog());
+        var unused = Rows(html, "unused"); var missing = Rows(html, "missing-price");
+        Assert.Equal(2, unused.Length); Assert.Equal(2, missing.Length);
+        Assert.All(unused, row => Assert.Contains("Sin usos registrados", row));
+        Assert.Contains(unused, row => row.Contains("Coste por uso desconocido"));
+        Assert.Contains(missing, row => row.Contains("Coste por uso desconocido"));
+        Assert.DoesNotContain(">0,00 € por uso", html);
+    }
+
+    [Theory]
+    [InlineData(0, "Sin usos registrados")]
+    [InlineData(1, "1 uso registrado")]
+    [InlineData(2, "2 usos registrados")]
+    public async Task UsageRowUsesSingularOnlyForOneWear(int count, string expected)
+    {
+        var catalog = Catalog();
+        var html = await Render("Components.UsageGarmentRow", catalog, parameters: new() {
+            ["Garment"] = catalog.Garments["W001"], ["Stats"] = new WearStats(count, null, null) });
+        Assert.Contains($">{expected}</span>", html);
+        Assert.DoesNotContain("1 usos registrados", html);
+    }
+
+    [Fact]
+    public async Task LongUsageListsStartWithThreeAndExpandWithRealOwnedPhotos()
+    {
+        var catalog = LongCatalog();
+        var html = await Render("Components.WardrobeUsageStatistics", catalog);
+        Assert.Equal(3, Regex.Matches(html, "class=\"usage-list-more\"").Count);
+        Assert.Equal(2, Regex.Matches(html, "Ver 2 más").Count);
+        Assert.Contains("Ver 7 más", html);
+        Assert.Contains("blob:fake/", html); Assert.DoesNotContain("Silueta", html);
+    }
+
+    [Theory]
+    [InlineData(false, false, "Necesitas conexión la primera vez.")]
+    [InlineData(false, true, "Inicia sesión para ver tus estadísticas.")]
+    [InlineData(true, false, "Según tu armario guardado")]
+    public async Task StatisticsRouteEnforcesPrivateAccessAndAllowsCachedOffline(bool trusted, bool online, string expected)
+    {
+        var catalog = Catalog() with { IsOfflineEligible = trusted };
+        var html = await Render("Pages.Statistics", catalog, online);
+        Assert.Contains(expected, html);
+        Assert.Equal(trusted, html.Contains("data-usage-statistics"));
+        var type = typeof(Wardrobe.Web.App).Assembly.GetType("Wardrobe.Web.Pages.Statistics")!;
+        Assert.Contains(type.GetCustomAttributes(typeof(RouteAttribute), false).Cast<RouteAttribute>(), r => r.Template == "/estadisticas");
+        if (!trusted) Assert.DoesNotContain("Marca local", html);
+    }
+
+    [Fact]
+    public async Task InicioAndArmarioExposeStatisticsWithoutAddingFifthNavigationItem()
+    {
+        foreach (var page in new[] { "Pages.Home", "Pages.Armario" })
+            Assert.Contains("href=\"/estadisticas\"", await Render(page, Catalog(), online: false));
+        var nav = await Render("Components.AppNavigation", Catalog());
+        Assert.Equal(4, Regex.Matches(nav, "<a ").Count);
+        Assert.Contains("href=\"/armario\" aria-current=\"page\"", nav);
+    }
+
+    [Fact]
+    public async Task PendingMetadataAndWearChangesRefreshOpenStatisticsFromLocalState()
+    {
+        var html = await Render("Pages.Statistics", Catalog(), online: false, afterRender: async state =>
+        {
+            var edit = GarmentEditorSession.Open(state.Local.Garments["unused"]);
+            edit.Update(edit.Values with { Brand = "Pendiente local", PriceText = "60" });
+            await state.SaveGarmentAsync(edit, default);
+            await state.RecordWearTodayAsync("unused", true, default);
+            Assert.Equal(2, state.Local.Outbox.Count);
+        });
+        Assert.Contains("Pendiente local · 1", html); Assert.Contains("60,00 € por uso", html);
+        Assert.DoesNotContain("Sin usos registrados</span>", html);
+        Assert.Contains("4 prendas", html);
+    }
+
+    [Fact]
+    public async Task SignOutRemovesPrivateStatisticsFromAlreadyOpenPage()
+    {
+        var html = await Render("Pages.Statistics", Catalog(), online: false, afterRender: async state =>
+        {
+            await state.LoadAsync(default);
+        }, signOut: true);
+        Assert.Contains("Inicia sesión para ver tus estadísticas.", html);
+        Assert.DoesNotContain("data-usage-statistics", html); Assert.DoesNotContain("Marca local", html);
+    }
+
+    [Theory]
+    [InlineData(GapImpactClassification.Essential, "esencial")]
+    [InlineData(GapImpactClassification.Versatile, "versátil")]
+    [InlineData(GapImpactClassification.Dispensable, "prescindible")]
+    public async Task PurchaseCardAndModalShowTypedObservedImpactAndOwnedEvidence(GapImpactClassification classification, string label)
+    {
+        var catalog = Catalog();
+        var idea = new GapIdea("test", OutfitSlot.Bottoms, ColorFamily.Cream, GarmentStyleProfile.Casual, OutfitOccasion.Daily,
+            [new("W001", ["W001", "missing-price"], PaletteIntent.Balanced)]) { Impact = new(7, 8, classification) };
+        foreach (var component in new[] { "GapIdeaCard", "GapIdeaModal" })
+        {
+            var html = await Render("Components." + component, catalog, parameters: new() { ["Idea"] = idea, ["Garments"] = catalog.Garments });
+            Assert.Contains(label, html); Assert.Contains("7 combinaciones comprobadas", html); Assert.Contains("8 prendas propias", html);
+            Assert.DoesNotContain("combinaciones posibles", html); Assert.DoesNotContain("Silueta", html); Assert.DoesNotContain("Comprar", html);
+            Assert.Contains("blob:fake/", html);
+        }
+    }
+
+    [Fact]
+    public async Task LegacyIdeaWithoutImpactStillRendersWithoutInventedClassification()
+    {
+        var idea = new GapIdea("old", OutfitSlot.Base, ColorFamily.Blue, GarmentStyleProfile.Casual, OutfitOccasion.Daily, []);
+        var html = await Render("Components.GapIdeaCard", Catalog(), parameters: new() { ["Idea"] = idea, ["Garments"] = Catalog().Garments });
+        Assert.Contains("Idea de compra", html); Assert.DoesNotContain("prescindible", html);
+        Assert.DoesNotContain("combinaciones comprobadas", html);
+    }
+
+    [Fact]
+    public async Task MobileStatisticsAndImpactFit320And390AtNormalAndLargeTextAndExpand()
+    {
+        var catalog = LongCatalog();
+        catalog = catalog with { Garments = catalog.Garments.ToDictionary(p => p.Key, p => p.Value with { Photos = [] }) };
+        var html = await Render("Components.WardrobeUsageStatistics", catalog);
+        var idea = new GapIdea("mobile", OutfitSlot.Base, ColorFamily.Blue, GarmentStyleProfile.Casual, OutfitOccasion.Daily,
+            [new("used0", ["used0", "unused0"], PaletteIntent.Balanced)]) { Impact = new(7, 8, GapImpactClassification.Versatile) };
+        var card = await Render("Components.GapIdeaCard", catalog, parameters: new() { ["Idea"] = idea, ["Garments"] = catalog.Garments });
+        var nav = await Render("Components.AppNavigation", catalog);
+        var root = Root(); var css = await File.ReadAllTextAsync(Path.Combine(root, "src/Wardrobe.Web/wwwroot/css/app.css"));
+        var screenshots = Path.Combine(root, ".superpowers/sdd/2026-10-11-wardrobe-usage-insights/mobile"); Directory.CreateDirectory(screenshots);
+        using var playwright = await Playwright.CreateAsync(); await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
+        var page = await browser.NewPageAsync();
+        foreach (var width in new[] { 320, 390 })
+        foreach (var large in new[] { false, true })
+        {
+            await page.SetViewportSizeAsync(width, 844);
+            await page.SetContentAsync($"<html><head><style>{css}</style></head><body><main class='app-main'>{html}{card}</main>{nav}</body></html>");
+            Assert.Equal(0, await page.Locator("img").CountAsync());
+            Assert.True(await page.Locator(".garment-image-placeholder").CountAsync() > 0);
+            if (large) await page.EvaluateAsync("document.documentElement.style.fontSize='200%'");
+            Assert.True(await page.EvaluateAsync<bool>("document.documentElement.scrollWidth<=innerWidth"));
+            Assert.Equal(3, await page.Locator("[data-usage-section='unused'] .usage-row:visible").CountAsync());
+            var more = page.Locator("[data-usage-section='unused'] summary");
+            Assert.True(await more.EvaluateAsync<bool>("e=>e.getBoundingClientRect().height>=44"));
+            await more.ClickAsync(); Assert.Equal(5, await page.Locator("[data-usage-section='unused'] .usage-row:visible").CountAsync());
+            Assert.True(await page.Locator(".usage-photo .garment-image-frame").First.EvaluateAsync<bool>("e=>e.getBoundingClientRect().width<=49"));
+            Assert.Equal(4, await page.Locator(".app-navigation a").CountAsync());
+            await page.ScreenshotAsync(new() { Path = Path.Combine(screenshots, $"task7-statistics-{width}-{(large ? "large" : "normal")}.png"), FullPage = true });
+        }
+    }
+
+    private static string[] Rows(string html, string id) => Regex.Matches(html, $"<li[^>]*data-usage-item=\"{id}\".*?</li>", RegexOptions.Singleline).Select(m => m.Value).ToArray();
+    internal static LocalWardrobeState Catalog()
+    {
+        var catalog = WebFixtures.OutfitReadyWardrobe(); var garments = catalog.Garments.ToDictionary();
+        garments["W001"] = garments["W001"] with { Price = 40, Brand = "Marca local" };
+        garments["W002"] = garments["W002"] with { Price = 12 };
+        garments["missing-price"] = garments["W003"] with { Id = "missing-price" }; garments.Remove("W003");
+        var complete = garments["W001"] with { Materials = "Algodón" };
+        garments["W001"] = complete; garments["W002"] = garments["W002"] with { Materials = "Algodón" };
+        garments["missing-price"] = garments["missing-price"] with { Price = null, Materials = "Algodón" };
+        garments["unused"] = complete with { Id = "unused", Brand = null, PrimaryColor = null, Colors = null, Price = 90 };
+        garments["retired"] = complete with { Id = "retired", Brand = "Marca retirada", Availability = Availability.Retired };
+        garments["deleted"] = complete with { Id = "deleted", Brand = "Marca borrada", IsDeleted = true };
+        var day = new DateOnly(2026, 10, 12);
+        return catalog with { Garments = garments, WearHistory = [new("W001", day, false, 0), new("W001", day.AddDays(-1), false, 1),
+            new("W001", day.AddDays(-2), true, 1), new("W002", day, false, 1), new("missing-price", day, false, 0), new("retired", day, false, 1), new("deleted", day, false, 1)] };
+    }
+    private static LocalWardrobeState LongCatalog()
+    {
+        var catalog = Catalog(); var garment = catalog.Garments["W001"];
+        var garments = Enumerable.Range(0, 5).Select(n => garment with { Id = $"unused{n}", Brand = new string('X', 80) })
+            .Concat(Enumerable.Range(0, 5).Select(n => garment with { Id = $"used{n}" })).ToDictionary(g => g.Id);
+        return catalog with { Garments = garments, WearHistory = Enumerable.Range(0, 5).Select(n => new WearSnapshot($"used{n}", new(2026, 10, 12), false, 0)).ToArray() };
+    }
+    internal static string Root()
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root is not null && !File.Exists(Path.Combine(root.FullName, "Wardrobe.sln"))) root = root.Parent;
+        return root!.FullName;
+    }
+    private static async Task<string> Render(string component, LocalWardrobeState catalog, bool online = true, Dictionary<string, object?>? parameters = null,
+        Func<PwaWardrobeState, Task>? afterRender = null, bool signOut = false)
+    {
+        var type = typeof(Wardrobe.Web.App).Assembly.GetType("Wardrobe.Web." + component); Assert.NotNull(type);
+        var local = new FakeLocalWardrobeStore(); await local.SaveSnapshotAsync(catalog, default);
+        var api = new FakeWardrobeApiClient(); if (!online) api.Offline();
+        var state = new PwaWardrobeState(local, new(api, local));
+        var js = new UnusedJavascript();
+        await using var services = new ServiceCollection().AddLogging().AddSingleton<ILocalWardrobeStore>(local)
+            .AddSingleton(state).AddSingleton(new WebAuthenticationState(api, new FakePasskeyBrowser(), local))
+            .AddSingleton<IJSRuntime>(js).AddSingleton<NavigationManager>(new TestNavigation())
+            .AddSingleton<IMediaCache>(new BrowserMediaCache(local, new FakeMediaCache()))
+            .AddSingleton(new CatalogCoverSession()).AddSingleton(new WardrobeGapState(local))
+            .AddSingleton(TimeProvider.System).AddSingleton<ITodayWeatherStore, BrowserTodayWeatherStore>()
+            .AddSingleton<IWeatherBrowser, BrowserWeatherAdapter>().AddSingleton<IWeatherClient>(new OpenMeteoWeatherClient(new HttpClient(), TimeProvider.System))
+            .AddSingleton<TodayWeatherState>().AddSingleton<TodayOutfitService>().BuildServiceProvider();
+        await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
+        parameters ??= component == "Components.WardrobeUsageStatistics" ? new() { ["Catalog"] = catalog } : new();
+        return await renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            var rendered = await renderer.RenderComponentAsync(type, ParameterView.FromDictionary(parameters));
+            if (signOut) await local.ClearForSignOutAsync(default);
+            if (afterRender is not null) await afterRender(state);
+            return WebUtility.HtmlDecode(rendered.ToHtmlString());
+        });
+    }
+    private sealed class TestNavigation : NavigationManager { public TestNavigation() => Initialize("https://wardrobe.test/", "https://wardrobe.test/estadisticas"); }
+    private sealed class UnusedJavascript : IJSRuntime, IJSObjectReference
+    {
+        public ValueTask<T> InvokeAsync<T>(string identifier, object?[]? args) => ValueTask.FromResult(identifier == "import" ? (T)(object)this : default(T)!);
+        public ValueTask<T> InvokeAsync<T>(string identifier, CancellationToken cancellationToken, object?[]? args) => InvokeAsync<T>(identifier, args);
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+}
