@@ -9,11 +9,11 @@
             <span class="gap-swatch" style="background:@GapIdeaCard.Swatch(Idea.Color)" aria-hidden="true"></span>
             <div><p class="eyebrow">Qué buscar</p><strong>@GapIdeaCard.RoleName(Idea.Slot) en @GarmentLabels.Family(Idea.Color).ToLowerInvariant()</strong><small>Una pieza que complete combinaciones que ya tienes.</small></div>
         </div>
-        <GapImpactSummary Impact="Idea.Impact" />
         <h3>Podría encajar con estas prendas</h3>
         @if (_stale) { <p class="notice" role="status">Tu armario ha cambiado. Cierra esta idea para volver a revisarla.</p> }
         else
         {
+            <GapImpactSummary Impact="Idea.Impact" />
             @foreach (var example in Idea.Examples)
             {
                 <div class="gap-example"><p>@IntentLabel(example.Intent)</p><div class="gap-example-pieces">
