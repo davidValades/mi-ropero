@@ -21,6 +21,7 @@
             </div>
         }
         <div class="today-shortcuts"><a href="/armario"><span aria-hidden="true">◇</span><strong>Tu armario</strong><small>Elige una prenda</small></a><a href="/crear-outfit"><span aria-hidden="true">＋</span><strong>Crear outfit</strong><small>A tu manera</small></a></div>
+        <DataQualityQueue Queue="_quality" Garments="Wardrobe.Local.Garments" OnEdit="OpenQualityGarmentAsync" />
         @if (Wardrobe.GetLaundryBasket() is { Count: > 0 } laundry)
         {
             <details class="laundry-basket">
@@ -45,4 +46,4 @@
     }
 </section>
 @if (_session is not null && _hasAccess) { <TodayOutfitModal Session="_session" ReturnFocusId="@_returnFocusId" OnSaved="Saved" OnClosed="CloseOutfit" OnWearChanged="Recompute" /> }
-@if (_garment is not null && _hasAccess) { <GarmentDetailsModal Garment="_garment" IsOpen="true" ReturnFocusId="@_garmentReturnFocusId" FallbackFocusId="gap-heading" OnClose="CloseGarment" OnGarmentSaved="GarmentSaved" /> }
+@if (_garment is not null && _hasAccess) { <GarmentDetailsModal Garment="_garment" IsOpen="true" StartEditing="_editGarment" ReturnFocusId="@_garmentReturnFocusId" FallbackFocusId="today-title" OnClose="CloseGarment" OnGarmentSaved="GarmentSaved" /> }

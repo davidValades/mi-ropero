@@ -4,27 +4,53 @@
 <PageTitle>Mis outfits · Mi Ropero</PageTitle>
 @if (_loading) { <p class="page-loading">Abriendo tus conjuntos…</p> }
 else if (_availability != AuthenticationAvailability.Authenticated) { <section class="empty-state"><h1>Inicia sesión para ver tus outfits.</h1><a class="button button-primary" href="/signin">Entrar con passkey</a></section> }
+else if (_loadError) { <p class="notice notice-error" role="status">No se pudo abrir el armario guardado. Vuelve a abrir Mis outfits.</p> }
 else
 {
     <section class="page-heading"><div><p class="eyebrow">Mis outfits</p><h1 id="outfits-heading" tabindex="-1">Listos para llevar.</h1></div><SyncStatusPill Status="Wardrobe.LastSyncStatus" PendingCount="@(Wardrobe.Local.Outbox.Count + Wardrobe.Local.ChangeReviews.Count)" /></section>
     <OtherChangeReviews OnChanged="() => StateHasChanged()" />
+    <div class="outfits-tabs" role="tablist" aria-label="Tus outfits y usos">
+        <button @ref="_savedTab" id="outfits-saved-tab" type="button" role="tab" aria-controls="outfits-saved-panel" aria-selected="@(!_calendar ? "true" : "false")" tabindex="@(!_calendar ? 0 : -1)" @onclick="() => _calendar = false" @onkeydown="TabKeyAsync">Guardados</button>
+        <button @ref="_calendarTab" id="outfits-calendar-tab" type="button" role="tab" aria-controls="outfits-calendar-panel" aria-selected="@(_calendar ? "true" : "false")" tabindex="@(_calendar ? 0 : -1)" @onclick="() => _calendar = true" @onkeydown="TabKeyAsync">Calendario</button>
+    </div>
+    <div id="outfits-saved-panel" role="tabpanel" aria-labelledby="outfits-saved-tab" hidden="@_calendar">
     <div class="gallery-controls"><label class="search-field"><span>Buscar outfits</span><input type="search" placeholder="Nombre del conjunto…" @bind="_query" @bind:event="oninput" /></label><a class="button button-primary" href="/crear-outfit">Crear outfit</a></div>
     @if (Wardrobe.FilterOutfits(_query).Count == 0) { <section class="catalog-empty"><h2>@(string.IsNullOrWhiteSpace(_query) ? "Tu primer outfit empieza con una prenda." : "No hay outfits con este nombre.")</h2></section> }
     <div class="outfit-gallery">
         @foreach (var outfit in Wardrobe.FilterOutfits(_query)) { <OutfitCard @key="outfit.Id" Outfit="outfit" Garments="Wardrobe.Local.Garments" OnOpen="Open" /> }
     </div>
+    </div>
+    <div id="outfits-calendar-panel" role="tabpanel" aria-labelledby="outfits-calendar-tab" hidden="@(!_calendar)">
+        <WearLookCalendar Entries="Wardrobe.GetWearLookEntries()" History="Wardrobe.Local.WearHistory" Garments="Wardrobe.Local.Garments" Today="_today" OnOpenGarment="OpenHistoryGarment" />
+    </div>
     <OutfitDetailsModal Outfit="_selected" IsOpen="@(_selected is not null)" ReturnFocusId="@_returnFocusId" OnClose="Close" OnSaved="Saved" OnDeleted="Deleted" OnWearChanged="() => StateHasChanged()" />
+    <GarmentDetailsModal Garment="_garment" IsOpen="@(_garment is not null)" ReturnFocusId="@_historyReturnFocusId" FallbackFocusId="outfits-heading" OnClose="() => _garment = null" OnGarmentSaved="garment => _garment = garment" />
 }
 @code {
     private bool _loading = true;
     private AuthenticationAvailability _availability;
     private string? _query, _returnFocusId;
     private OutfitSnapshot? _selected;
+    private GarmentSnapshot? _garment;
+    private bool _calendar, _loadError;
+    private DateOnly _today;
+    private string? _historyReturnFocusId;
+    private ElementReference _savedTab, _calendarTab;
     protected override async Task OnInitializedAsync()
     {
-        _availability = await Authentication.GetAvailabilityAsync(CancellationToken.None);
-        if (_availability == AuthenticationAvailability.Authenticated) { await Wardrobe.LoadAsync(CancellationToken.None); await Wardrobe.SynchronizeAsync(CancellationToken.None); }
-        _loading = false;
+        try {
+            _availability = await Authentication.GetAvailabilityAsync(CancellationToken.None);
+            if (_availability == AuthenticationAvailability.Authenticated) { await Wardrobe.LoadAsync(CancellationToken.None); _today = await Wardrobe.GetTodayAsync(CancellationToken.None); await Wardrobe.SynchronizeAsync(CancellationToken.None); }
+        }
+        catch (Exception) { _loadError = true; }
+        finally { _loading = false; }
+    }
+    private void OpenHistoryGarment(WearLookGarmentNavigation request) { _garment = Wardrobe.FindGarmentSnapshot(request.GarmentId); _historyReturnFocusId = request.ReturnFocusId; }
+    private async Task TabKeyAsync(KeyboardEventArgs args)
+    {
+        if (args.Key is not ("ArrowLeft" or "ArrowRight" or "Home" or "End")) return;
+        _calendar = args.Key == "End" || args.Key != "Home" && !_calendar;
+        await (_calendar ? _calendarTab : _savedTab).FocusAsync();
     }
     private void Open(OutfitSnapshot outfit) { _selected = outfit; _returnFocusId = "outfit-" + outfit.Id; }
     private void Close() => _selected = null;

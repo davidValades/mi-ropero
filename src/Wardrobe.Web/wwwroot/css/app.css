@@ -520,3 +520,41 @@ button.color-chip { cursor: pointer; }
 .outfit-feedback-details p { margin: .45rem 0 .8rem; overflow-wrap: anywhere; }
 .outfit-feedback-availability { border-top: 1px solid var(--line); margin-top: .5rem; padding-top: .5rem; color: #7c4b22; font-size: .8rem; }
 .outfit-feedback-availability p { margin: .35rem 0; overflow-wrap: anywhere; }
+
+/* Compact, mobile usage history and next metadata action. */
+.outfits-tabs { display: flex; gap: .5rem; margin: 1rem 0; }
+.outfits-tabs button { min-height: 44px; flex: 1; border: 1px solid var(--line); border-radius: .8rem; padding: .6rem; background: var(--paper, #fffdf9); color: var(--forest); font: inherit; cursor: pointer; }
+.outfits-tabs button[aria-selected=true] { background: #e9f0eb; font-weight: 700; }
+.wear-calendar { max-width: 36rem; margin: 1rem auto; padding-bottom: env(safe-area-inset-bottom); }
+.calendar-heading { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.calendar-heading h2 { text-transform: capitalize; font-size: 1.1rem; text-align: center; }
+.calendar-heading .icon-button { min-width: 44px; min-height: 44px; }
+.calendar-weekdays, .calendar-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .15rem; }
+.calendar-weekdays { text-align: center; color: var(--muted); padding: .6rem 0; font-size: .8rem; }
+.calendar-day { min-width: 0; min-height: 44px; border: 1px solid transparent; border-radius: .65rem; background: #fffdf9; color: var(--forest); font: inherit; cursor: pointer; display: grid; place-content: center; gap: .1rem; }
+.calendar-day[aria-current=date] { border-color: var(--forest); }
+.calendar-day.is-selected { background: var(--forest); color: #fffdf9; }
+.calendar-dot { font-size: .8rem; line-height: .5; }
+.calendar-detail { margin-top: 1rem; border-top: 1px solid var(--line); padding-top: .6rem; }
+.history-look, .history-legacy { background: #fffdf9; border: 1px solid var(--line); border-radius: 1rem; padding: .75rem; margin: .75rem 0; overflow-wrap: anywhere; }
+.history-look header { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; }
+.history-phase { color: #7c4b22; }
+.history-pieces { display: flex; flex-wrap: wrap; gap: .5rem; list-style: none; margin: .7rem 0 0; padding: 0; }
+.history-pieces li { width: calc((100% - 1rem) / 3); min-width: 0; }
+.history-piece { display: flex; flex-direction: column; align-items: center; width: 100%; gap: .3rem; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; min-height: 44px; overflow-wrap: anywhere; }
+.history-piece .garment-image-frame, .history-unavailable > span { width: 100%; aspect-ratio: 1; border-radius: .65rem; background: #f4efe5; display: grid; place-items: center; }
+.history-piece .garment-image-frame img { max-width: 100%; }
+.history-unavailable { cursor: default; font-size: .85rem; color: var(--muted); }
+.history-legacy h4, .history-legacy p { margin: .25rem 0; }
+.data-quality-queue { margin: 1rem 0; }
+.quality-next { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; width: 100%; border: 1px solid var(--line); border-radius: 1rem; background: #fffdf9; padding: .7rem; color: inherit; font: inherit; text-align: left; cursor: pointer; min-height: 44px; }
+.quality-photo { width: 48px; flex: 0 0 48px; }
+.quality-photo .garment-image-frame { width: 48px; height: 60px; border-radius: .6rem; }
+.quality-copy { flex: 1; min-width: min(8ch, 100%); overflow-wrap: anywhere; }
+.quality-copy strong { display: block; font-size: .9rem; }
+.quality-fields { display: flex; flex-wrap: wrap; gap: .25rem; margin-top: .3rem; }
+.quality-fields small { border-radius: .5rem; background: #e9f0eb; padding: .2rem .35rem; color: var(--forest); font-size: .7rem; }
+.quality-action { font-size: .8rem; color: var(--forest); margin-left: auto; }
+.today-last-worn { color: var(--muted); font-size: .75rem; }
+.direct-wear-confirmation { display: flex; flex-wrap: wrap; gap: .5rem; }
+.outfits-tabs button:focus-visible, .calendar-day:focus-visible, .history-piece:focus-visible, .quality-next:focus-visible { outline: 3px solid #8baf98; outline-offset: 2px; }

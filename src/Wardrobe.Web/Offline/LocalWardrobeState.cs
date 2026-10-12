@@ -22,6 +22,8 @@ public sealed partial record LocalWardrobeState(
     public IReadOnlyDictionary<Guid, long> WearLookVersions { get; init; } = new Dictionary<Guid, long>();
     public IReadOnlyDictionary<string, WearSourceProvenance> WearSources { get; init; } = new Dictionary<string, WearSourceProvenance>(StringComparer.Ordinal);
     public IReadOnlyDictionary<Guid, WearLookProjection> WearLookProjections { get; init; } = new Dictionary<Guid, WearLookProjection>();
+    // Planning evidence only; never grants authority to undo a wear source.
+    public IReadOnlyDictionary<Guid, LaundryHold> PendingUndoLaundry { get; init; } = new Dictionary<Guid, LaundryHold>();
 
     public static LocalWardrobeState Empty => new(
         0,
@@ -91,6 +93,8 @@ public sealed partial record LocalWardrobeState(
             WearLookVersions = lookVersions,
             WearSources = new Dictionary<string, WearSourceProvenance>(WearSources ?? new Dictionary<string, WearSourceProvenance>(), StringComparer.Ordinal),
             WearLookProjections = new Dictionary<Guid, WearLookProjection>(WearLookProjections ?? new Dictionary<Guid, WearLookProjection>()),
+            PendingUndoLaundry = (PendingUndoLaundry ?? new Dictionary<Guid, LaundryHold>())
+                .Where(p => outbox.Any(o => o.OperationId == p.Key && o.Kind == SyncOperationKind.UndoWear)).ToDictionary(p => p.Key, p => p.Value),
             PendingBasePayloads = new Dictionary<Guid, string>(PendingBasePayloads ?? new Dictionary<Guid, string>()),
             ChangeReviews = (ChangeReviews ?? []).DistinctBy(r => r.OperationId).ToArray(),
             Outbox = outbox.OrderBy(operation => operation.ClientChangedAtUtc)
@@ -120,6 +124,7 @@ public sealed partial record LocalWardrobeState(
         var wear = normalized.WearHistory.ToList();
         var wearVersions = new Dictionary<string, long>(normalized.WearVersions, StringComparer.Ordinal);
         var sources = UpdateWearSources(normalized, receipts, pull);
+        var undoLaundry = new Dictionary<Guid, LaundryHold>(normalized.PendingUndoLaundry);
         var latestRemote = pull.Changes.GroupBy(c => (c.EntityKind, c.EntityId))
             .ToDictionary(g => g.Key, g => g.OrderBy(c => c.ServerRevision).Last());
         // CAS can read a state advanced by another sync after this response was fetched.
@@ -215,9 +220,12 @@ public sealed partial record LocalWardrobeState(
                 var undo = JsonSerializer.Deserialize<WearUndoSnapshot>(operation.PayloadJson, Json)!;
                 if (!sources.TryGetValue(operation.EntityId, out var source) || !source.IsCurrent ||
                     source.DeviceId != operation.DeviceId || source.OperationId != undo.OriginalOperationId ||
-                    source.Version != wearVersions.GetValueOrDefault(operation.EntityId))
+                    !MatchesWearSourceVersion(normalized with { WearSources = sources, WearVersions = wearVersions }, operation.EntityId, source))
                     continue; // The server can validate the real source; item/date alone cannot authorize a local delete.
                 sources[operation.EntityId] = source with { IsUndone = true };
+                if (garments.TryGetValue(undo.ItemId, out var held) && held.Availability == Availability.Laundry &&
+                    held.Laundry is { } hold && hold.SourceWearOperationId == undo.OriginalOperationId)
+                    undoLaundry[operation.OperationId] = hold;
             }
             if (operation.EntityKind == SyncEntityKind.Garment && operation.Kind == SyncOperationKind.Upsert &&
                 latestRemote.TryGetValue((operation.EntityKind, operation.EntityId), out var remote) &&
@@ -261,6 +269,7 @@ public sealed partial record LocalWardrobeState(
             WearLookVersions = normalized.WearLookVersions,
             WearSources = sources,
             WearLookProjections = normalized.WearLookProjections,
+            PendingUndoLaundry = undoLaundry,
             ChangeReviews = reviews.Values.OrderBy(r => r.Attempted.ClientChangedAtUtc).ToArray(),
             PendingBasePayloads = normalized.PendingBasePayloads.Where(p => pending.Any(o => o.OperationId == p.Key)).ToDictionary(p => p.Key, p => p.Value)
         }.ProjectWearLooks(normalized, receipts, pull).Normalize();

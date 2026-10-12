@@ -43,6 +43,7 @@ function emptyState() {
         wearLookVersions: {},
         wearSources: {},
         wearLookProjections: {},
+        pendingUndoLaundry: {},
         changeReviews: []
     };
 }
@@ -79,6 +80,8 @@ function comparableEnvelope(envelope) {
     const defaults = emptyState();
     const upgraded = upgradeLegacyStyleSnapshot(envelope.state);
     const state = Object.fromEntries(Object.keys(defaults).map(key => [key, upgraded?.[key] ?? defaults[key]]));
+    const pendingUndoIds = new Set((envelope.outbox ?? []).filter(operation => operation.kind === 3).map(operation => operation.operationId));
+    state.pendingUndoLaundry = Object.fromEntries(Object.entries(state.pendingUndoLaundry).filter(([id]) => pendingUndoIds.has(id)));
     // Missing nullable fields in a pre-laundry cache have the same meaning as
     // the explicit null emitted by the C# reader. Normalize only comparison;
     // retain real holds and do not force a catalog refresh or rewrite on read.

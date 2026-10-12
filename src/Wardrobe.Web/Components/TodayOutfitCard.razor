@@ -3,7 +3,7 @@
         @foreach (var itemId in Proposal.ItemIds)
         { if (Garments.TryGetValue(itemId,out var garment)) { <StudioPhoto @key="itemId" Photo="@(garment.Photos.FirstOrDefault(p=>p.Role==PhotoRole.Front))" Alt="@(garment.Model??garment.Category)" /> } }
     </span>
-    <span class="today-outfit-caption"><strong>@(Proposal.SourceOutfitId is null ? "Una nueva combinación" : "De tus outfits guardados")</strong><small>@Proposal.Reason</small><span class="today-card-action">Ver y ajustar <span aria-hidden="true">↗</span></span></span>
+    <span class="today-outfit-caption"><strong>@(Proposal.SourceOutfitId is null ? "Una nueva combinación" : "De tus outfits guardados")</strong><small>@Proposal.Reason</small><small class="today-last-worn">Último uso: @(Proposal.LastWorn?.ToString("d MMM", System.Globalization.CultureInfo.GetCultureInfo("es-ES")) ?? "Sin registrar")</small><span class="today-card-action">Ver y ajustar <span aria-hidden="true">↗</span></span></span>
 </button>
 @code {
     [Parameter,EditorRequired] public TodayOutfitProposal Proposal { get; set; } = default!;

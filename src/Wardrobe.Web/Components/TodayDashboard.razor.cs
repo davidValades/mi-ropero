@@ -24,6 +24,8 @@ public partial class TodayDashboard
     private OutfitOccasion _occasion = OutfitOccasion.Daily;
     private TodayClimateContext _lastClimate = TodayClimateContext.Empty;
     private IReadOnlyList<TodayOutfitProposal> _proposals = [];
+    private IReadOnlyList<DataQualityEntry> _quality = [];
+    private bool _editGarment;
     private OutfitEditorSession? _session;
     private GarmentSnapshot? _garment;
     private string? _returnFocusId, _notice;
@@ -73,7 +75,7 @@ public partial class TodayDashboard
         _hasAccess = Wardrobe.Local.IsOfflineEligible && Wardrobe.Local.DeviceId is { } id && id == _device;
         if (!_hasAccess)
         {
-            _proposals = []; _session = null; _garment = null; Weather.ResetForSignOut(); Gaps.Reset();
+            _proposals = []; _quality = []; _session = null; _garment = null; Weather.ResetForSignOut(); Gaps.Reset();
             await OnAccessLost.InvokeAsync();
         }
         return _hasAccess;
@@ -84,6 +86,7 @@ public partial class TodayDashboard
         _lastClimate = Weather.Display.Climate;
         var day = _lastClimate.Band != ThermalBand.None ? Weather.Display.Forecast?.Day ?? _day : _day;
         _proposals = Ideas.Generate(Wardrobe.Local, _lastClimate, day, _occasion);
+        _quality = WardrobeUsageInsights.GetDataQualityQueue(WebCatalogMapper.ToDomain(Wardrobe.Local.Garments.Values).ToArray());
     }
     private async Task<bool> RefreshDayAsync()
     {
@@ -150,13 +153,16 @@ public partial class TodayDashboard
     private void Saved(OutfitSnapshot _) { Recompute(); _notice = "Outfit guardado en este dispositivo."; }
     public async Task OpenGarmentAsync(string garmentId)
     {
+        _editGarment = false;
         await Wardrobe.LoadAsync(_lifetime.Token);
         if (!await CheckAccessAsync() || _session is not null) return;
         _garment = Wardrobe.FindGarmentSnapshot(garmentId);
     }
     private Task OpenGapGarmentAsync(GapGarmentNavigation request)
     { _garmentReturnFocusId = request.ReturnFocusId; return OpenGarmentAsync(request.GarmentId); }
-    private void CloseGarment() { _garment = null; Recompute(); }
+    private async Task OpenQualityGarmentAsync(string id)
+    { _garmentReturnFocusId = "quality-next"; await OpenGarmentAsync(id); _editGarment = _garment is not null; }
+    private void CloseGarment() { _garment = null; _editGarment = false; Recompute(); }
     private void GarmentSaved(GarmentSnapshot garment) { _garment = garment; Recompute(); }
     public void Dispose()
     {

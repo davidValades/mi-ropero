@@ -38,19 +38,20 @@ public sealed class OutfitLaundryOfflineTests
     }
 
     [Fact]
-    public async Task RewearWaitsForPendingUndoWithoutChangingTheQueue()
+    public async Task RewearPlansNewSourceWithoutReusingTheOldUndo()
     {
         var (store, state, _) = await Setup();
         var first = await state.RecordOutfitWearTodayAsync(["W001"], null, default);
         await state.UndoOutfitWearAsync(first, default);
-        var before = await store.ReadAsync(default);
-        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            state.RecordOutfitWearTodayAsync(["W001"], null, default));
-        Assert.Contains("Sincroniza", error.Message);
+        var replacement = await state.RecordOutfitWearTodayAsync(["W001"], null, default);
         var after = await store.ReadAsync(default);
-        Assert.Equal(before.Outbox.Select(o => o.OperationId), after.Outbox.Select(o => o.OperationId));
-        Assert.Empty(after.WearHistory);
-        Assert.Null(after.Garments["W001"].Laundry);
+        Assert.Equal(new long[] { 0, 1, 2 }, after.Outbox.Select(o => o.BaseVersion));
+        Assert.NotEqual(first.LookId, replacement.LookId);
+        Assert.Equal(replacement.Changes[0].OperationId, after.Garments["W001"].Laundry!.SourceWearOperationId);
+        Assert.Single(after.WearHistory);
+        await state.UndoOutfitWearAsync(first, default);
+        Assert.Equal(after.Outbox.Select(o => o.OperationId), state.Local.Outbox.Select(o => o.OperationId));
+        Assert.Equal(replacement.Changes[0].OperationId, state.Local.Garments["W001"].Laundry!.SourceWearOperationId);
     }
 
     [Fact]

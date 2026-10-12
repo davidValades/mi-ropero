@@ -29,7 +29,7 @@ public sealed class GarmentWearLookTests
     }
 
     [Fact]
-    public async Task ReloadedDirectUndoUsesOriginalSourceAndWaitsForSyncBeforeRewear()
+    public async Task ReloadedDirectUndoUsesOriginalSourceAndAllowsPlannedOfflineRewear()
     {
         var (store, state) = await Setup();
         await state.RecordWearTodayAsync("W001", true, default);
@@ -41,7 +41,9 @@ public sealed class GarmentWearLookTests
         Assert.Equal(source, JsonSerializer.Deserialize<WearUndoSnapshot>(undo.PayloadJson, JsonSerializerOptions.Web)!.OriginalOperationId);
         Assert.Empty(saved.WearHistory);
         Assert.Null(saved.Garments["W001"].Laundry);
-        await Assert.ThrowsAsync<InvalidOperationException>(() => reopened.RecordWearTodayAsync("W001", true, default));
+        Assert.True((await reopened.RecordWearTodayAsync("W001", true, default)).Changed);
+        Assert.NotEqual(source, reopened.Local.Outbox.Last().OperationId);
+        Assert.Equal(2, reopened.Local.Outbox.Last().BaseVersion);
     }
 
     internal static async Task<(FakeLocalWardrobeStore Store, PwaWardrobeState State)> Setup()

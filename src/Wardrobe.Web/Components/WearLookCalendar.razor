@@ -1,0 +1,55 @@
+<section class="wear-calendar" aria-label="Calendario de usos">
+    <header class="calendar-heading">
+        <button type="button" class="icon-button" aria-label="Mes anterior" disabled="@(_month.Year == 1 && _month.Month == 1)" @onclick="() => MoveMonth(-1)">‹</button>
+        <h2 aria-live="polite">@_month.ToString("MMMM yyyy", Spanish)</h2>
+        <button type="button" class="icon-button" aria-label="Mes siguiente" disabled="@(_month.Year == 9999 && _month.Month == 12)" @onclick="() => MoveMonth(1)">›</button>
+    </header>
+    <div class="calendar-weekdays" aria-hidden="true">@foreach (var label in Weekdays) { <span>@label</span> }</div>
+    <div class="calendar-days" role="group" aria-label="Días del mes">
+        @for (var i = 0; i < Offset; i++) { <span class="calendar-padding" aria-hidden="true"></span> }
+        @foreach (var day in Days)
+        {
+            var used = HasUsage(day);
+            <button @key="day" type="button" class="calendar-day @(day == _selected ? "is-selected" : "")" data-calendar-day="@day.ToString("yyyy-MM-dd")"
+                    data-has-usage="@(used ? "true" : "false")" aria-pressed="@(day == _selected ? "true" : "false")"
+                    aria-current="@(day == Today ? "date" : null)" aria-label="@(day.ToString("d MMMM yyyy", Spanish) + (used ? ", con usos registrados" : ", sin usos"))"
+                    @onclick="() => Select(day)"><span>@day.Day</span>@if (used) { <span class="calendar-dot" aria-hidden="true">•</span> }</button>
+        }
+    </div>
+    <section class="calendar-detail" aria-label="Usos del día seleccionado" aria-live="polite">
+        <h3>@_selected.ToString("d MMMM", Spanish)</h3>
+        @foreach (var entry in SelectedEntries)
+        {
+            <article @key="entry.Snapshot.Id" class="history-look" data-history-look="@entry.Snapshot.Id">
+                <header><strong>@(entry.Snapshot.SourceOutfitName ?? "Uso registrado")</strong>
+                    @if (entry.Phase != WearLookPhase.Accepted) { <small class="history-phase" role="status">@PhaseLabel(entry.Phase)</small> }
+                </header>
+                <ol class="history-pieces">
+                    @foreach (var itemId in entry.Snapshot.ItemIds)
+                    {
+                        var garment = Find(itemId);
+                        <li @key="itemId" data-history-item="@itemId">
+                            @if (garment is not null)
+                            { var focusId = $"history-{entry.Snapshot.Id}-{itemId}"; <button id="@focusId" type="button" class="history-piece" aria-label="Ver @Label(garment)" @onclick="() => OnOpenGarment.InvokeAsync(new(itemId, focusId))"><StudioPhoto Photo="@(garment.Photos.FirstOrDefault(p => p.Role == PhotoRole.Front))" Alt="@Label(garment)" /><small>@Label(garment)</small></button> }
+                            else { <span class="history-piece history-unavailable"><span aria-hidden="true">◇</span><small>Prenda no disponible</small><small>@itemId</small></span> }
+                        </li>
+                    }
+                </ol>
+            </article>
+        }
+        @if (Legacy.Count > 0)
+        {
+            <article class="history-legacy"><h4>Sin outfit guardado</h4><p class="field-help">Usos anteriores sin conjunto registrado.</p>
+                @foreach (var wear in Legacy)
+                {
+                    var garment = Find(wear.ItemId);
+                    <div @key="wear.ItemId" data-legacy-item="@wear.ItemId">
+                        @if (garment is not null) { var focusId = "legacy-" + wear.ItemId; <button id="@focusId" type="button" class="text-button" @onclick="() => OnOpenGarment.InvokeAsync(new(wear.ItemId, focusId))">@Label(garment)</button> }
+                        else { <span>Prenda no disponible · @wear.ItemId</span> }
+                    </div>
+                }
+            </article>
+        }
+        @if (SelectedEntries.Count == 0 && Legacy.Count == 0) { <p class="field-help">Sin usos registrados este día.</p> }
+    </section>
+</section>

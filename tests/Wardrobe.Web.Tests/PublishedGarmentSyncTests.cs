@@ -47,7 +47,9 @@ public sealed partial class PublishedPwaOfflineTests
             await page.GetByRole(AriaRole.Button,new() {Name="Principal: Azul cielo",Exact=true}).ClickAsync();
             await page.GetByRole(AriaRole.Button,new() {Name="Guardar información",Exact=true}).ClickAsync();
             await page.GetByRole(AriaRole.Button,new() {Name="La he usado hoy",Exact=true}).ClickAsync();
+            await page.GetByRole(AriaRole.Button,new() {Name="Confirmar uso",Exact=true}).ClickAsync();
             await other.Locator("#garment-W002").ClickAsync(); await other.GetByRole(AriaRole.Button,new() {Name="La he usado hoy",Exact=true}).ClickAsync();
+            await other.GetByRole(AriaRole.Button,new() {Name="Confirmar uso",Exact=true}).ClickAsync();
             await first.SetOfflineAsync(false); await page.ReloadAsync(); await page.GetByText("Al día",new() {Exact=true}).WaitForAsync();
             await second.SetOfflineAsync(false); await other.ReloadAsync(); await other.GetByText("Al día",new() {Exact=true}).WaitForAsync();
             await page.ReloadAsync(); await page.GetByText("Al día",new() {Exact=true}).WaitForAsync();

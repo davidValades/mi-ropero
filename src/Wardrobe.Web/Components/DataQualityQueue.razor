@@ -1,0 +1,20 @@
+@if (Next is { } next && Garments.TryGetValue(next.GarmentId, out var garment))
+{
+    <section class="data-quality-queue" aria-label="Completar fichas">
+        <div class="today-section-heading"><h2>Completar ficha</h2><small>@Queue.Count pendientes</small></div>
+        <button id="quality-next" type="button" class="quality-next" data-quality-garment="@garment.Id" @onclick="() => OnEdit.InvokeAsync(garment.Id)">
+            <span class="quality-photo"><StudioPhoto Photo="@(garment.Photos.FirstOrDefault(p => p.Role == PhotoRole.Front))" Alt="@(garment.Model ?? garment.Category)" /></span>
+            <span class="quality-copy"><strong>@(garment.Model ?? garment.Category)</strong><span class="quality-fields">@foreach (var field in next.MissingFields.Take(3)) { <small>@FieldLabel(field)</small> }</span></span>
+            <span class="quality-action">Completar <span aria-hidden="true">↗</span></span>
+        </button>
+    </section>
+}
+@code {
+    [Parameter] public IReadOnlyList<DataQualityEntry> Queue { get; set; } = [];
+    [Parameter] public IReadOnlyDictionary<string, GarmentSnapshot> Garments { get; set; } = new Dictionary<string, GarmentSnapshot>();
+    [Parameter] public EventCallback<string> OnEdit { get; set; }
+    private DataQualityEntry? Next => Queue.FirstOrDefault(e => Garments.TryGetValue(e.GarmentId, out var garment) && !garment.IsDeleted && garment.Availability != Availability.Retired);
+    private static string FieldLabel(string field) => field switch {
+        nameof(ClothingItem.Colors) => "Color", nameof(ClothingItem.StyleProfile) => "Estilo", nameof(ClothingItem.Season) => "Estación",
+        nameof(ClothingItem.Uses) => "Ocasión", nameof(ClothingItem.Price) => "Precio", nameof(ClothingItem.Materials) => "Material", _ => field };
+}

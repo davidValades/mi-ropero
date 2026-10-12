@@ -80,9 +80,6 @@ public sealed partial class PwaWardrobeState
                 if (current.ChangeReviews.Any(review => review.Attempted.EntityKind == SyncEntityKind.Wear && review.Attempted.EntityId == WearId(id, date)))
                     throw new InvalidOperationException("Hay un uso de este día pendiente de revisión. Revísalo antes de registrar el outfit.");
                 if (current.WearHistory.Any(wear => wear.ItemId == id && wear.Date == date && !wear.IsDeleted)) continue;
-                if (current.Outbox.Any(op => op.Kind == SyncOperationKind.UndoWear &&
-                    WearOperationPayload.Read(op.Kind, op.EntityId, op.PayloadJson, op.BaseVersion).ItemId == id))
-                    throw new InvalidOperationException("Sincroniza primero el uso deshecho antes de volver a registrar esta prenda. Tu selección se conserva.");
                 if (LaundryPolicy.EffectiveAvailability(garment.Availability, garment.Laundry, startedAt) != Availability.Available)
                     throw new InvalidOperationException("Una prenda ya no está disponible. Revisa la selección antes de confirmar.");
             }
@@ -97,7 +94,7 @@ public sealed partial class PwaWardrobeState
             {
                 if (current.WearHistory.Any(wear => wear.ItemId == id && wear.Date == date && !wear.IsDeleted)) continue;
                 var entityId = WearId(id, date);
-                var version = current.WearVersions.GetValueOrDefault(entityId);
+                var version = current.WearVersions.GetValueOrDefault(entityId) + current.Outbox.Count(o => o.EntityKind == SyncEntityKind.Wear && o.EntityId == entityId);
                 var payload = new WearSnapshot(id, date, false, version);
                 var envelope = new WearWithLaundrySnapshot(payload, groupId, manifest, PlannedGarmentVersion(current, id, startedAt),
                     startedAt, startedAt.AddHours(96)) { Look = look };
@@ -140,7 +137,8 @@ public sealed partial class PwaWardrobeState
                     .OrderBy(op => op.ClientChangedAtUtc).ThenBy(op => op.OperationId.ToString("N"), StringComparer.Ordinal).LastOrDefault();
                 if (pending is not null && pending.OperationId != change.OperationId)
                     throw new InvalidOperationException("Hay otro cambio local de este uso. No se ha deshecho ninguna prenda; revísalo en su ficha.");
-                var version = current.WearVersions.GetValueOrDefault(entityId, existing?.Version ?? 0);
+                var version = current.WearVersions.GetValueOrDefault(entityId, existing?.Version ?? 0) +
+                    current.Outbox.Count(o => o.EntityKind == SyncEntityKind.Wear && o.EntityId == entityId);
                 var payload = new WearUndoSnapshot(change.ItemId, result.Date, change.OperationId);
                 var operation = NewOperation(current, change.UndoOperationId, device, SyncEntityKind.Wear, entityId, SyncOperationKind.UndoWear, version, payload);
                 operations.Add(operation);

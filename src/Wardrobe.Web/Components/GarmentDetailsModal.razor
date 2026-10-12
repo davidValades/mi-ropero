@@ -37,6 +37,7 @@
 @code {
     [Parameter] public GarmentSnapshot? Garment { get; set; }
     [Parameter] public bool IsOpen { get; set; }
+    [Parameter] public bool StartEditing { get; set; }
     [Parameter] public string? ReturnFocusId { get; set; }
     [Parameter] public string? FallbackFocusId { get; set; }
     [Parameter] public EventCallback OnClose { get; set; }
@@ -66,6 +67,7 @@
         if (id == _id) return;
         _id = id; _tab = DetailTab.Information; _outfitOpened = false; _panel = null; _editing = null; _metadataEditor = null; _reviewId = null; _reviewPanel = null; _message = null;
         if (id is not null) { try { _today = await Wardrobe.GetTodayAsync(CancellationToken.None); } catch (Exception) { _today = default; _message = "No se pudo consultar el día local. Vuelve a abrir la ficha."; _error = true; } }
+        if (id is not null && StartEditing) await EditAsync();
     }
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {

@@ -10,6 +10,39 @@ namespace Wardrobe.Web.Tests;
 public sealed class WearLookStorageTests
 {
     [Fact]
+    public async Task BrowserCasIncludesPendingUndoLaundryPlanningEvidenceAndPrunesAcknowledgedIds()
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root is not null && !Directory.Exists(Path.Combine(root.FullName, "src", "Wardrobe.Web"))) root = root.Parent;
+        var script = await File.ReadAllTextAsync(Path.Combine(root!.FullName, "src", "Wardrobe.Web", "wwwroot", "js", "wardrobe-indexeddb.js"));
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
+        var page = await browser.NewPageAsync();
+        await page.RouteAsync("https://wardrobe.test/**", route => route.FulfillAsync(new() { ContentType = route.Request.Url.EndsWith(".js") ? "text/javascript" : "text/html", Body = route.Request.Url.EndsWith(".js") ? script : "<html></html>" }));
+        await page.GotoAsync("https://wardrobe.test/");
+        var observations = await page.EvaluateAsync<bool[]>("""
+            async () => {
+                const m = await import('/wardrobe-indexeddb.js');
+                const operationId = '11111111-1111-1111-1111-111111111111';
+                const deviceId = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+                const op = {operationId, deviceId, kind:3, entityKind:3, entityId:'W001|2026-10-12', baseVersion:1, clientChangedAtUtc:'2026-10-12T12:00:00Z', payloadJson:'{}'};
+                const state = {cursor:0,deviceId,isOfflineEligible:true,garments:{},outfits:{},favoriteItemIds:[],wearHistory:[]};
+                await m.saveSnapshot(JSON.stringify(state), JSON.stringify([op]));
+                const before = JSON.parse(await m.read()); const next = structuredClone(before);
+                next.state.pendingUndoLaundry = {[operationId]:{id:operationId,sourceWearOperationId:deviceId,startedAtUtc:'2026-10-12T12:00:00Z',availableAtUtc:'2026-10-16T12:00:00Z'}};
+                const saved = await m.trySaveSnapshot(JSON.stringify(before),JSON.stringify(next));
+                const staleRefused = !await m.trySaveSnapshot(JSON.stringify(before),JSON.stringify(before));
+                const reloaded = JSON.parse(await m.read());
+                const durable = reloaded.state.pendingUndoLaundry[operationId].availableAtUtc === '2026-10-16T12:00:00Z';
+                await m.markApplied([operationId], 1);
+                const drained = JSON.parse(await m.read()); const normalized = structuredClone(drained); normalized.state.pendingUndoLaundry = {};
+                const acceptsPruned = await m.trySaveSnapshot(JSON.stringify(normalized),JSON.stringify(normalized));
+                return [saved, staleRefused, durable, acceptsPruned];
+            }
+            """);
+        Assert.Equal(new[] { true, true, true, true }, observations);
+    }
+    [Fact]
     public async Task LegacyStoredJsonDefaultsHistoryAndProvenanceWithoutInventingSources()
     {
         var storage = new SerializedLocalStoreJavascript();

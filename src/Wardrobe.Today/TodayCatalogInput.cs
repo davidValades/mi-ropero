@@ -4,4 +4,7 @@ namespace Wardrobe.Today;
 
 public sealed record TodaySavedOutfit(string Id, IReadOnlyList<string> ItemIds);
 public sealed record TodayCatalogInput(Guid ProfileId, string Fingerprint,
-    IReadOnlyList<ClothingItem> Garments, IReadOnlyList<TodaySavedOutfit> SavedOutfits);
+    IReadOnlyList<ClothingItem> Garments, IReadOnlyList<TodaySavedOutfit> SavedOutfits)
+{
+    public IReadOnlyList<WearEntry> History { get; init; } = [];
+}

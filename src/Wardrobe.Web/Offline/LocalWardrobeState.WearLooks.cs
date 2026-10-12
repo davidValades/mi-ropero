@@ -24,11 +24,14 @@ public sealed partial record LocalWardrobeState
             foreach (var remote in pull.Changes.Where(c => c.EntityKind == SyncEntityKind.Wear && c.EntityId == pair.Key)
                 .OrderBy(c => c.ServerRevision))
             {
-                if (remote.EntityVersion <= source.Version) continue;
+                if (remote.EntityVersion <= before.WearVersions.GetValueOrDefault(pair.Key)) continue;
                 var ownWear = receipts.Any(r => r.OperationId == source.OperationId &&
                     r.Status is SyncApplyStatus.Applied or SyncApplyStatus.AlreadyApplied && r.ServerRevision == remote.ServerRevision);
                 var ownUndo = receipts.Any(r => r.OperationId == source.UndoOperationId &&
                     r.Status is SyncApplyStatus.Applied or SyncApplyStatus.AlreadyApplied && r.ServerRevision == remote.ServerRevision);
+                var knownPrefix = receipts.Any(r => r.Status is SyncApplyStatus.Applied or SyncApplyStatus.AlreadyApplied &&
+                    r.ServerRevision == remote.ServerRevision && before.Outbox.Any(o => o.OperationId == r.OperationId && o.EntityId == pair.Key));
+                if (!ownWear && !ownUndo && knownPrefix) continue;
                 source = ownWear || ownUndo
                     ? source with { Version = remote.EntityVersion, IsUndone = ownUndo }
                     : source with { IsCurrent = false, IsUndone = false };
@@ -36,6 +39,16 @@ public sealed partial record LocalWardrobeState
             sources[pair.Key] = source;
         }
         return sources;
+    }
+
+    internal static bool MatchesWearSourceVersion(LocalWardrobeState current, string entityId, WearSourceProvenance source)
+    {
+        var pending = current.Outbox.FirstOrDefault(o => o.OperationId == source.OperationId && o.EntityId == entityId &&
+            o.Kind == SyncOperationKind.WearWithLaundry && o.DeviceId == source.DeviceId);
+        if (pending is null) return source.Version == current.WearVersions.GetValueOrDefault(entityId);
+        var prior = current.Outbox.TakeWhile(o => o.OperationId != pending.OperationId)
+            .Count(o => o.EntityKind == SyncEntityKind.Wear && o.EntityId == entityId);
+        return source.Version == pending.BaseVersion && pending.BaseVersion == current.WearVersions.GetValueOrDefault(entityId) + prior;
     }
 
     private LocalWardrobeState ProjectWearLooks(LocalWardrobeState before,

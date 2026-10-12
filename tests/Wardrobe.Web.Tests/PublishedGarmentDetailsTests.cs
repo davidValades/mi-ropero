@@ -21,6 +21,7 @@ public sealed partial class PublishedPwaOfflineTests
             await page.EvaluateAsync("()=>{window.__wardrobeTestDate='2026-10-05';window.wardrobeUi.localDate=()=>window.__wardrobeTestDate;}");
             await EnsureGarmentCardsAsync(page); await page.Locator("#garment-W002").ClickAsync();
             await page.GetByRole(AriaRole.Button, new() { Name = "La he usado hoy", Exact = true }).ClickAsync();
+            await page.GetByRole(AriaRole.Button, new() { Name = "Confirmar uso", Exact = true }).ClickAsync();
             await Assertions.Expect(page.GetByRole(AriaRole.Button, new() { Name="Deshacer uso de hoy", Exact=true })).ToBeVisibleAsync();
             await page.EvaluateAsync("()=>{window.__wardrobeTestDate='2026-10-06';window.dispatchEvent(new Event('focus'));}");
             await Assertions.Expect(page.GetByRole(AriaRole.Button,new(){Name="La he usado hoy",Exact=true})).ToBeVisibleAsync();

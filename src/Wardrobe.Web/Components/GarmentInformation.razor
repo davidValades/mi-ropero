@@ -31,9 +31,16 @@
         <p>Último uso: @(Stats.LastWorn?.ToString("d MMM yyyy", Spanish) ?? "Aún sin registrar")</p>
         @if (Stats.CostPerWear is null) { <p class="field-help">@(Garment.Price is null ? "Añade el precio para calcular el coste por uso." : "Registra el primer uso para calcularlo.")</p> }
         @if (WornToday)
-        { <p class="usage-today">✓ Registrada hoy</p><button type="button" class="text-button" disabled="@IsBusy" @onclick="() => OnWearChanged.InvokeAsync(false)">Deshacer uso de hoy</button> }
+        { <p class="usage-today">✓ Registrada hoy</p><button type="button" class="text-button" disabled="@(IsBusy || !Wardrobe.CanUndoWear(Garment.Id, Today))" @onclick="() => OnWearChanged.InvokeAsync(false)">Deshacer uso de hoy</button>
+            @if (!Wardrobe.CanUndoWear(Garment.Id, Today)) { <p class="field-help">Deshaz este uso desde el dispositivo de origen.</p> } }
         else
-        { <button type="button" class="button button-primary" disabled="@(IsBusy || Garment.IsDeleted || Garment.Availability != Availability.Available)" @onclick="() => OnWearChanged.InvokeAsync(true)">La he usado hoy</button> }
+        {
+            <p class="field-help">Pasará 4 días en lavado.</p>
+            @if (_confirmWear)
+            { <div class="direct-wear-confirmation" role="group" aria-label="Confirmar uso y lavado"><button type="button" class="button button-primary" disabled="@IsBusy" @onclick="() => OnWearChanged.InvokeAsync(true)">Confirmar uso</button><button type="button" class="button button-quiet" disabled="@IsBusy" @onclick="() => _confirmWear = false">Cancelar</button></div> }
+            else
+            { <button type="button" class="button button-primary" disabled="@(IsBusy || !Wardrobe.CanRecordWear(Garment.Id, Today))" @onclick="() => _confirmWear = true">La he usado hoy</button> }
+        }
     </section>
     @if (!string.IsNullOrWhiteSpace(Garment.Notes)) { <details class="information-group"><summary>Notas y detalles</summary><p class="garment-notes">@Garment.Notes</p></details> }
     @if (Garment.Photos.Any(p => p.Role != PhotoRole.Front))
@@ -57,9 +64,11 @@
     private static readonly CultureInfo Spanish = CultureInfo.GetCultureInfo("es-ES");
     private string? _detailUrl, _mediaError;
     private int _generation;
+    private bool _confirmWear;
     private string Title => string.Join(" ", new[] { Garment.Brand, Garment.Model }.Where(x => !string.IsNullOrWhiteSpace(x))) is { Length: > 0 } title ? title : Garment.Category;
     private bool MissingData => Garment.Size is null || Garment.Brand is null || Garment.Price is null || Garment.Materials is null || Garment.Colors is null;
     private bool WornToday => Wardrobe.Local.WearHistory.Any(w => w.ItemId == Garment.Id && w.Date == Today && !w.IsDeleted);
+    protected override void OnParametersSet() { if (WornToday) _confirmWear = false; }
     private (string Label, string? Value)[] Identity => [("Marca", Garment.Brand), ("Modelo", Garment.Model), ("Tipo", Garment.Category), ("Subcategoría", Garment.Subcategory), ("Talla", Garment.Size)];
     private (string Label, string? Value)[] Features => [("Tejido", Garment.Materials), ("Corte", Garment.Fit),
         ("Mangas", Garment.SleeveLength == SleeveLength.Unknown ? null : GarmentLabels.Sleeve(Garment.SleeveLength)),

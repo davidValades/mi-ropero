@@ -25,16 +25,14 @@ public sealed partial class PwaWardrobeState
             var explicitTransition = existing.Laundry is not null && submitted.Availability != existing.Availability;
             var metadata = explicitTransition ? submitted with { Availability = existing.Availability, Laundry = existing.Laundry } : submitted;
             var op = NewOperation(current, operationId, device, SyncEntityKind.Garment, submitted.Id,
-                SyncOperationKind.Upsert, existing.Version, metadata);
+                SyncOperationKind.Upsert, PlannedGarmentVersion(current, submitted.Id, _timeProvider.GetUtcNow()), metadata);
             var queued = current with
             {
                 Outbox = [.. current.Outbox, op], PendingBasePayloads = BasesWith(current, op, existing)
             };
             if (explicitTransition)
             {
-                var version = existing.Version + queued.Outbox.Count(o =>
-                    o.EntityKind == SyncEntityKind.Garment && o.EntityId == submitted.Id ||
-                    o.Kind == SyncOperationKind.WearWithLaundry && o.OperationId == existing.Laundry!.Id);
+                var version = PlannedGarmentVersion(queued, submitted.Id, _timeProvider.GetUtcNow());
                 var transition = NewOperation(queued, availabilityOperationId, device, SyncEntityKind.Garment, submitted.Id,
                     SyncOperationKind.SetLaundryAvailability, version,
                     new SetLaundryAvailabilitySnapshot(submitted.Id, existing.Laundry!.Id, submitted.Availability));

@@ -4,6 +4,7 @@ using Wardrobe.Web.Offline;
 namespace Wardrobe.Web.State;
 
 public sealed record WearLookQueryEntry(WearLookSnapshot Snapshot, WearLookPhase Phase);
+public sealed record WearLookGarmentNavigation(string GarmentId, string ReturnFocusId);
 
 public sealed partial class PwaWardrobeState
 {

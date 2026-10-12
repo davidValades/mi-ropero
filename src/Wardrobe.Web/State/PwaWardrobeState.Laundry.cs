@@ -41,9 +41,7 @@ public sealed partial class PwaWardrobeState
             if (current.ChangeReviews.Any(r => r.Attempted.EntityKind == SyncEntityKind.Garment && r.Attempted.EntityId == garmentId))
                 throw new InvalidOperationException("Revisa primero los cambios de esta prenda.");
             var operation = NewOperation(current, operationId, device, SyncEntityKind.Garment, garmentId,
-                SyncOperationKind.SetLaundryAvailability, garment.Version + current.Outbox.Count(o =>
-                    o.EntityKind == SyncEntityKind.Garment && o.EntityId == garmentId ||
-                    o.Kind == SyncOperationKind.WearWithLaundry && o.OperationId == expectedHoldId),
+                SyncOperationKind.SetLaundryAvailability, PlannedGarmentVersion(current, garmentId, _timeProvider.GetUtcNow()),
                 new SetLaundryAvailabilitySnapshot(garmentId, expectedHoldId, Availability.Available));
             var next = LocalWardrobeState.ApplyRemote(current with
             {
@@ -64,7 +62,8 @@ public sealed partial class PwaWardrobeState
         var pendingRevisions = current.Outbox.Count(o =>
             o.EntityKind == SyncEntityKind.Garment && o.EntityId == id ||
             o.Kind == SyncOperationKind.WearWithLaundry &&
-                WearOperationPayload.Read(o.Kind, o.EntityId, o.PayloadJson, o.BaseVersion).ItemId == id);
+                WearOperationPayload.Read(o.Kind, o.EntityId, o.PayloadJson, o.BaseVersion).ItemId == id ||
+            o.Kind == SyncOperationKind.UndoWear && UndoReleasesLaundry(current, o, id, now));
         // Push reconciles an expired authoritative hold before applying the queue.
         // A not-yet-acknowledged group instead writes its own expired revision,
         // already included above; never count that expiry twice.
@@ -72,5 +71,17 @@ public sealed partial class PwaWardrobeState
             now >= hold.AvailableAtUtc && !current.Outbox.Any(o => o.Kind == SyncOperationKind.WearWithLaundry && o.OperationId == hold.Id)
             ? 1 : 0;
         return garment.Version + pendingRevisions + expiryRevision;
+    }
+
+    private static bool UndoReleasesLaundry(LocalWardrobeState current, SyncOperation operation, string id, DateTimeOffset now)
+    {
+        var undo = System.Text.Json.JsonSerializer.Deserialize<WearUndoSnapshot>(operation.PayloadJson, Json)!;
+        if (undo.ItemId != id) return false;
+        var source = current.Outbox.FirstOrDefault(o => o.OperationId == undo.OriginalOperationId && o.Kind == SyncOperationKind.WearWithLaundry);
+        if (source is null) return current.PendingUndoLaundry.TryGetValue(operation.OperationId, out var released) &&
+            released.IsValid && released.SourceWearOperationId == undo.OriginalOperationId;
+        var envelope = System.Text.Json.JsonSerializer.Deserialize<WearWithLaundrySnapshot>(source.PayloadJson, Json)!;
+        return envelope.AvailableAtUtc > now && !current.Outbox.Any(o => o.EntityKind == SyncEntityKind.Garment && o.EntityId == id &&
+            o.Kind == SyncOperationKind.SetLaundryAvailability && o.ClientChangedAtUtc > source.ClientChangedAtUtc && o.ClientChangedAtUtc < operation.ClientChangedAtUtc);
     }
 }
