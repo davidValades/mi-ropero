@@ -25,16 +25,26 @@ public partial class MainWindow : Window
     private IInputElement? _focusBeforePhoto;
     private int _reviewCount;
     private string? _retainedAfterEditId;
+    private readonly TimeProvider _clock;
+    private readonly string? _sessionSecureRoot;
+    private readonly Func<WardrobeStore, string, TimeProvider, TodayView>? _todayFactory;
 
-    public MainWindow()
+    public MainWindow() : this(null, null, TimeProvider.System, null) { }
+
+    // Explicit offline sessions supply storage and presentation before controls exist.
+    public MainWindow(string? dataRoot, string? secureRoot, TimeProvider clock,
+        Func<WardrobeStore, string, TimeProvider, TodayView>? todayFactory)
     {
+        if (dataRoot is not null && (secureRoot is null || todayFactory is null))
+            throw new ArgumentException("La sesión local requiere almacenamiento seguro y presentación explícitos.");
+        _clock = clock; _sessionSecureRoot = secureRoot; _todayFactory = todayFactory;
         InitializeComponent();
 
-        _dataRoot = DataPaths.FindDataRoot();
+        _dataRoot = dataRoot is null ? DataPaths.FindDataRoot() : Path.GetFullPath(dataRoot);
         _photosRoot = Path.Combine(_dataRoot, "photos");
         Directory.CreateDirectory(_photosRoot);
         InitializeSidebar(_dataRoot);
-        _store = new WardrobeStore(Path.Combine(_dataRoot, "wardrobe.db"));
+        _store = new WardrobeStore(Path.Combine(_dataRoot, "wardrobe.db"), clock);
         _store.Initialize();
         InitializePhotoPreferences();
         InitializeSynchronization();
@@ -275,6 +285,8 @@ public partial class MainWindow : Window
             if (panel.TryConfirmDiscardDraft(() => ClosePhotos(sender, e))) return;
             panel.CloseRequested -= ClosePhotos;
             panel.PhotoRequested -= DashboardPhotoRequested;
+            panel.UsageChanged -= RefreshUsagePresentation;
+            panel.CalendarRequested -= DashboardCalendarRequested;
             if (panel.CatalogChanged) RefreshPreservingDraft();
             else UpdateWearSummary();
         }

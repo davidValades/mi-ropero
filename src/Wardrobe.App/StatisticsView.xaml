@@ -14,6 +14,17 @@
    <TextBlock x:Name="TotalLabel" FontSize="22"/>
    <TextBlock x:Name="ValueLabel" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="0,6,0,10"/>
    <TextBlock x:Name="EmptyNotice" Visibility="Collapsed" Text="Tu armario está vacío. Añade tu primera prenda desde Hoy." TextWrapping="Wrap" Margin="0,8,0,12"/>
+   <TextBlock x:Name="UnusedLabel" FontSize="19" Margin="0,12,0,8"/>
+   <ItemsControl x:Name="UnusedRows"><ItemsControl.ItemTemplate><DataTemplate><StackPanel Margin="0,0,0,10"><TextBlock Text="{Binding Title}" TextWrapping="Wrap"/><TextBlock Text="{Binding Detail}" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}"/></StackPanel></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+   <Button x:Name="MoreUnused" Content="Ver todas las prendas sin uso" HorizontalAlignment="Left"/>
+   <TextBlock Text="Más utilizadas" FontSize="19" Margin="0,16,0,8"/>
+   <ItemsControl x:Name="MostUsedRows"><ItemsControl.ItemTemplate><DataTemplate><StackPanel Margin="0,0,0,10"><TextBlock Text="{Binding Title}" TextWrapping="Wrap"/><TextBlock Text="{Binding Detail}" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}"/></StackPanel></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+   <Button x:Name="MoreUsed" Content="Ver todas las prendas utilizadas" HorizontalAlignment="Left"/>
+   <Border Background="{StaticResource PanelBrush}" CornerRadius="14" Padding="14" Margin="0,16,0,8"><StackPanel>
+    <TextBlock x:Name="QualitySummary" FontWeight="SemiBold" TextWrapping="Wrap"/>
+    <TextBlock x:Name="QualityFields" TextWrapping="Wrap" Margin="0,6,0,6"/>
+    <Button x:Name="QualityAction" Content="Completar siguiente ficha" HorizontalAlignment="Left"/>
+   </StackPanel></Border>
    <TextBlock Text="Por tipo de prenda" FontSize="19" FontWeight="SemiBold" Margin="0,16,0,12"/>
    <ItemsControl x:Name="CategoryBars" ItemTemplate="{StaticResource Distribution}"/>
    <TextBlock Text="Colores" FontSize="19" FontWeight="SemiBold" Margin="0,16,0,12"/>
@@ -25,6 +36,7 @@
    <ItemsControl x:Name="WearRows">
     <ItemsControl.ItemTemplate><DataTemplate><StackPanel Margin="0,0,0,12"><TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap"/><TextBlock Text="{Binding Detail}" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}"/></StackPanel></DataTemplate></ItemsControl.ItemTemplate>
    </ItemsControl>
+   <Button x:Name="MoreCost" Content="Ver todos los costes por uso" HorizontalAlignment="Left"/>
   </StackPanel>
  </ScrollViewer>
 </UserControl>

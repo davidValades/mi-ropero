@@ -24,6 +24,8 @@ public partial class TodayView : UserControl, IDisposable
     public event Action<string>? ActionRequested;
     public event Action<TodayOutfitProposal>? ProposalRequested;
     public event Action<GapIdea, GapExample>? GapRequested;
+    public event Action<string>? EditRequested;
+    private string? _qualityItemId;
     public TodayView(DesktopTodayController controller, TodayWeatherCoordinator weather, DesktopWeatherEnvironment environment,
         WardrobeStore store, string photos, TimeProvider clock)
     {
@@ -44,6 +46,7 @@ public partial class TodayView : UserControl, IDisposable
     public async Task RefreshAsync()
     {
         if (_closed) return;
+        TodayDate.Text = _clock.GetLocalNow().ToString("dddd, d MMMM");
         await _controller.RefreshAsync(TodayOccasion.SelectedValue is OutfitOccasion occasion ? occasion : OutfitOccasion.Daily, _lifetime.Token);
     }
     private void ControllerChanged()
@@ -68,9 +71,11 @@ public partial class TodayView : UserControl, IDisposable
     {
         _rows.Clear(); IdeaCards.Children.Clear(); GapCards.Children.Clear(); LaundryCards.Children.Clear(); TodayStatus.Text = _controller.Status ?? "";
         RenderLaundryBasket();
+        RenderQuality();
         foreach (var proposal in _controller.Proposals)
         {
             var body = Card(IdeaCards); body.Children.Add(Text(proposal.Reason));
+            body.Children.Add(Text(proposal.LastWorn is { } last ? $"Último uso de sus prendas: {last:dd/MM/yyyy}" : "Sin usos registrados en sus prendas"));
             body.Children.Add(PhotoStrip(proposal.ItemIds));
             var open = new Button { Content = "Ver y personalizar", Margin = new(0, 10, 0, 0), HorizontalAlignment = HorizontalAlignment.Left };
             open.Click += (_, _) => { var current = _controller.TryOpenProposal(proposal.Key); if (current is not null) ProposalRequested?.Invoke(current); };
@@ -78,9 +83,10 @@ public partial class TodayView : UserControl, IDisposable
         }
         foreach (var idea in _controller.Gaps?.Ideas ?? [])
         {
-            var category = idea.Slot switch { OutfitSlot.Base => "Parte de arriba", OutfitSlot.Bottoms => "Pantalón", OutfitSlot.Footwear => "Calzado", _ => "Capa" };
+            var category = DesktopInsightLabels.Role(idea.Slot);
             var body = Card(GapCards); body.Children.Add(Text($"{category} · {ColorGuideOptions.All.FirstOrDefault(c => c.Family == idea.Color)?.Label ?? idea.Color.ToString()}"));
-            body.Children.Add(Text($"Combina con {idea.Examples.SelectMany(e => e.ItemIds).Distinct().Count()} prendas de tu armario."));
+            if (idea.Impact is { } impact) body.Children.Add(Text(DesktopInsightLabels.Impact(impact)));
+            body.Children.Add(Text($"{idea.Examples.Count} ejemplos mostrados con prendas de tu armario."));
             for (var i = 0; i < idea.Examples.Count; i++)
             {
                 var index = i; var button = new Button { Content = $"Ver ejemplo {i + 1}", HorizontalAlignment = HorizontalAlignment.Left, Margin = new(0, 6, 0, 0) };
@@ -91,6 +97,15 @@ public partial class TodayView : UserControl, IDisposable
         if (_controller.Gaps is { Ideas.Count: 0, ReviewItemIds.Count: > 0 }) GapCards.Children.Add(Text("Completa color y estilo en las fichas para descubrir oportunidades."));
         else if (_controller.Gaps is { Ideas.Count: 0 }) GapCards.Children.Add(Text("No hay un color pendiente con suficientes combinaciones comprobadas."));
     }
+    private void RenderQuality()
+    {
+        var items = _store.GetAll(); var queue = WardrobeUsageInsights.GetDataQualityQueue(items);
+        QualitySummary.Text = $"{queue.Count} prendas con datos por completar";
+        var next = queue.FirstOrDefault(); _qualityItemId = next?.GarmentId;
+        QualityAction.Visibility = next is null ? Visibility.Collapsed : Visibility.Visible;
+        QualityFields.Text = next is null ? "Datos completos." : ItemRow.TitleFor(items.Single(i => i.Id == next.GarmentId)) + " · " + string.Join(" · ", next.MissingFields.Select(DesktopInsightLabels.Field));
+    }
+    private void Quality_Click(object sender, RoutedEventArgs e) { if (_qualityItemId is { } id) EditRequested?.Invoke(id); }
     private void RenderLaundryBasket()
     {
         var now = _clock.GetUtcNow();
@@ -128,7 +143,7 @@ public partial class TodayView : UserControl, IDisposable
             var image = new Image { Height = 170, Stretch = System.Windows.Media.Stretch.Uniform, Tag = row };
             image.SetBinding(Image.SourceProperty, new Binding(nameof(ItemRow.PreviewPath)) { Source = row, Converter = new PhotoPathConverter() });
             tile.Children.Add(image); tile.Children.Add(Text(row.Title)); panel.Children.Add(tile);
-            _ = row.RefreshPhotoPresentationAsync();
+            DeferredPhotos.Attach(tile, row);
         }
         return panel;
     }

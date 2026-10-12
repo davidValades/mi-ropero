@@ -56,29 +56,37 @@ public partial class MainWindow
     {
         if (_selectedItem is null) return;
         var stats = _store.GetWearStats(_selectedItem);
-        var today = DateOnly.FromDateTime(DateTime.Today);
-        var usedToday = stats.LastWorn == today;
+        var today = DateOnly.FromDateTime(_clock.GetLocalNow().DateTime);
+        var usedToday = _store.GetWearHistory().Any(h => h.ItemId == _selectedItem.Id && h.Date == today);
         WearSummary.Text = $"{stats.Count} usos registrados · Último: {stats.LastWorn?.ToString("dd/MM/yyyy") ?? "sin uso registrado"}\n" +
             (stats.CostPerWear is decimal cost ? $"Coste por uso: {cost:0.00} €" : "Coste por uso: añade el precio y registra un uso.");
         WearTodayButton.IsEnabled = !usedToday && _selectedItem.Availability == Availability.Available;
-        UndoWearButton.IsEnabled = usedToday;
+        UndoWearButton.IsEnabled = usedToday && _store.CanUndoWear(_selectedItem.Id, today);
+        UndoWearButton.ToolTip = usedToday && !UndoWearButton.IsEnabled ? "Este uso necesita revisión o debe deshacerse desde el dispositivo que lo registró." : "Deshacer el uso y su lavado si siguen siendo tuyos.";
+        if (usedToday && !UndoWearButton.IsEnabled) WearSummary.Text += "\nEste uso no puede deshacerse aquí: revisa su origen y sincronización.";
     }
 
     private void WearToday_Click(object sender, RoutedEventArgs e) => RunFeatureAction(() =>
     {
         if (_selectedItem is null) return;
-        var added = _store.RecordWear(_selectedItem.Id, DateOnly.FromDateTime(DateTime.Today));
-        UpdateWearSummary();
-        StatusText.Text = added ? "Uso de hoy guardado." : "No se añadió otro uso: ya está registrado o la prenda no está disponible.";
+        var added = _store.RecordWear(_selectedItem.Id, DateOnly.FromDateTime(_clock.GetLocalNow().DateTime));
+        RefreshUsagePresentation();
+        StatusText.Text = added ? "Uso de hoy guardado. Prenda para lavar durante 4 días (96 horas)." : "No se añadió otro uso: ya está registrado o la prenda no está disponible.";
     });
 
     private void UndoWear_Click(object sender, RoutedEventArgs e) => RunFeatureAction(() =>
     {
         if (_selectedItem is null) return;
-        _store.RemoveWear(_selectedItem.Id, DateOnly.FromDateTime(DateTime.Today));
-        UpdateWearSummary();
-        StatusText.Text = "Uso de hoy deshecho.";
+        var removed = _store.RemoveWear(_selectedItem.Id, DateOnly.FromDateTime(_clock.GetLocalNow().DateTime));
+        RefreshUsagePresentation();
+        StatusText.Text = removed ? "Uso de hoy deshecho. Disponibilidad actualizada." : "No se pudo deshacer este uso: necesita revisión o pertenece a otro dispositivo. Se conserva el registro.";
     });
+
+    private void RefreshUsagePresentation()
+    {
+        _retainedAfterEditId = _selectedItem?.Id;
+        LoadCatalog(); UpdateWearSummary();
+    }
 
     private void Trash_Click(object sender, RoutedEventArgs e) => RunFeatureAction(() =>
     {
@@ -100,14 +108,21 @@ public partial class MainWindow
         RunFeatureAction(() =>
         {
             _focusBeforePhoto = Keyboard.FocusedElement;
-            var panel = new WardrobeDashboard(_store, _photosRoot, create ? null : _selectedItem, tab, IsManaging);
+            var panel = new WardrobeDashboard(_store, _photosRoot, create ? null : _selectedItem, tab, IsManaging, _clock);
             if (create) panel.BeginCreateOutfit();
             panel.CloseRequested += ClosePhotos;
             panel.PhotoRequested += DashboardPhotoRequested;
+            panel.UsageChanged += RefreshUsagePresentation;
+            panel.CalendarRequested += DashboardCalendarRequested;
             PhotoModalContent.Content = panel;
             CatalogContent.IsEnabled = false;
             PhotoOverlay.Visibility = Visibility.Visible;
         });
+    }
+    private void DashboardCalendarRequested()
+    {
+        if (PhotoModalContent.Content is not WardrobeDashboard dashboard || dashboard.TryConfirmDiscardDraft(DashboardCalendarRequested)) return;
+        ClosePhotos(dashboard, EventArgs.Empty); OpenWearCalendar();
     }
 
     private void DashboardPhotoRequested(object? sender, ItemRow row) => OpenPhotos(row, row.PreviewPath);

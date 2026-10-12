@@ -34,9 +34,13 @@ public partial class WardrobeDashboard : UserControl
     public bool IsBusy { get; private set; }
     public event EventHandler? CloseRequested;
     public event EventHandler<ItemRow>? PhotoRequested;
+    public event Action? UsageChanged;
+    public event Action? CalendarRequested;
+    private readonly TimeProvider _clock;
 
-    public WardrobeDashboard(WardrobeStore store, string photosRoot, ClothingItem? anchor, int selectedTab, bool management = true)
+    public WardrobeDashboard(WardrobeStore store, string photosRoot, ClothingItem? anchor, int selectedTab, bool management = true, TimeProvider? clock = null)
     {
+        _clock = clock ?? TimeProvider.System;
         _store = store;
         _photosRoot = photosRoot;
         _anchor = anchor;
@@ -289,6 +293,7 @@ public partial class WardrobeDashboard : UserControl
     private void RefreshFavorites()
     {
         FavoriteCards.Children.Clear();
+        FavoriteCards.Children.Add(ActionButton("Calendario", () => CalendarRequested?.Invoke()));
         var favorites = _store.GetOutfits();
         if (favorites.Count == 0) FavoriteCards.Children.Add(Label("Aún no tienes outfits guardados. Pulsa Crear outfit para empezar."));
         var active = _store.GetAll().Select(i => i.Id).ToHashSet();
@@ -303,12 +308,12 @@ public partial class WardrobeDashboard : UserControl
             var usable = items.Count == favorite.ItemIds.Count && items.Count > 0 && items.All(i => active.Contains(i.Id) && i.Availability == Availability.Available);
             var wear = ActionButton("Me he puesto este conjunto hoy", () =>
             {
-                var count = _store.RecordOutfitWear(favorite.Id, DateOnly.FromDateTime(DateTime.Today));
-                RefreshActivity();
-                PanelStatus.Text = count == 0 ? "Todos los usos de hoy ya estaban registrados." : $"Registrado el uso de {count} prenda(s).";
+                var count = _store.RecordOutfitWear(favorite.Id, DateOnly.FromDateTime(_clock.GetLocalNow().DateTime));
+                CatalogChanged = count > 0 || CatalogChanged; RefreshAll(); UsageChanged?.Invoke();
+                PanelStatus.Text = count == 0 ? "No se añadió otro uso: ya estaba registrado o hay prendas no disponibles." : $"Registrado el uso de {count} prenda(s). Para lavar durante 4 días (96 horas).";
             });
             wear.IsEnabled = usable;
-            wear.ToolTip = usable ? "Un uso por prenda y día; sin duplicados." : "Hay prendas no disponibles o en la papelera.";
+            wear.ToolTip = usable ? "Un uso por prenda y día. Las prendas pasan a lavar durante 4 días (96 horas)." : "Hay prendas no disponibles o en la papelera.";
             actions.Children.Add(wear);
             var remove = ActionButton("Quitar favorito", () =>
             {
@@ -335,10 +340,10 @@ public partial class WardrobeDashboard : UserControl
         ActivityCards.Children.Clear();
         HistoryCards.Children.Clear();
         var history = _store.GetWearHistory();
-        var items = _store.GetAll();
+        var items = _store.GetAll().Where(i => i.Availability != Availability.Retired).ToArray();
         var counts = history.GroupBy(h => h.ItemId).ToDictionary(g => g.Key, g => g.Count());
         var used = items.Count(i => counts.ContainsKey(i.Id));
-        ActivitySummary.Text = $"{history.Count} usos registrados · {used} prendas activas utilizadas · {items.Count - used} sin usos registrados. El coste por uso se calcula solo con tus registros.";
+        ActivitySummary.Text = $"{history.Count(h => items.Any(i => i.Id == h.ItemId))} usos registrados · {used} prendas activas utilizadas · {items.Length - used} sin usos registrados. El coste por uso se calcula solo con tus registros.";
         var ordered = ActivitySort.SelectedIndex == 1
             ? items.OrderByDescending(i => counts.GetValueOrDefault(i.Id)).ThenBy(i => i.Id)
             : items.OrderBy(i => counts.GetValueOrDefault(i.Id)).ThenBy(i => i.Id);
@@ -358,12 +363,15 @@ public partial class WardrobeDashboard : UserControl
             var item = _store.GetById(entry.ItemId, includeDeleted: true);
             var body = Card(HistoryCards);
             body.Children.Add(Label($"{entry.Date:dd/MM/yyyy} · {entry.ItemId} · {item?.Brand} {item?.Category}"));
-            body.Children.Add(ActionButton("Deshacer este uso", () =>
+            var undo = ActionButton("Deshacer este uso", () =>
             {
-                _store.RemoveWear(entry.ItemId, entry.Date);
-                RefreshActivity();
-                PanelStatus.Text = "Registro de uso eliminado; estadísticas actualizadas.";
-            }));
+                var removed = _store.RemoveWear(entry.ItemId, entry.Date);
+                CatalogChanged = removed || CatalogChanged; RefreshAll(); UsageChanged?.Invoke();
+                PanelStatus.Text = removed ? "Registro de uso deshecho; disponibilidad y estadísticas actualizadas." : "No se pudo deshacer este uso: necesita revisión o pertenece a otro dispositivo. Se conserva el registro.";
+            });
+            undo.IsEnabled = _store.CanUndoWear(entry.ItemId, entry.Date);
+            if (!undo.IsEnabled) { undo.ToolTip = "Revisa el uso en su dispositivo de origen."; body.Children.Add(Label("Este uso no puede deshacerse aquí: revisa su origen y sincronización.")); }
+            body.Children.Add(undo);
         }
     }
 
@@ -408,7 +416,7 @@ public partial class WardrobeDashboard : UserControl
             if (active is not null && !active.Contains(item.Id)) column.Children.Add(Label("En la papelera", 12, true));
             else if (item.Availability != Availability.Available) column.Children.Add(Label(FeatureOptions.AvailabilityLabel(item.Availability), 12, true));
             strip.Children.Add(column);
-            _ = row.RefreshPhotoPresentationAsync();
+            DeferredPhotos.Attach(column, row);
         }
         return strip;
     }

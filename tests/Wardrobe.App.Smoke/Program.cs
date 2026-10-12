@@ -14,6 +14,13 @@ internal static partial class Program
     [STAThread]
     private static void Main(string[] args)
     {
+        if (args.Contains("--wear-insights-check", StringComparer.Ordinal))
+        {
+            if (args.Length != 2 || args[1] != "--wear-insights-check" || string.IsNullOrWhiteSpace(args[0]))
+                throw new ArgumentException("Uso aislado: <outputRoot> --wear-insights-check");
+            RunWearInsightsChecks(Path.GetFullPath(args[0]));
+            return;
+        }
         var workspace = Path.GetFullPath(args[0]);
         if (args.Length == 2 && args[1] == "--usage-insights-check")
         {

@@ -7,12 +7,15 @@ namespace Wardrobe.App;
 public partial class StatisticsView : UserControl
 {
     public event EventHandler? CloseRequested;
+    public event Action<string>? EditRequested;
     public StatisticsView(WardrobeStore store)
     {
-        InitializeComponent(); var items = store.GetAll(); var summary = WardrobeVisualStatistics.Compute(items);
+        InitializeComponent(); var items = store.GetAll().Where(i => i.Availability != Availability.Retired).ToArray();
+        var history = store.GetWearHistory();
+        var usage = WardrobeUsageInsights.ComputeUsageSummary(items, history); var summary = usage.Visual;
         TotalLabel.Text = $"{summary.Total} prendas"; EmptyNotice.Visibility = summary.Total == 0 ? Visibility.Visible : Visibility.Collapsed;
         var prices = items.Where(i => i.Price is not null).ToArray();
-        ValueLabel.Text = prices.Length == 0 ? "Sin precios registrados" : $"Valor registrado: {prices.Sum(i => i.Price):0.00} € · {prices.Length} de {items.Count} prendas con precio";
+        ValueLabel.Text = prices.Length == 0 ? "Sin precios registrados" : $"Valor registrado: {prices.Sum(i => i.Price):0.00} € · {prices.Length} de {items.Length} prendas con precio";
         var accent = (Brush)FindResource("AccentBrush");
         CategoryBars.ItemsSource = summary.Categories.OrderByDescending(p => p.Value).ThenBy(p => p.Key).Select(p => new StatisticBar(p.Key, p.Value, summary.Total, accent));
         BrandBars.ItemsSource = summary.Brands.OrderByDescending(p => p.Value).ThenBy(p => p.Key).Select(p => new StatisticBar(p.Key, p.Value, summary.Total, accent));
@@ -23,13 +26,35 @@ public partial class StatisticsView : UserControl
         }).ToList();
         if (summary.UnknownColors > 0) colors.Add(new("Color sin identificar", summary.UnknownColors, summary.Total, (Brush)FindResource("MutedBrush")));
         ColorBars.ItemsSource = colors;
-        var history = store.GetWearHistory();
-        WearRows.ItemsSource = items.Select(i =>
+        UnusedLabel.Text = $"{usage.UnusedItemIds.Count} prendas sin usos registrados";
+        var byId = items.ToDictionary(i => i.Id);
+        MostUsedRows.ItemsSource = usage.MostUsed.Take(3).Select(u => new { Title = ItemRow.TitleFor(byId[u.ItemId]), Detail = $"{u.Stats.Count} usos registrados · último: {u.Stats.LastWorn:dd/MM/yyyy}" }).ToArray();
+        UnusedRows.ItemsSource = usage.UnusedItemIds.Take(3).Select(id => new { Title = ItemRow.TitleFor(byId[id]), Detail = "Sin usos registrados · coste por uso desconocido" }).ToArray();
+        MoreUnused.Visibility = usage.UnusedItemIds.Count > 3 ? Visibility.Visible : Visibility.Collapsed;
+        MoreUnused.Click += (_, _) => { UnusedRows.ItemsSource = usage.UnusedItemIds.Select(id => new { Title = ItemRow.TitleFor(byId[id]), Detail = "Sin usos registrados · coste por uso desconocido" }).ToArray(); MoreUnused.Visibility = Visibility.Collapsed; };
+        MoreUsed.Visibility = usage.MostUsed.Count > 3 ? Visibility.Visible : Visibility.Collapsed;
+        MoreUsed.Click += (_, _) => { MostUsedRows.ItemsSource = usage.MostUsed.Select(u => new { Title = ItemRow.TitleFor(byId[u.ItemId]), Detail = $"{u.Stats.Count} usos registrados · último: {u.Stats.LastWorn:dd/MM/yyyy}" }).ToArray(); MoreUsed.Visibility = Visibility.Collapsed; };
+        var queue = WardrobeUsageInsights.GetDataQualityQueue(items);
+        QualitySummary.Text = $"{queue.Count} prendas con datos por completar";
+        QualityAction.Visibility = queue.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        if (queue.FirstOrDefault() is { } next)
         {
-            var stats = WearStatistics.Calculate(i.Price, history.Where(h => h.ItemId == i.Id));
-            return new { Title = string.Join(" · ", new[] { i.Category, i.Brand, i.Model }.Where(s => !string.IsNullOrWhiteSpace(s))),
-                Detail = $"{stats.Count} usos · " + (stats.CostPerWear is decimal cost ? $"{cost:0.00} € por uso" : "Coste por uso pendiente de precio o usos") };
+            QualityFields.Text = ItemRow.TitleFor(byId[next.GarmentId]) + " · " + string.Join(" · ", next.MissingFields.Select(DesktopInsightLabels.Field));
+            QualityAction.Click += (_, _) => EditRequested?.Invoke(next.GarmentId);
+        }
+        var costRows = usage.CostPerWearItems
+            .Concat(usage.MostUsed.Where(u => u.Stats.CostPerWear is null))
+            .Concat(usage.UnusedItemIds.Select(id => new ItemUsageEntry(id, new WearStats(0, null, null))))
+            .Select(u =>
+        {
+            var item = byId[u.ItemId]; var stats = u.Stats;
+            var countLabel = stats.Count switch { 0 => "Sin usos registrados", 1 => "1 uso registrado", _ => $"{stats.Count} usos registrados" };
+            return new { Title = ItemRow.TitleFor(item),
+                Detail = countLabel + " · " + (stats.CostPerWear is decimal cost ? $"{cost:0.00} € por uso" : "Coste por uso desconocido: falta precio o usos") };
         }).ToArray();
+        WearRows.ItemsSource = costRows.Take(3).ToArray();
+        MoreCost.Visibility = costRows.Length > 3 ? Visibility.Visible : Visibility.Collapsed;
+        MoreCost.Click += (_, _) => { WearRows.ItemsSource = costRows; MoreCost.Visibility = Visibility.Collapsed; };
     }
     private void Close_Click(object sender, RoutedEventArgs e) => CloseRequested?.Invoke(this, EventArgs.Empty);
 }

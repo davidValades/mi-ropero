@@ -27,6 +27,12 @@ public partial class MainWindow : ISyncSetupController
 
     private void InitializeSynchronization()
     {
+        if (_sessionSecureRoot is not null)
+        {
+            _desktopTokenStore = new ProtectedDesktopTokenStore(Path.Combine(_sessionSecureRoot, "desktop-token.bin"));
+            RefreshSynchronizationState();
+            return; // Explicit offline session has no inherited API or credential configuration.
+        }
         var secureRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MiRopero");
         _desktopTokenStore = new ProtectedDesktopTokenStore(Path.Combine(secureRoot, "desktop-token.bin"));
         try
