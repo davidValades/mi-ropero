@@ -23,6 +23,7 @@ public partial class TodayView : UserControl, IDisposable
     private long _citySearchCycle;
     private Task? _catalogRefresh;
     private bool _catalogRefreshing;
+    private long _catalogInvalidation;
     public event Action<string>? ActionRequested;
     public event Action<TodayOutfitProposal>? ProposalRequested;
     public event Action<GapIdea, GapExample>? GapRequested;
@@ -41,13 +42,25 @@ public partial class TodayView : UserControl, IDisposable
     public Task CatalogChangedAsync()
     {
         if (_closed) return Task.CompletedTask;
+        _catalogInvalidation++;
         return _catalogRefresh ??= RefreshCatalogPresentationAsync();
     }
     private async Task RefreshCatalogPresentationAsync()
     {
         await Task.Yield();
         _catalogRefreshing = true;
-        try { await _weather.RefreshPresentationAsync(_lifetime.Token); if (!_closed) await RefreshAsync(); }
+        try
+        {
+            long observed;
+            do
+            {
+                // Requests before this pass coalesce; newer local catalog notifications
+                // received during calculation require one serialized trailing pass.
+                observed = _catalogInvalidation;
+                await _weather.RefreshPresentationAsync(_lifetime.Token);
+                if (!_closed) await RefreshAsync();
+            } while (!_closed && observed != _catalogInvalidation);
+        }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
         finally { _catalogRefreshing = false; _catalogRefresh = null; }
     }

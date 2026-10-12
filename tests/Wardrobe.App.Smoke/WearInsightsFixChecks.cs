@@ -15,6 +15,68 @@ internal static partial class Program
 {
     private static void RunWearInsightsFixChecks(string root, string data, string secure, Action<string, Action> check)
     {
+        check("UseDuringProposalCalculationQueuesOneLatestCatalogRefresh", () =>
+        {
+            var localRoot = Path.Combine(root, "catalog-concurrency");
+            var photos = Path.Combine(localRoot, "photos"); Directory.CreateDirectory(photos);
+            // Shared proposal service projects holds at system time; keep this isolated
+            // use/concurrency fixture current rather than creating an already-expired2024 hold.
+            var clock = new WearInsightsClock { Now = TimeProvider.System.GetUtcNow() };
+            var day = DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
+            var store = new WardrobeStore(Path.Combine(localRoot, "wardrobe.db"), clock); store.Initialize();
+            foreach (var item in new[] { TodayItem("T1", "Camisa", ColorFamily.Navy), TodayItem("T2", "Camisa", ColorFamily.Blue),
+                TodayItem("T3", "Camisa", ColorFamily.White), TodayItem("B", "Chino", ColorFamily.Beige), TodayItem("F", "Zapatos", ColorFamily.White) }) store.Save(item);
+            store.SaveOutfit("Primero", ["T1", "B", "F"]); store.SaveOutfit("Segundo", ["T2", "B", "F"]); store.SaveOutfit("Tercero", ["T3", "B", "F"]);
+            using var cache = new FileTodayWeatherStore(localRoot); var identity = new TodaySmokeIdentity();
+            var weather = new TodayWeatherCoordinator(identity, cache, new TodaySmokeClient(), new TodaySmokeEnvironment { Online = false }, clock);
+            TodayView? view = null; Task? second = null; Task? confirmedUse = null;
+            var armed = false; var reads = 0; var starts = 0; var concurrent = 0; var peak = 0;
+            Guid Profile()
+            {
+                if (armed && ++reads == 2)
+                {
+                    armed = false;
+                    // Real catalog Read has captured garments; the queued action runs at the
+                    // controller's actual Task.Yield during incremental proposal/gap calculation.
+                    confirmedUse = Dispatcher.CurrentDispatcher.InvokeAsync(() =>
+                    {
+                        Require(store.RecordWear("T1", day), "Confirm real local use while proposal calculation is deferred");
+                        second = view!.CatalogChangedAsync();
+                        for (var i = 0; i < 20; i++) Require(ReferenceEquals(second, view.CatalogChangedAsync()), "Pending invalidations share the same observed refresh task");
+                    }, DispatcherPriority.Normal).Task;
+                }
+                return identity.Id;
+            }
+            using var controller = new DesktopTodayController(new(store, Profile), weather, clock);
+            var native = new TodayView(controller, weather, new(new FakeDesktopLocation(), clock), store, photos, clock);
+            view = native;
+            var window = new Window { Content = native, ShowActivated = false, ShowInTaskbar = false, Left = -20000, Top = -20000, Width = 800, Height = 700 };
+            try
+            {
+                window.Show(); Pump(); native.ApplyPreferences(new(OutfitOccasion.Smart, PaletteIntent.Balanced));
+                AwaitToday(native.RefreshAsync()); Pump();
+                Require(controller.Proposals.Count == 3, $"Initial real catalog offers three complete proposals (actual {controller.Proposals.Count}, status {controller.Status})");
+                controller.Changed += () => { if (controller.IsBusy) { starts++; concurrent++; peak = Math.Max(peak, concurrent); } else concurrent--; };
+                // Requests queued before calculation coalesce into one pass.
+                var queued = native.CatalogChangedAsync();
+                Require(ReferenceEquals(queued, native.CatalogChangedAsync()), "Pre-computation requests share one task"); AwaitToday(queued);
+                Require(starts == 1 && peak == 1, "Pre-computation invalidations require only one calculation");
+                starts = concurrent = peak = 0; reads = 0; armed = true;
+                var first = native.CatalogChangedAsync(); AwaitToday(first);
+                Require(confirmedUse is not null && second is not null && ReferenceEquals(first, second), "Actual deferred use invalidates the active refresh without starting a parallel worker");
+                AwaitToday(confirmedUse!); AwaitToday(second!);
+                Require(starts == 2 && peak == 1 && !controller.IsBusy && controller.Status is null && controller.Proposals.Count == 2,
+                    $"Newer catalog gets exactly one serialized trailing calculation rather than a manual-update notice (starts {starts}, peak {peak}, busy {controller.IsBusy}, proposals {controller.Proposals.Count}, status {controller.Status})");
+                Require(controller.Proposals.All(p => !p.ItemIds.Contains("T1") && p.ItemIds.Contains("B") && p.ItemIds.Contains("F")) &&
+                    controller.Proposals.SelectMany(p => p.ItemIds).Where(id => id.StartsWith("T", StringComparison.Ordinal)).Distinct().Order().SequenceEqual(new[] { "T2", "T3" }),
+                    "Final proposals use the latest catalog and exclude the newly worn laundry garment");
+                Require(((TextBlock)native.FindName("LaundryTitle")).Text.StartsWith("1 prenda") && ((TextBlock)native.FindName("TodayStatus")).Text == "",
+                    "Hoy automatically shows latest laundry and clears stale manual-update status");
+                for (var i = 0; i < 10; i++) Pump();
+                Require(starts == 2 && concurrent == 0, "Settled refresh does not repeat work or spin without further invalidation");
+            }
+            finally { window.Close(); native.Dispose(); AwaitToday(weather.DisposeAsync().AsTask()); }
+        });
         check("PartialDesktopSessionsRejectBeforeAnyRootResolution", () =>
         {
             // NEVER instantiate a partial/default MainWindow for RED. Pure validation only.
