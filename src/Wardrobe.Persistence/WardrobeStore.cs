@@ -74,6 +74,16 @@ public sealed partial class WardrobeStore
         WriteItem(connection, transaction, item);
         var deletedAtUtc = GetDeletedAtUtc(connection, transaction, item.Id);
         var isDeleted = deletedAtUtc is not null;
+        var outstanding = LocalSyncJournal.GetPending(connection, transaction, includeAcknowledged: true);
+        // Metadata following usage must name the garment revision that usage
+        // will create. Keep the raw hold/availability; only its base advances.
+        var usagePending = outstanding.Any(p =>
+            p.Operation.Kind == SyncOperationKind.WearWithLaundry &&
+                CatalogSnapshotMapper.Deserialize<WearWithLaundrySnapshot>(p.Operation.PayloadJson).Wear.ItemId == item.Id ||
+            p.Operation.Kind == SyncOperationKind.UndoWear &&
+                CatalogSnapshotMapper.Deserialize<WearUndoSnapshot>(p.Operation.PayloadJson).ItemId == item.Id);
+        long? plannedVersion = usagePending
+            ? PlannedGarmentVersion(connection, transaction, item, outstanding, _timeProvider.GetUtcNow()) : null;
         AppendLocalMutation(
             connection,
             transaction,
@@ -81,7 +91,7 @@ public sealed partial class WardrobeStore
             item.Id,
             isDeleted ? SyncOperationKind.Delete : SyncOperationKind.Upsert,
             version => CatalogSnapshotMapper.Serialize(CatalogSnapshotMapper.ToGarment(item, isDeleted, deletedAtUtc, version)),
-            CatalogSnapshotMapper.PhotoRelativePaths(item));
+            CatalogSnapshotMapper.PhotoRelativePaths(item), plannedVersion);
 
         transaction.Commit();
     }
@@ -337,8 +347,10 @@ public sealed partial class WardrobeStore
         string entityId,
         SyncOperationKind kind,
         Func<long, string> payloadForVersion,
-        IReadOnlyList<string>? photoRelativePaths = null) =>
-        LocalSyncJournal.Append(connection, transaction, entityKind, entityId, kind, payloadForVersion, photoRelativePaths);
+        IReadOnlyList<string>? photoRelativePaths = null,
+        long? plannedBaseVersion = null) =>
+        LocalSyncJournal.Append(connection, transaction, entityKind, entityId, kind, payloadForVersion, photoRelativePaths,
+            plannedBaseVersion: plannedBaseVersion);
 
     private SqliteConnection OpenConnection()
     {

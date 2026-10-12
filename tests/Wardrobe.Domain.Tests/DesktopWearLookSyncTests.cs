@@ -561,6 +561,29 @@ public sealed class DesktopWearLookSyncTests
         Assert.DoesNotContain(store.GetPendingSyncOperations(), p => p.Operation.Kind is SyncOperationKind.Delete or SyncOperationKind.UndoWear);
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(7)]
+    public void RemoteReplacementCannotAuthorizeUndoOfPlannedOfflineReplacement(long remoteVersion)
+    {
+        var (store, _) = LocalSyncFixtures.CreateStore();
+        var day = new DateOnly(2026, 1, 1);
+        store.Save(ClothingItem.Create("W001", "Camisa"));
+        Assert.True(store.RecordWear("W001", day));
+        Assert.True(store.RemoveWear("W001", day));
+        Assert.True(store.RecordWear("W001", day));
+        var before = store.GetPendingSyncOperations().Select(p => p.Operation).ToArray();
+        store.ApplyRemoteSnapshot(new(1, new[] { new SyncChange(1, SyncEntityKind.Wear, "W001|2026-01-01",
+            SyncOperationKind.Upsert, remoteVersion, DateTimeOffset.UtcNow,
+            CatalogSnapshotMapper.Serialize(new WearSnapshot("W001", day, false, remoteVersion))) }));
+        Assert.False(store.CanUndoWear("W001", day));
+        Assert.False(store.RemoveWear("W001", day));
+        Assert.Single(store.GetWearHistory());
+        Assert.Equal(2, store.GetWearLooks(day, day).Count);
+        Assert.Equal(before, store.GetPendingSyncOperations().Select(p => p.Operation));
+    }
+
     [Fact]
     public void PendingUsageCannotReplaceRemoteUnavailableHoldBasedOnOlderTimestamp()
     {

@@ -370,9 +370,27 @@ public sealed partial class WardrobeStore
     {
         if (!HasWear(db, tx, id, day)) return false;
         if (source is not null) return source.IsCurrent && !source.IsUndone && source.RejectionDetail is null &&
-            LocalSyncJournal.GetEntityVersion(db, tx, SyncEntityKind.Wear, source.EntityId) == source.Version;
+            MatchesWearSourceVersion(db, tx, source);
         if (LoadItem(db, tx, id, true)?.Laundry is not null) return false;
         return !HasKnownWearLook(db, tx, id, day);
+    }
+
+    private static bool MatchesWearSourceVersion(SqliteConnection db, SqliteTransaction tx, UsageSource source)
+    {
+        var observedVersion = LocalSyncJournal.GetEntityVersion(db, tx, SyncEntityKind.Wear, source.EntityId);
+        if (source.ObservedRevision is not null) return observedVersion == source.Version;
+        // An unobserved source carries a planned base, not server authority.
+        // Its preceding unresolved wear/undo operations account for offline
+        // cycles and acknowledged prefixes whose revisions have not been pulled.
+        var unresolved = LocalSyncJournal.GetPending(db, tx, includeAcknowledged: true);
+        var preceding = 0;
+        foreach (var pending in unresolved)
+        {
+            if (pending.Operation.OperationId == source.OperationId)
+                return observedVersion + preceding == source.Envelope.Wear.Version;
+            if (pending.Operation.EntityKind == SyncEntityKind.Wear && pending.Operation.EntityId == source.EntityId) preceding++;
+        }
+        return false; // Neither a queued source nor observed proof authorizes undo.
     }
 
     private static bool HasKnownWearLook(SqliteConnection db, SqliteTransaction tx, string id, DateOnly day)
@@ -392,7 +410,6 @@ public sealed partial class WardrobeStore
         if (!CanUndoWear(db, tx, id, day, source)) return false;
         if (source is null) return null; // Only genuinely legacy wears use plain Delete.
         var version = LocalSyncJournal.GetEntityVersion(db, tx, SyncEntityKind.Wear, entity);
-        if (version != source.Version) return false;
         var operation = LocalSyncJournal.Append(db, tx, SyncEntityKind.Wear, entity, SyncOperationKind.UndoWear,
             _ => CatalogSnapshotMapper.Serialize(new WearUndoSnapshot(id, day, source.OperationId)), [],
             plannedBaseVersion: PlannedWearVersion(db, tx, entity, LocalSyncJournal.GetPending(db, tx, includeAcknowledged: true)), changedAtUtc: _timeProvider.GetUtcNow());
@@ -463,11 +480,19 @@ public sealed partial class WardrobeStore
     private static void UpdateUsageSourceFromRevision(SqliteConnection db, SqliteTransaction tx, SyncChange change)
     {
         if (change.EntityKind != SyncEntityKind.Wear) return;
-        foreach (var source in ReadSources(db, tx).Where(s => s.EntityId == change.EntityId))
+        var sources = ReadSources(db, tx).Where(s => s.EntityId == change.EntityId).ToArray();
+        for (var index = 0; index < sources.Length; index++)
         {
+            var source = sources[index];
             var ownWear = source.AcceptedRevision == change.ServerRevision;
             var ownUndo = source.UndoRevision == change.ServerRevision;
-            if (!ownWear && !ownUndo && change.EntityVersion <= source.Version) continue;
+            if (!ownWear && !ownUndo && change.EntityVersion <= source.Version)
+            {
+                // Older known local queue members may arrive before this planned
+                // source. A numerically small foreign revision is not that proof.
+                if (source.ObservedRevision is not null || sources.Take(index).Any(s =>
+                    s.AcceptedRevision == change.ServerRevision || s.UndoRevision == change.ServerRevision)) continue;
+            }
             using var command = db.CreateCommand();
             command.Transaction = tx;
             command.CommandText = "UPDATE wear_sources SET version = $version, observed_revision = $revision, is_current = $current, is_undone = $undone WHERE operation_id = $id";
@@ -489,7 +514,7 @@ public sealed partial class WardrobeStore
             if (operation.Kind == SyncOperationKind.WearWithLaundry)
             {
                 var source = sources.SingleOrDefault(s => s.OperationId == operation.OperationId);
-                if (source is null || !source.IsCurrent || source.RejectionDetail is not null) continue;
+                if (source is null || !source.IsCurrent || source.RejectionDetail is not null || !MatchesWearSourceVersion(db, tx, source)) continue;
                 var envelope = source.Envelope;
                 if (LocalSyncJournal.GetEntityVersion(db, tx, SyncEntityKind.Wear, operation.EntityId) <= operation.BaseVersion)
                     ApplyRemoteWear(db, tx, envelope.Wear, SyncOperationKind.Upsert);
@@ -506,7 +531,7 @@ public sealed partial class WardrobeStore
             {
                 var undo = CatalogSnapshotMapper.Deserialize<WearUndoSnapshot>(operation.PayloadJson);
                 var source = sources.SingleOrDefault(s => s.OperationId == undo.OriginalOperationId);
-                if (source is not { IsCurrent: true, IsUndone: true } || source.Version != LocalSyncJournal.GetEntityVersion(db, tx, SyncEntityKind.Wear, operation.EntityId)) continue;
+                if (source is not { IsCurrent: true, IsUndone: true } || !MatchesWearSourceVersion(db, tx, source)) continue;
                 ApplyRemoteWear(db, tx, new(undo.ItemId, undo.Date, true, source.Version), SyncOperationKind.Delete);
                 var item = LoadItem(db, tx, undo.ItemId, false);
                 if (item?.Availability != Availability.Laundry || item.Laundry?.SourceWearOperationId != undo.OriginalOperationId) continue;
