@@ -25,15 +25,37 @@ public static class LocalSyncJournal
                     operation_id TEXT PRIMARY KEY, entity_kind INTEGER NOT NULL, entity_id TEXT NOT NULL,
                     kind INTEGER NOT NULL, base_version INTEGER NOT NULL, client_changed_at TEXT NOT NULL,
                     payload_json TEXT NOT NULL, photo_paths_json TEXT NOT NULL, created_at TEXT NOT NULL,
-                    acknowledged_revision INTEGER NULL);
+                    acknowledged_revision INTEGER NULL, queue_order INTEGER NOT NULL DEFAULT 0);
                 CREATE TABLE IF NOT EXISTS sync_entity_versions (
                     entity_kind INTEGER NOT NULL, entity_id TEXT NOT NULL, version INTEGER NOT NULL,
                     PRIMARY KEY (entity_kind, entity_id));
                 CREATE TABLE IF NOT EXISTS sync_conflicts (
                     server_revision INTEGER PRIMARY KEY, entity_kind INTEGER NOT NULL, entity_id TEXT NOT NULL,
                     replaced_payload_json TEXT NOT NULL, recorded_at TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS usage_receipts (
+                    operation_id TEXT PRIMARY KEY, status INTEGER NOT NULL,
+                    server_revision INTEGER NOT NULL, detail TEXT NULL);
                 """;
             command.ExecuteNonQuery();
+        }
+
+        using (var inspect = connection.CreateCommand())
+        {
+            inspect.Transaction = transaction;
+            inspect.CommandText = "SELECT COUNT(*) FROM pragma_table_info('sync_outbox') WHERE name = 'queue_order'";
+            if ((long)inspect.ExecuteScalar()! == 0)
+            {
+                using var upgrade = connection.CreateCommand();
+                upgrade.Transaction = transaction;
+                // Retain the legacy queue's established order; future appends have
+                // durable sequence numbers independent of clock/GUID ordering.
+                upgrade.CommandText = """
+                    ALTER TABLE sync_outbox ADD COLUMN queue_order INTEGER NOT NULL DEFAULT 0;
+                    WITH ordered AS (SELECT operation_id, ROW_NUMBER() OVER(ORDER BY created_at, operation_id) AS position FROM sync_outbox)
+                    UPDATE sync_outbox SET queue_order = (SELECT position FROM ordered WHERE ordered.operation_id = sync_outbox.operation_id);
+                    """;
+                upgrade.ExecuteNonQuery();
+            }
         }
 
         using (var state = connection.CreateCommand())
@@ -75,16 +97,20 @@ public static class LocalSyncJournal
         return new LocalSyncState(deviceId, cursor, completedAt, entityVersions);
     }
 
-    public static IReadOnlyList<PendingSyncOperation> GetPending(SqliteConnection connection, SqliteTransaction? transaction = null)
+    public static IReadOnlyList<PendingSyncOperation> GetPending(SqliteConnection connection, SqliteTransaction? transaction = null,
+        bool includeAcknowledged = false)
     {
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = """
             SELECT operation_id, entity_kind, entity_id, kind, base_version, client_changed_at, payload_json, photo_paths_json
             FROM sync_outbox
-            WHERE acknowledged_revision IS NULL
-            ORDER BY created_at, operation_id;
+            WHERE ($include = 1 OR acknowledged_revision IS NULL)
+              AND NOT EXISTS(SELECT 1 FROM usage_receipts r WHERE r.operation_id = sync_outbox.operation_id
+                AND r.status = 2 AND sync_outbox.kind IN (3,4))
+            ORDER BY queue_order, rowid;
             """;
+        AddParameter(command, "$include", includeAcknowledged ? 1 : 0);
         using var reader = command.ExecuteReader();
         var pending = new List<PendingSyncOperation>();
         while (reader.Read())
@@ -134,15 +160,19 @@ public static class LocalSyncJournal
         string entityId,
         SyncOperationKind kind,
         Func<long, string> payloadForVersion,
-        IReadOnlyList<string>? photoRelativePaths)
+        IReadOnlyList<string>? photoRelativePaths,
+        Guid? operationId = null,
+        long? plannedBaseVersion = null,
+        DateTimeOffset? changedAtUtc = null,
+        Guid? beforeOperationId = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(entityId);
         ArgumentNullException.ThrowIfNull(payloadForVersion);
 
-        var baseVersion = GetEntityVersion(connection, transaction, entityKind, entityId);
-        var timestamp = DateTimeOffset.UtcNow;
+        var baseVersion = plannedBaseVersion ?? GetEntityVersion(connection, transaction, entityKind, entityId);
+        var timestamp = changedAtUtc ?? DateTimeOffset.UtcNow;
         var operation = new SyncOperation(
-            Guid.NewGuid(),
+            operationId ?? Guid.NewGuid(),
             GetDeviceId(connection, transaction),
             entityKind,
             entityId,
@@ -161,10 +191,10 @@ public static class LocalSyncJournal
         command.CommandText = """
             INSERT INTO sync_outbox(
                 operation_id, entity_kind, entity_id, kind, base_version, client_changed_at,
-                payload_json, photo_paths_json, created_at, acknowledged_revision)
+                payload_json, photo_paths_json, created_at, acknowledged_revision, queue_order)
             VALUES (
                 $operation_id, $entity_kind, $entity_id, $kind, $base_version, $client_changed_at,
-                $payload_json, $photo_paths_json, $created_at, NULL);
+                $payload_json, $photo_paths_json, $created_at, NULL, (SELECT COALESCE(MAX(queue_order), 0) + 1 FROM sync_outbox));
             """;
         AddParameter(command, "$operation_id", operation.OperationId.ToString("D"));
         AddParameter(command, "$entity_kind", (int)operation.EntityKind);
@@ -176,6 +206,25 @@ public static class LocalSyncJournal
         AddParameter(command, "$photo_paths_json", JsonSerializer.Serialize(paths, CatalogSnapshotMapper.JsonOptions));
         AddParameter(command, "$created_at", FormatTimestamp(timestamp));
         command.ExecuteNonQuery();
+        if (beforeOperationId is { } before)
+        {
+            using var position = connection.CreateCommand();
+            position.Transaction = transaction;
+            position.CommandText = "SELECT queue_order FROM sync_outbox WHERE operation_id = $before AND acknowledged_revision IS NULL";
+            AddParameter(position, "$before", before.ToString("D"));
+            if (position.ExecuteScalar() is long order)
+            {
+                using var move = connection.CreateCommand();
+                move.Transaction = transaction;
+                move.CommandText = """
+                    UPDATE sync_outbox SET queue_order = queue_order + 1 WHERE queue_order >= $order AND operation_id != $id;
+                    UPDATE sync_outbox SET queue_order = $order WHERE operation_id = $id;
+                    """;
+                AddParameter(move, "$order", order);
+                AddParameter(move, "$id", operation.OperationId.ToString("D"));
+                move.ExecuteNonQuery();
+            }
+        }
         return operation;
     }
 
@@ -217,12 +266,22 @@ public static class LocalSyncJournal
         if (operations.Any(operation => operation.AcknowledgedRevision is long revision && revision > change.ServerRevision))
             return;
 
-        var replaced = operations
-            .Where(operation => operation.AcknowledgedRevision is null)
-            .OrderByDescending(operation => operation.CreatedAtUtc)
-            .ThenByDescending(operation => operation.OperationId)
-            .FirstOrDefault();
+        var replaced = operations.LastOrDefault(operation => operation.AcknowledgedRevision is null);
         if (replaced is null) return;
+
+        // Usage envelopes are indivisible and carry undo provenance. A remote wear
+        // cannot turn one member into a generic, restorable conflict or remove it.
+        using (var usage = connection.CreateCommand())
+        {
+            usage.Transaction = transaction;
+            usage.CommandText = """
+                SELECT COUNT(*) FROM sync_outbox
+                WHERE entity_kind = $kind AND entity_id = $id AND kind IN (3,4);
+                """;
+            AddParameter(usage, "$kind", (int)change.EntityKind);
+            AddParameter(usage, "$id", change.EntityId);
+            if ((long)usage.ExecuteScalar()! > 0) return;
+        }
 
         using (var conflict = connection.CreateCommand())
         {
@@ -305,7 +364,7 @@ public static class LocalSyncJournal
         command.ExecuteNonQuery();
     }
 
-    private static long GetEntityVersion(
+    internal static long GetEntityVersion(
         SqliteConnection connection,
         SqliteTransaction transaction,
         SyncEntityKind entityKind,
@@ -340,7 +399,7 @@ public static class LocalSyncJournal
             SELECT operation_id, payload_json, created_at, acknowledged_revision
             FROM sync_outbox
             WHERE entity_kind = $entity_kind AND entity_id = $entity_id
-            ORDER BY created_at, operation_id;
+            ORDER BY queue_order, rowid;
             """;
         AddParameter(command, "$entity_kind", (int)entityKind);
         AddParameter(command, "$entity_id", entityId);

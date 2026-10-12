@@ -131,7 +131,7 @@ public sealed class DesktopLaundrySyncTests
         private readonly string _path;
         public WardrobeStore Store { get; }
         public Guid Device => Store.GetLocalSyncState().DeviceId;
-        public Fixture() { _path = Path.Combine(_root.FullName, "wardrobe.db"); Store = new(_path); Store.Initialize(); }
+        public Fixture() { _path = Path.Combine(_root.FullName, "wardrobe.db"); Store = new(_path, new HoldClock()); Store.Initialize(); }
         public DesktopSyncCoordinator Coordinator(ICloudWardrobeClient cloud) => new(Store, cloud,
             new LocalPhotoProvider(_root.FullName), new RemoteChangeApplier(Store), TimeProvider.System);
         public void Enqueue(SyncOperation operation, int ordinal)
@@ -153,5 +153,11 @@ public sealed class DesktopLaundrySyncTests
             command.ExecuteNonQuery();
         }
         public void Dispose() => _root.Delete(true);
+    }
+
+    private sealed class HoldClock : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => Now;
+        public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
     }
 }

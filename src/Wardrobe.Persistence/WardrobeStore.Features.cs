@@ -97,34 +97,22 @@ public sealed partial class WardrobeStore
 
     public bool RecordWear(string itemId, DateOnly day)
     {
-        if (day > DateOnly.FromDateTime(DateTime.Today)) throw new ArgumentException("No se pueden registrar usos futuros.");
         using var connection = OpenConnection();
         using var transaction = connection.BeginTransaction();
-        using var command = connection.CreateCommand();
-        command.Transaction = transaction;
-        command.CommandText = """
-            INSERT OR IGNORE INTO wear_history(item_id, worn_date)
-            SELECT id, $date FROM clothing_items WHERE id = $id AND deleted_at IS NULL AND availability = 0;
-            """;
-        command.Parameters.AddWithValue("$id", itemId);
-        command.Parameters.AddWithValue("$date", day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
-        if (command.ExecuteNonQuery() == 0) return false;
-        var wear = new WearEntry(itemId, day);
-        AppendLocalMutation(
-            connection,
-            transaction,
-            SyncEntityKind.Wear,
-            WearEntityId(wear),
-            SyncOperationKind.Upsert,
-            version => CatalogSnapshotMapper.Serialize(CatalogSnapshotMapper.ToWear(wear, false, version)));
+        var count = RecordUsage(connection, transaction, [itemId], day, null, null, false);
         transaction.Commit();
-        return true;
+        return count > 0;
     }
 
     public bool RemoveWear(string itemId, DateOnly day)
     {
         using var connection = OpenConnection();
         using var transaction = connection.BeginTransaction();
+        if (TryRemoveUsage(connection, transaction, itemId, day) is { } removed)
+        {
+            transaction.Commit();
+            return removed;
+        }
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = "DELETE FROM wear_history WHERE item_id = $id AND worn_date = $date;";
@@ -145,50 +133,11 @@ public sealed partial class WardrobeStore
 
     public int RecordOutfitWear(string outfitId, DateOnly day)
     {
-        if (day > DateOnly.FromDateTime(DateTime.Today)) throw new ArgumentException("No se pueden registrar usos futuros.");
         using var connection = OpenConnection();
         using var transaction = connection.BeginTransaction();
-        using (var check = connection.CreateCommand())
-        {
-            check.Transaction = transaction;
-            check.CommandText = """
-                SELECT COUNT(*), COALESCE(SUM(CASE WHEN c.deleted_at IS NULL AND c.availability = 0 THEN 1 ELSE 0 END),0)
-                FROM outfit_items oi JOIN clothing_items c ON c.id = oi.item_id WHERE oi.outfit_id = $id;
-                """;
-            check.Parameters.AddWithValue("$id", outfitId);
-            using var reader = check.ExecuteReader();
-            reader.Read();
-            if (reader.GetInt32(0) == 0 || reader.GetInt32(0) != reader.GetInt32(1))
-                throw new InvalidOperationException("El conjunto no existe o tiene prendas no disponibles.");
-        }
-        var worn = new List<WearEntry>();
-        using (var items = connection.CreateCommand())
-        {
-            items.Transaction = transaction;
-            items.CommandText = "SELECT item_id FROM outfit_items WHERE outfit_id = $id ORDER BY position;";
-            items.Parameters.AddWithValue("$id", outfitId);
-            using var rows = items.ExecuteReader();
-            while (rows.Read()) worn.Add(new WearEntry(rows.GetString(0), day));
-        }
-
-        var count = 0;
-        foreach (var wear in worn)
-        {
-            using var command = connection.CreateCommand();
-            command.Transaction = transaction;
-            command.CommandText = "INSERT OR IGNORE INTO wear_history(item_id,worn_date) VALUES ($id,$date);";
-            command.Parameters.AddWithValue("$id", wear.ItemId);
-            command.Parameters.AddWithValue("$date", wear.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
-            if (command.ExecuteNonQuery() == 0) continue;
-            count++;
-            AppendLocalMutation(
-                connection,
-                transaction,
-                SyncEntityKind.Wear,
-                WearEntityId(wear),
-                SyncOperationKind.Upsert,
-                version => CatalogSnapshotMapper.Serialize(CatalogSnapshotMapper.ToWear(wear, false, version)));
-        }
+        var outfit = LoadOutfit(connection, transaction, outfitId)
+            ?? throw new InvalidOperationException("El conjunto no existe.");
+        var count = RecordUsage(connection, transaction, outfit.ItemIds, day, outfit.Id, outfit.Name, true);
         transaction.Commit();
         return count;
     }
@@ -338,6 +287,7 @@ public sealed partial class WardrobeStore
         var latestPending = LocalSyncJournal.GetPending(connection, transaction)
             .GroupBy(entry => (entry.Operation.EntityKind, entry.Operation.EntityId))
             .ToDictionary(group => group.Key, group => group.Last().Operation);
+        var usageSources = ReadSources(connection, transaction);
         void AppendSnapshotMutation(SqliteConnection db, SqliteTransaction tx, SyncEntityKind entityKind,
             string entityId, SyncOperationKind kind, Func<long, string> payloadForVersion, IReadOnlyList<string>? photos = null)
         {
@@ -347,6 +297,9 @@ public sealed partial class WardrobeStore
         }
         foreach (var item in LoadAllItems(connection, transaction))
         {
+            // Usage already owns these optimistic changes. Exporting its raw hold
+            // as metadata would invent a hold, reorder prerequisites and lose the look.
+            if (usageSources.Any(s => s.Envelope.Wear.ItemId == item.Id)) continue;
             var deletedAtUtc = GetDeletedAtUtc(connection, transaction, item.Id);
             var isDeleted = deletedAtUtc is not null;
             AppendSnapshotMutation(
@@ -413,6 +366,7 @@ public sealed partial class WardrobeStore
             }
             foreach (var wear in entries)
             {
+                if (usageSources.Any(s => s.EntityId == WearEntityId(wear))) continue;
                 AppendSnapshotMutation(
                     connection,
                     transaction,
@@ -475,6 +429,16 @@ public sealed partial class WardrobeStore
         using var transaction = connection.BeginTransaction();
         var conflict = LocalSyncJournal.GetConflict(connection, transaction, serverRevision);
         if (conflict is null) return false;
+        if (conflict.EntityKind == SyncEntityKind.WearLook) return false;
+        if (conflict.EntityKind == SyncEntityKind.Wear)
+        {
+            // New usage is resolved through its original envelope/receipt, never
+            // through an opaque legacy conflict payload that could resurrect it.
+            if (ReadSources(connection, transaction).Any(s => s.EntityId == conflict.EntityId)) return false;
+            var wear = CatalogSnapshotMapper.Deserialize<WearSnapshot>(conflict.ReplacedPayloadJson);
+            if (string.IsNullOrWhiteSpace(wear.ItemId) || HasKnownWearLook(connection, transaction, wear.ItemId, wear.Date) ||
+                LoadItem(connection, transaction, wear.ItemId, true)?.Laundry is not null) return false;
+        }
 
         switch (conflict.EntityKind)
         {
@@ -561,6 +525,9 @@ public sealed partial class WardrobeStore
     {
         switch (change.EntityKind)
         {
+            case SyncEntityKind.WearLook:
+                ApplyRemoteWearLook(connection, transaction, change);
+                return;
             case SyncEntityKind.Garment:
             {
                 var snapshot = CatalogSnapshotMapper.Deserialize<GarmentSnapshot>(change.PayloadJson);

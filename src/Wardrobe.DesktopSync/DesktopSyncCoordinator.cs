@@ -30,10 +30,17 @@ public sealed class DesktopSyncCoordinator
     public async Task<DesktopSyncResult> SynchronizeAsync(CancellationToken cancellationToken, IProgress<MigrationProgress>? progress = null)
     {
         var pending = _store.GetPendingSyncOperations();
-        if (pending.Any(p => p.Operation.Kind is SyncOperationKind.WearWithLaundry or SyncOperationKind.SetLaundryAvailability) &&
-            (await _client.GetCapabilitiesAsync(cancellationToken)).OutfitLaundryProtocol < 1)
-            return new(_store.GetLocalSyncState().Cursor, pending.Count, null,
-                ["Actualiza la conexión para sincronizar el lavado; tus cambios locales siguen guardados."]);
+        if (pending.Any(p => p.Operation.Kind is SyncOperationKind.WearWithLaundry or SyncOperationKind.SetLaundryAvailability or SyncOperationKind.UndoWear))
+        {
+            var capabilities = await _client.GetCapabilitiesAsync(cancellationToken);
+            var hasLook = pending.Any(p => p.Operation.Kind == SyncOperationKind.WearWithLaundry &&
+                JsonSerializer.Deserialize<WearWithLaundrySnapshot>(p.Operation.PayloadJson, JsonSerializerOptions.Web)?.Look is not null);
+            if (pending.Any(p => p.Operation.Kind is SyncOperationKind.WearWithLaundry or SyncOperationKind.SetLaundryAvailability) && capabilities.OutfitLaundryProtocol < 1 ||
+                hasLook && capabilities.WearLookProtocol < 1 ||
+                pending.Any(p => p.Operation.Kind == SyncOperationKind.UndoWear) && capabilities.WearUndoProtocol < 1)
+                return new(_store.GetLocalSyncState().Cursor, pending.Count, null,
+                    ["Actualiza la conexión para sincronizar los usos y el lavado; tus cambios locales siguen guardados."]);
+        }
         var prepared = new List<SyncOperation>();
         var receipts = new List<SyncOperationReceipt>();
         var uploaded = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -87,7 +94,8 @@ public sealed class DesktopSyncCoordinator
         var pull = await _client.PullAsync(_store.GetLocalSyncState().Cursor, cancellationToken);
         await _remoteApplier.ApplyPullAsync(pull, cancellationToken);
         var state = _store.GetLocalSyncState();
-        var errors = receipts
+        var reported = receipts.Select(r => r.OperationId).ToHashSet();
+        var errors = receipts.Concat(_store.GetUsageSyncRejections().Where(r => !reported.Contains(r.OperationId)))
             .Where(receipt => receipt.Status == SyncApplyStatus.Rejected)
             .Select(receipt => receipt.Detail ?? "Una modificación local necesita revisión antes de sincronizarse.")
             .ToArray();
@@ -116,7 +124,11 @@ public sealed class DesktopSyncCoordinator
                 var next = JsonSerializer.Deserialize<WearWithLaundrySnapshot>(pending[index].Operation.PayloadJson, JsonSerializerOptions.Web);
                 if (next?.GroupId != payload.GroupId) break;
                 if (next.GroupOperationIds is null || payload.GroupOperationIds is null ||
-                    !next.GroupOperationIds.SequenceEqual(payload.GroupOperationIds))
+                    !next.GroupOperationIds.SequenceEqual(payload.GroupOperationIds) ||
+                    next.StartedAtUtc != payload.StartedAtUtc || next.AvailableAtUtc != payload.AvailableAtUtc ||
+                    next.Wear.Date != payload.Wear.Date ||
+                    !JsonElement.DeepEquals(JsonSerializer.SerializeToElement(next.Look, JsonSerializerOptions.Web),
+                        JsonSerializer.SerializeToElement(payload.Look, JsonSerializerOptions.Web)))
                     throw new InvalidOperationException("El grupo de lavado necesita revisión; los datos locales se conservan.");
                 members.Add(pending[index++]);
             }

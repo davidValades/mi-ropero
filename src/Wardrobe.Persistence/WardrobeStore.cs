@@ -8,13 +8,15 @@ namespace Wardrobe.Persistence;
 public sealed partial class WardrobeStore
 {
     private readonly string _databasePath;
+    private readonly TimeProvider _timeProvider;
 
-    public WardrobeStore(string databasePath)
+    public WardrobeStore(string databasePath, TimeProvider? timeProvider = null)
     {
         if (string.IsNullOrWhiteSpace(databasePath))
             throw new ArgumentException("La ruta de la base de datos es obligatoria.", nameof(databasePath));
 
         _databasePath = databasePath;
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     public void Initialize()
@@ -52,6 +54,7 @@ public sealed partial class WardrobeStore
         command.ExecuteNonQuery();
         InitializeFeatures(connection);
         LocalSyncJournal.Initialize(connection);
+        InitializeWearLooks(connection);
     }
 
     public void Save(ClothingItem item)
@@ -179,6 +182,7 @@ public sealed partial class WardrobeStore
         var item = ReadItem(reader);
         reader.Close();
         LoadPhotos(connection, item);
+        item.Availability = LaundryPolicy.EffectiveAvailability(item.Availability, item.Laundry, _timeProvider.GetUtcNow());
         return item;
     }
 
@@ -192,7 +196,12 @@ public sealed partial class WardrobeStore
         var items = new List<ClothingItem>();
         while (reader.Read()) items.Add(ReadItem(reader));
         reader.Close();
-        foreach (var item in items) LoadPhotos(connection, item);
+        var now = _timeProvider.GetUtcNow();
+        foreach (var item in items)
+        {
+            LoadPhotos(connection, item);
+            item.Availability = LaundryPolicy.EffectiveAvailability(item.Availability, item.Laundry, now);
+        }
         return items;
     }
 
@@ -257,7 +266,8 @@ public sealed partial class WardrobeStore
         using var connection = OpenConnection();
         using var transaction = connection.BeginTransaction();
         var pending = LocalSyncJournal.GetPending(connection, transaction).SingleOrDefault(candidate => candidate.Operation.OperationId == receipt.OperationId);
-        if (pending is null || pending.Operation.Kind is SyncOperationKind.WearWithLaundry or SyncOperationKind.SetLaundryAvailability ||
+        if (pending is null || pending.Operation.EntityKind == SyncEntityKind.WearLook ||
+            pending.Operation.Kind is SyncOperationKind.WearWithLaundry or SyncOperationKind.UndoWear or SyncOperationKind.SetLaundryAvailability ||
             pending.Operation.DeviceId == Guid.Empty ||
             !Enum.IsDefined(pending.Operation.EntityKind) || !Enum.IsDefined(pending.Operation.Kind) ||
             string.IsNullOrWhiteSpace(pending.Operation.EntityId) || pending.Operation.BaseVersion < 0)
@@ -284,7 +294,10 @@ public sealed partial class WardrobeStore
         ArgumentNullException.ThrowIfNull(receipts);
         using var connection = OpenConnection();
         using var transaction = connection.BeginTransaction();
-        LocalSyncJournal.MarkAcknowledged(connection, transaction, receipts);
+        var received = receipts.ToArray();
+        LaundryReceiptValidation.EnsureCompleteGroups(LocalSyncJournal.GetPending(connection, transaction).Select(p => p.Operation).ToArray(), received);
+        RecordUsageReceipts(connection, transaction, received);
+        LocalSyncJournal.MarkAcknowledged(connection, transaction, received);
         transaction.Commit();
     }
 
@@ -304,6 +317,7 @@ public sealed partial class WardrobeStore
         foreach (var change in pull.Changes.OrderBy(change => change.ServerRevision))
         {
             if (change.ServerRevision <= appliedCursor) continue;
+            UpdateUsageSourceFromRevision(connection, transaction, change);
             LocalSyncJournal.ResolveIncomingChange(connection, transaction, change);
             ApplyRemoteChange(connection, transaction, change);
             LocalSyncJournal.SetEntityVersion(connection, transaction, change.EntityKind, change.EntityId, change.EntityVersion);
@@ -312,6 +326,7 @@ public sealed partial class WardrobeStore
         }
 
         LocalSyncJournal.SetCursor(connection, transaction, pull.Cursor);
+        ProjectPendingUsage(connection, transaction);
         transaction.Commit();
     }
 

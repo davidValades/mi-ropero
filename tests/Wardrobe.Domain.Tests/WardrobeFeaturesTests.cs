@@ -36,13 +36,16 @@ public sealed class WardrobeFeaturesTests
     [Fact]
     public void WearIsUniquePerDayAndCanBeUndone()
     {
-        var (store, _) = CreateStore();
+        var (_, root) = CreateStore();
+        var clock = new DesktopWearLookSyncTests.UsageClock();
+        var store = new WardrobeStore(Path.Combine(root, "wardrobe.db"), clock);
         var item = ClothingItem.Create("W901", "Camisa");
         item.Price = 60m;
         store.Save(item);
         var day = new DateOnly(2026, 1, 5);
         Assert.True(store.RecordWear(item.Id, day));
         Assert.False(store.RecordWear(item.Id, day));
+        clock.Advance(TimeSpan.FromHours(96));
         store.RecordWear(item.Id, day.AddDays(1));
         var stats = store.GetWearStats(item);
         Assert.Equal(2, stats.Count);
