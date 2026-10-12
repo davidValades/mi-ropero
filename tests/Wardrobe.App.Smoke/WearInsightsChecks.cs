@@ -45,6 +45,7 @@ internal static partial class Program
         }
         try
         {
+            RunWearInsightsFixChecks(root, data, secure, Check);
             Check("HistoryInvalidatesDesktopTodayFingerprint", () =>
             {
                 var catalog = new DesktopTodayCatalog(store, () => Guid.Parse("10000000-0000-0000-0000-000000000001"));

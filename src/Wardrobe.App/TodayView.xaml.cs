@@ -21,6 +21,8 @@ public partial class TodayView : UserControl, IDisposable
     private bool _closed, _ready, _weatherAction;
     private long _weatherActionCycle;
     private long _citySearchCycle;
+    private Task? _catalogRefresh;
+    private bool _catalogRefreshing;
     public event Action<string>? ActionRequested;
     public event Action<TodayOutfitProposal>? ProposalRequested;
     public event Action<GapIdea, GapExample>? GapRequested;
@@ -36,11 +38,18 @@ public partial class TodayView : UserControl, IDisposable
         RenderWeather(); RenderIdeas();
     }
     public async Task EnterAsync() => await WeatherAction(() => _weather.EnterAsync(_lifetime.Token));
-    public async Task CatalogChangedAsync()
+    public Task CatalogChangedAsync()
     {
-        if (_closed) return;
+        if (_closed) return Task.CompletedTask;
+        return _catalogRefresh ??= RefreshCatalogPresentationAsync();
+    }
+    private async Task RefreshCatalogPresentationAsync()
+    {
+        await Task.Yield();
+        _catalogRefreshing = true;
         try { await _weather.RefreshPresentationAsync(_lifetime.Token); if (!_closed) await RefreshAsync(); }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+        finally { _catalogRefreshing = false; _catalogRefresh = null; }
     }
     public void ApplyPreferences(DesktopPreferences preferences) => TodayOccasion.SelectedValue = preferences.Occasion;
     public async Task RefreshAsync()
@@ -55,7 +64,7 @@ public partial class TodayView : UserControl, IDisposable
     {
         if (_closed) return;
         if (!Dispatcher.CheckAccess()) { _ = Dispatcher.BeginInvoke(WeatherChanged); return; }
-        RenderWeather(); if (!_weather.Display.IsBusy && !_weatherAction) await RefreshAsync();
+        RenderWeather(); if (!_weather.Display.IsBusy && !_weatherAction && !_catalogRefreshing) await RefreshAsync();
     }
     private void RenderWeather()
     {

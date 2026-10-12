@@ -35,8 +35,7 @@ public partial class MainWindow : Window
     public MainWindow(string? dataRoot, string? secureRoot, TimeProvider clock,
         Func<WardrobeStore, string, TimeProvider, TodayView>? todayFactory)
     {
-        if (dataRoot is not null && (secureRoot is null || todayFactory is null))
-            throw new ArgumentException("La sesión local requiere almacenamiento seguro y presentación explícitos.");
+        ValidateSessionArguments(dataRoot, secureRoot, clock, todayFactory);
         _clock = clock; _sessionSecureRoot = secureRoot; _todayFactory = todayFactory;
         InitializeComponent();
 
@@ -64,6 +63,15 @@ public partial class MainWindow : Window
         StatusText.Text = "Catálogo listo. Las fotos existentes se conservan sin cambios.";
     }
 
+    // Pure validation: no path discovery, file access, credentials or factory invocation.
+    internal static void ValidateSessionArguments(string? dataRoot, string? secureRoot, TimeProvider? clock,
+        Func<WardrobeStore, string, TimeProvider, TodayView>? todayFactory)
+    {
+        if (dataRoot is null && secureRoot is null && todayFactory is null && ReferenceEquals(clock, TimeProvider.System)) return;
+        if (string.IsNullOrWhiteSpace(dataRoot) || string.IsNullOrWhiteSpace(secureRoot) || clock is null || todayFactory is null)
+            throw new ArgumentException("Usa la sesión predeterminada completa o indica todas las dependencias de la sesión local.");
+    }
+
     private void Window_Loaded(object sender, RoutedEventArgs e)
     {
         try
@@ -75,7 +83,7 @@ public partial class MainWindow : Window
         Today_Click(this, e);
     }
 
-    private void LoadCatalog()
+    private void LoadCatalog(bool refreshToday = true)
     {
         _allRows.Clear();
         _favoriteIds = _store.GetFavoriteItemIds();
@@ -86,7 +94,8 @@ public partial class MainWindow : Window
         RefreshFamilies();
         ApplyFilters(retainEdited: true);
         CatalogSummary.Text = $"{_allRows.Count} prendas · datos y fotos guardados en local";
-        if (_todayView is not null) _ = _todayView.CatalogChangedAsync();
+        ScheduleForegroundAvailability();
+        if (refreshToday && _todayView is not null) RefreshTodayCatalogFromEvent();
     }
 
     private void ApplyFilters(bool retainEdited = false)

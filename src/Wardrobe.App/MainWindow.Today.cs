@@ -17,25 +17,55 @@ public partial class MainWindow
     private OpenMeteoWeatherClient? _todayWeatherClient;
     private bool _todayOpen;
     private System.Windows.Threading.DispatcherTimer? _todayTimer;
+    private ForegroundUsageRefresh? _foregroundRefresh;
+    private bool _foregroundClosed;
     private void InitializeTodayNavigation()
     {
+        _foregroundRefresh = new(_clock, () => !_foregroundClosed && !_editorOpen && !_editorBusy && !_mediaBusy,
+            RefreshForegroundPresentationAsync, ReportForegroundFailure);
+        ScheduleForegroundAvailability();
         _todayTimer = new(TimeSpan.FromMinutes(1), System.Windows.Threading.DispatcherPriority.Background,
             (_, _) => { if (IsActive) RefreshForegroundUsage(); }, Dispatcher);
         _todayTimer.Start(); Activated += (_, _) => RefreshForegroundUsage();
-        Closed += (_, _) => { _todayTimer.Stop(); LeaveToday(); };
+        Closed += (_, _) => { _foregroundClosed = true; _todayTimer.Stop(); LeaveToday(); };
     }
-    private void RefreshForegroundUsage()
+    private void ScheduleForegroundAvailability()
     {
-        if (_editorOpen || _editorBusy || _mediaBusy) return;
-        RunFeatureAction(() =>
+        if (_foregroundRefresh is null) return;
+        DateTimeOffset? next = null;
+        foreach (var row in _allRows)
         {
-            var current = _store.GetAll().ToDictionary(i => i.Id, StringComparer.Ordinal);
-            if (_allRows.Any(r => !current.TryGetValue(r.Item.Id, out var item) || item.Availability != r.Item.Availability)) RefreshUsagePresentation();
-            else UpdateWearSummary();
-            if (PhotoModalContent.Content is WearCalendarView calendar) calendar.Refresh();
-            _todayWeatherStore?.Revalidate();
-            if (_todayOpen && _todayView is { } today) _ = today.RefreshAsync();
-        });
+            if (row.Item.Availability == Availability.Laundry && row.Item.Laundry is { } hold &&
+                (next is null || hold.AvailableAtUtc < next)) next = hold.AvailableAtUtc;
+        }
+        _foregroundRefresh.ScheduleAvailability(next);
+    }
+    private Task RefreshForegroundUsageAsync() => _foregroundRefresh?.RefreshAsync() ?? Task.CompletedTask;
+    private async void RefreshForegroundUsage()
+    {
+        try { await RefreshForegroundUsageAsync(); }
+        catch (Exception ex) { ReportForegroundFailure(ex); }
+    }
+    private async Task RefreshForegroundPresentationAsync()
+    {
+        _retainedAfterEditId = _selectedItem?.Id;
+        // Exactly one catalog reload; suppress LoadCatalog's event refresh and await Today once below.
+        LoadCatalog(refreshToday: false); UpdateWearSummary();
+        if (PhotoModalContent.Content is WearCalendarView calendar) calendar.Refresh();
+        if (_todayOpen && _todayView is { } today) await today.CatalogChangedAsync();
+    }
+    private void ReportForegroundFailure(Exception ex)
+    {
+        if (_foregroundClosed) return;
+        NavigationStatus.Text = StatusText.Text = "No se pudo actualizar el armario. Se reintentará al volver a la ventana.";
+        System.Diagnostics.Trace.TraceError("Foreground usage refresh failed: {0}", ex);
+    }
+    private async void RefreshTodayCatalogFromEvent()
+    {
+        var today = _todayView;
+        if (today is null) return;
+        try { await today.CatalogChangedAsync(); }
+        catch (Exception ex) { ReportForegroundFailure(ex); }
     }
     private async void Today_Click(object sender, RoutedEventArgs e)
     {
