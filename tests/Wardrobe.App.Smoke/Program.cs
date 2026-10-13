@@ -14,6 +14,11 @@ internal static partial class Program
     [STAThread]
     private static void Main(string[] args)
     {
+        if (args.Length == 1 && args[0] == "--motion-check")
+        {
+            RunUiMotionChecks();
+            return;
+        }
         if (args.Contains("--wear-insights-check", StringComparer.Ordinal))
         {
             if (args.Length != 2 || args[1] != "--wear-insights-check" || string.IsNullOrWhiteSpace(args[0]))
