@@ -58,6 +58,27 @@ public sealed class LaundryPolicyTests
     }
 
     [Theory]
+    [InlineData("Camiseta")]
+    [InlineData(" camisa ")]
+    [InlineData("POLO")]
+    [InlineData("Bañador")]
+    [InlineData("Ropa deportiva")]
+    public void FrequentUseCategoriesRequireTimedLaundryHold(string category) =>
+        Assert.True(AutomaticLaundryPolicy.RequiresTimedLaundryHold(category));
+
+    [Theory]
+    [InlineData("Sudadera")]
+    [InlineData("Jersey")]
+    [InlineData("Pantalón")]
+    [InlineData("Zapatillas")]
+    [InlineData("Zapatos")]
+    [InlineData("Chaqueta")]
+    [InlineData("Accesorio")]
+    [InlineData("")]
+    public void OtherCategoriesDoNotRequireTimedLaundryHold(string category) =>
+        Assert.False(AutomaticLaundryPolicy.RequiresTimedLaundryHold(category));
+
+    [Theory]
     [InlineData(Availability.Repair)]
     [InlineData(Availability.Retired)]
     [InlineData(Availability.Available)]

@@ -1,4 +1,5 @@
 using Wardrobe.Domain;
+using System.Text.Json.Serialization;
 
 namespace Wardrobe.Contracts;
 
@@ -7,6 +8,10 @@ public sealed record WearWithLaundrySnapshot(WearSnapshot Wear, Guid GroupId,
     DateTimeOffset StartedAtUtc, DateTimeOffset AvailableAtUtc)
 {
     public WearLookSnapshot? Look { get; init; }
+    public bool? AppliesTimedLaundryHold { get; init; }
+
+    [JsonIgnore]
+    public bool HasTimedLaundryHold => AppliesTimedLaundryHold ?? true;
 }
 
 public sealed record SetLaundryAvailabilitySnapshot(string ItemId, Guid? ExpectedHoldId, Availability Availability);

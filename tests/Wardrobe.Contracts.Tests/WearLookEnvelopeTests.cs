@@ -13,6 +13,7 @@ public sealed class WearLookEnvelopeTests
         Assert.Equal(0, capabilities.WearLookProtocol);
         var envelope = JsonSerializer.Deserialize<WearWithLaundrySnapshot>("{\"wear\":{\"itemId\":\"W001\",\"date\":\"2026-10-11\",\"isDeleted\":false,\"version\":0},\"groupId\":\"11111111-1111-1111-1111-111111111111\",\"groupOperationIds\":[],\"garmentBaseVersion\":0,\"startedAtUtc\":\"2026-10-11T12:00:00Z\",\"availableAtUtc\":\"2026-10-15T12:00:00Z\"}", JsonSerializerOptions.Web)!;
         Assert.Null(envelope.Look);
+        Assert.True(envelope.HasTimedLaundryHold);
         Assert.Equal("W001", envelope.Wear.ItemId);
     }
 
@@ -31,5 +32,22 @@ public sealed class WearLookEnvelopeTests
         Assert.Equal("Captured", restored.Look.SourceOutfitName);
         var capability = JsonSerializer.Deserialize<SyncCapabilities>(JsonSerializer.Serialize(new SyncCapabilities(1, 1) { WearLookProtocol = 1 }, JsonSerializerOptions.Web), JsonSerializerOptions.Web)!;
         Assert.Equal(1, capability.WearLookProtocol);
+    }
+
+    [Fact]
+    public void ExplicitNoHoldMarkerRoundTripsWithoutSerializingTheComputedCompatibilityProperty()
+    {
+        var start = new DateTimeOffset(2026, 10, 11, 12, 0, 0, TimeSpan.Zero);
+        var envelope = new WearWithLaundrySnapshot(new("W003", new(2026, 10, 11), false, 0), Guid.NewGuid(), [], 0, start, start.AddHours(96))
+        {
+            AppliesTimedLaundryHold = false
+        };
+
+        var json = JsonSerializer.Serialize(envelope, JsonSerializerOptions.Web);
+        var restored = JsonSerializer.Deserialize<WearWithLaundrySnapshot>(json, JsonSerializerOptions.Web)!;
+
+        Assert.Contains("\"appliesTimedLaundryHold\":false", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("hasTimedLaundryHold", json, StringComparison.OrdinalIgnoreCase);
+        Assert.False(restored.HasTimedLaundryHold);
     }
 }
