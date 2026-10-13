@@ -25,7 +25,7 @@ public class GarmentWearTests
         Assert.Empty((await store.ReadAsync(default)).WearHistory); Assert.Empty((await store.ReadAsync(default)).Outbox);
     }
     [Fact]
-    public async Task DuplicateClickReloadUndoAndRegisterCountOnlyOnce()
+    public async Task DuplicateClickReloadUndoAndOfflineRewearCountOnlyOnce()
     {
         var store = new FakeLocalWardrobeStore(); await store.SaveSnapshotAsync(WebFixtures.OutfitReadyWardrobe(), default);
         var date = new FakeClientDateProvider(); var state = new PwaWardrobeState(store, new(new FakeWardrobeApiClient(), store), clientDateProvider: date);
@@ -35,13 +35,17 @@ public class GarmentWearTests
         var reloaded = new PwaWardrobeState(store, new(new FakeWardrobeApiClient(), store), clientDateProvider: date);
         await reloaded.RecordWearTodayAsync("W001", false, default);
         Assert.Empty((await store.ReadAsync(default)).WearHistory);
-        await Assert.ThrowsAsync<InvalidOperationException>(() => reloaded.RecordWearTodayAsync("W001", true, default));
+        Assert.True((await reloaded.RecordWearTodayAsync("W001", true, default)).Changed);
         var undone = await store.ReadAsync(default);
+        Assert.Single(undone.WearHistory);
+        Assert.Equal(3, undone.Outbox.Count);
+        Assert.Equal(2, undone.Outbox.Count(operation => operation.Kind == Wardrobe.Contracts.SyncOperationKind.WearWithLaundry));
+        Assert.Single(undone.Outbox, operation => operation.Kind == Wardrobe.Contracts.SyncOperationKind.UndoWear);
         await store.ApplyRemoteAsync(undone.Outbox.Select((o, i) => new Wardrobe.Contracts.SyncOperationReceipt(o.OperationId,
             Wardrobe.Contracts.SyncApplyStatus.Applied, i + 1, null)).ToArray(), new(2, []), default);
-        await reloaded.RecordWearTodayAsync("W001", true, default);
+        Assert.False((await reloaded.RecordWearTodayAsync("W001", true, default)).Changed);
         Assert.Single((await store.ReadAsync(default)).WearHistory);
-        Assert.Single((await store.ReadAsync(default)).Outbox);
+        Assert.Empty((await store.ReadAsync(default)).Outbox);
     }
     [Fact]
     public async Task OpeningBeforeMidnightRecordsTheDayOfTheClick()
@@ -53,7 +57,7 @@ public class GarmentWearTests
         Assert.Equal("W001|2026-10-06", (await store.ReadAsync(default)).Outbox.Single().EntityId);
     }
     [Fact]
-    public async Task UndoIsAllowedAfterLaundryButRegistrationIsNot()
+    public async Task UndoReleasesLaundryAndAllowsOfflineRewear()
     {
         var store = new FakeLocalWardrobeStore(); await store.SaveSnapshotAsync(WebFixtures.OutfitReadyWardrobe(), default);
         var state = new PwaWardrobeState(store, new(new FakeWardrobeApiClient(), store), clientDateProvider: new FakeClientDateProvider());
@@ -61,6 +65,9 @@ public class GarmentWearTests
         var current = await store.ReadAsync(default); var garments = current.Garments.ToDictionary(p => p.Key, p => p.Value);
         garments["W001"] = garments["W001"] with { Availability = Availability.Laundry }; await store.SaveSnapshotAsync(current with { Garments = garments }, default);
         await state.RecordWearTodayAsync("W001", false, default);
-        await Assert.ThrowsAsync<InvalidOperationException>(() => state.RecordWearTodayAsync("W001", true, default));
+        Assert.True((await state.RecordWearTodayAsync("W001", true, default)).Changed);
+        var reworn = await store.ReadAsync(default);
+        Assert.Equal(Availability.Laundry, reworn.Garments["W001"].Availability);
+        Assert.Equal(2, reworn.Outbox.Count(operation => operation.Kind == Wardrobe.Contracts.SyncOperationKind.WearWithLaundry));
     }
 }

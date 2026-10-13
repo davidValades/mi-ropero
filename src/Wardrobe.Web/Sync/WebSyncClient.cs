@@ -26,12 +26,13 @@ public sealed class WebSyncClient(IWardrobeApiClient api, ILocalWardrobeStore lo
         try
         {
             IReadOnlyList<SyncOperationReceipt> receipts = [];
-            if (current.Outbox.Any(o => o.Kind is SyncOperationKind.WearWithLaundry or SyncOperationKind.SetLaundryAvailability))
+            if (current.Outbox.Any(o => o.Kind is SyncOperationKind.WearWithLaundry or SyncOperationKind.SetLaundryAvailability or SyncOperationKind.UndoWear))
             {
                 var capabilities = await api.GetCapabilitiesAsync(cancellationToken);
                 var hasLooks = current.Outbox.Any(o => o.Kind == SyncOperationKind.WearWithLaundry &&
                     JsonSerializer.Deserialize<WearWithLaundrySnapshot>(o.PayloadJson, JsonSerializerOptions.Web)?.Look is not null);
-                if (capabilities.OutfitLaundryProtocol < 1 || hasLooks && capabilities.WearLookProtocol < 1)
+                if (capabilities.OutfitLaundryProtocol < 1 || hasLooks && capabilities.WearLookProtocol < 1 ||
+                    current.Outbox.Any(o => o.Kind == SyncOperationKind.UndoWear) && capabilities.WearUndoProtocol < 1)
                     return new(SyncStatus.CompatibilityRequired, []);
             }
             if (current.Outbox.Count > 0)

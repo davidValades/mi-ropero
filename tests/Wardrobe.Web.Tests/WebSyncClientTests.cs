@@ -2,12 +2,15 @@ using Wardrobe.Web.Sync;
 using Wardrobe.Contracts;
 using Wardrobe.Web.Offline;
 using Wardrobe.Web.Tests.Fakes;
+using System.Text.Json;
 using Xunit;
 
 namespace Wardrobe.Web.Tests;
 
 public sealed class WebSyncClientTests
 {
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
     [Fact]
     public async Task IdentityReplacedDuringPullDoesNotApplyOldDeviceDataOrExposeReceipts()
     {
@@ -91,5 +94,23 @@ public sealed class WebSyncClientTests
 
         Assert.Equal(SyncStatus.AuthenticationRequired, status);
         Assert.Equal([operation], (await store.ReadAsync(CancellationToken.None)).Outbox);
+    }
+
+    [Fact]
+    public async Task OldWearUndoCapabilityKeepsPendingUndoWearLocally()
+    {
+        var store = new FakeLocalWardrobeStore();
+        var operation = new SyncOperation(Guid.NewGuid(), Guid.NewGuid(), SyncEntityKind.Wear,
+            "W001|2026-10-06", SyncOperationKind.UndoWear, 1, new(2026, 10, 6, 12, 0, 0, TimeSpan.Zero),
+            JsonSerializer.Serialize(new WearUndoSnapshot("W001", new(2026, 10, 6), Guid.NewGuid()), Json));
+        await store.EnqueueAsync(operation, CancellationToken.None);
+        var api = new ScriptedWardrobeApiClient { Capabilities = new SyncCapabilities(0, 1) };
+
+        var result = await new WebSyncClient(api, store).SynchronizeWithReceiptsAsync(CancellationToken.None);
+
+        Assert.Equal(SyncStatus.CompatibilityRequired, result.Status);
+        Assert.Empty(result.Receipts);
+        Assert.Empty(api.Requests);
+        Assert.Equal([operation.OperationId], (await store.ReadAsync(CancellationToken.None)).Outbox.Select(queued => queued.OperationId));
     }
 }
