@@ -16,12 +16,39 @@ public sealed partial class PwaWardrobeState
             var review = current.ChangeReviews.FirstOrDefault(r => r.OperationId == operationId);
             if (review is null) { Replace(current); return; }
             if (review.RemotePayloadJson is null && !review.RemoteAbsenceConfirmed) throw new InvalidOperationException("Sincroniza para obtener la versión remota antes de descartar.");
-            var next = current with { ChangeReviews = current.ChangeReviews.Where(r => r.OperationId != operationId).ToArray() };
+            var groupId = RejectedWearLookGroupId(review.Attempted);
+            var group = groupId is null ? [review] : current.ChangeReviews.Where(r => RejectedWearLookGroupId(r.Attempted) == groupId).ToArray();
+            if (group.Any(r => r.RemotePayloadJson is null && !r.RemoteAbsenceConfirmed))
+                throw new InvalidOperationException("Sincroniza para obtener todas las revisiones del uso antes de descartar el grupo.");
+            var discarded = group.Select(r => r.OperationId).ToHashSet();
+            var looks = current.WearLooks;
+            var versions = current.WearLookVersions;
+            var projections = current.WearLookProjections;
+            if (groupId is { } lookId && current.WearLookProjections.GetValueOrDefault(lookId) is { Phase: WearLookPhase.NeedsReview } &&
+                current.WearLookVersions.GetValueOrDefault(lookId) == 0)
+            {
+                looks = current.WearLooks.Where(look => look.Id != lookId).ToArray();
+                versions = current.WearLookVersions.Where(pair => pair.Key != lookId).ToDictionary();
+                projections = current.WearLookProjections.Where(pair => pair.Key != lookId).ToDictionary();
+            }
+            var next = current with
+            {
+                ChangeReviews = current.ChangeReviews.Where(r => !discarded.Contains(r.OperationId)).ToArray(),
+                WearLooks = looks,
+                WearLookVersions = versions,
+                WearLookProjections = projections
+            };
             // ApplyRemote has already restored the authoritative entity; do not overwrite a later local save.
             if (!await local.TrySaveSnapshotAsync(current, next, cancellationToken)) continue;
             Replace(next); LastSyncStatus = SyncStatus.PendingChanges; return;
         }
         throw new LocalStoreContentionException();
+    }
+
+    private static Guid? RejectedWearLookGroupId(SyncOperation operation)
+    {
+        if (operation.Kind != SyncOperationKind.WearWithLaundry) return null;
+        return JsonSerializer.Deserialize<WearWithLaundrySnapshot>(operation.PayloadJson, Json)?.Look?.Id;
     }
 
     public async Task ResendReviewAsync(Guid operationId, GarmentEditorSession? reviewedGarment, CancellationToken cancellationToken)

@@ -11,6 +11,57 @@ namespace Wardrobe.Web.Tests;
 public class LocalChangeReviewTests
 {
     [Fact]
+    public async Task DiscardRejectedWearLookGroupRemovesOnlyItsReviewProjectionAndPreservesLaterWear()
+    {
+        var initial = WebFixtures.OutfitReadyWardrobe();
+        var day = new DateOnly(2026, 10, 12);
+        var groupId = Guid.NewGuid();
+        var ids = new[] { Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid() };
+        var rejectedLook = new WearLookSnapshot(groupId, day, ["W001", "W002", "W003"], "O001", "Rechazado", 0, false);
+        var reviews = rejectedLook.ItemIds.Select((itemId, index) => RejectedGroupReview(itemId, day, groupId, ids, rejectedLook, index)).ToArray();
+        var laterLook = new WearLookSnapshot(Guid.NewGuid(), day, ["W001"], null, "Uso posterior", 1, false);
+        var store = new FakeLocalWardrobeStore();
+        await store.SaveSnapshotAsync(initial with
+        {
+            ChangeReviews = reviews,
+            WearLooks = [rejectedLook, laterLook],
+            WearLookVersions = new Dictionary<Guid, long> { [groupId] = 0, [laterLook.Id] = 1 },
+            WearLookProjections = new Dictionary<Guid, WearLookProjection> { [groupId] = new(WearLookPhase.NeedsReview, ids) },
+            WearHistory = [new("W001", day, false, 2)]
+        }, default);
+        var state = new Wardrobe.Web.State.PwaWardrobeState(store, new(new FakeWardrobeApiClient(), store));
+
+        await state.DiscardReviewAsync(reviews[1].OperationId, default);
+
+        var saved = await store.ReadAsync(default);
+        Assert.Empty(saved.ChangeReviews);
+        Assert.DoesNotContain(saved.WearLooks, look => look.Id == groupId);
+        Assert.DoesNotContain(groupId, saved.WearLookProjections.Keys);
+        Assert.DoesNotContain(groupId, saved.WearLookVersions.Keys);
+        Assert.Equal(laterLook, Assert.Single(saved.WearLooks));
+        Assert.Equal(new WearSnapshot("W001", day, false, 2), Assert.Single(saved.WearHistory));
+    }
+
+    [Fact]
+    public void RejectedUsageGroupRetainsCapturedIdentifiersWhenSourceAndGarmentAreGone()
+    {
+        var state = WebFixtures.OutfitReadyWardrobe();
+        var day = new DateOnly(2026, 10, 12);
+        var groupId = Guid.NewGuid();
+        var ids = new[] { Guid.NewGuid() };
+        var look = new WearLookSnapshot(groupId, day, ["W001", "gone"], "O001", "Nombre capturado", 0, false);
+        var review = RejectedGroupReview("W001", day, groupId, ids, look, 0);
+        var outfits = state.Outfits.ToDictionary(pair => pair.Key, pair => pair.Value);
+        outfits["O001"] = new OutfitSnapshot("O001", "Editado después", ["W001"], true, 2);
+
+        var card = Assert.Single(PendingChangePresentation.Create(state with { Outfits = outfits, ChangeReviews = [review] }));
+
+        Assert.Equal("Nombre capturado", card.Title);
+        Assert.False(card.SourceOutfitAvailable);
+        Assert.Equal(new[] { "W001 · Prueba", "gone · Prenda no disponible" }, card.CapturedItems);
+    }
+
+    [Fact]
     public void RejectedLookBearingWearGroupIsOneImmutableReviewCard()
     {
         var state = WebFixtures.OutfitReadyWardrobe();
@@ -234,5 +285,15 @@ public class LocalChangeReviewTests
         Assert.Equal(SyncStatus.Synchronized, await sync.SynchronizeAsync(default));
         Assert.Equal(op.OperationId, api.Requests[1].Operations.Single().OperationId);
         Assert.Empty((await store.ReadAsync(default)).Outbox);
+    }
+
+    private static LocalChangeReview RejectedGroupReview(string itemId, DateOnly day, Guid groupId, IReadOnlyList<Guid> ids,
+        WearLookSnapshot look, int index)
+    {
+        var payload = new WearWithLaundrySnapshot(new WearSnapshot(itemId, day, false, 0), groupId, ids, 1,
+            DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddHours(96)) { Look = look };
+        var operation = new SyncOperation(ids[index], Guid.NewGuid(), SyncEntityKind.Wear, itemId + "|" + day.ToString("yyyy-MM-dd"),
+            SyncOperationKind.WearWithLaundry, 0, DateTimeOffset.UtcNow, JsonSerializer.Serialize(payload, GarmentPendingSyncTests.Json));
+        return new LocalChangeReview(operation.OperationId, operation, "conflict_lost", null, null, 0) { RemoteAbsenceConfirmed = true };
     }
 }

@@ -6,7 +6,7 @@
 {
     <section class="security-card pending-changes-panel" aria-labelledby="pending-changes-title">
         <div class="pending-changes-heading"><div><p class="eyebrow">Sincronización</p><h2 id="pending-changes-title">Cambios pendientes</h2></div><span>@changes.Count</span></div>
-        <p>Esto es lo que se guardará cuando vuelvas a sincronizar.</p>
+        <p>@(changes.Any(change => change.NeedsReview) ? "Los cambios rechazados necesitan revisión; no se reenviarán automáticamente." : "Esto es lo que se guardará cuando vuelvas a sincronizar.")</p>
         <div class="pending-change-list">
             @foreach (var change in changes)
             {
@@ -19,7 +19,20 @@
                         @if (change.RequiresGroupReconfirmation)
                         {
                             <p>El uso y el lavado se rechazaron como un único grupo.</p>
-                            <p>Confirma de nuevo el outfit desde su ficha; no se puede reenviar solo una prenda.</p>
+                            <ul class="pending-change-items">@foreach (var item in change.CapturedItems ?? []) { <li>@item</li> }</ul>
+                            @if (change.SourceOutfitAvailable)
+                            {
+                                <p>Confirma de nuevo el outfit desde su ficha; no se puede reenviar solo una prenda.</p>
+                                <a class="text-link" href="/outfits">Abrir mis outfits para confirmar de nuevo</a>
+                            }
+                            else
+                            {
+                                <p>El outfit original ya no está disponible. Elige o crea un outfit y confirma el uso de nuevo.</p>
+                                <a class="text-link" href="/crear-outfit">Crear un outfit con estas prendas</a>
+                            }
+                            @if (_confirm == change.GroupId)
+                            { <div class="inline-confirmation" role="alert"><p>¿Descartar todo este uso rechazado? No afectará a usos posteriores.</p><button type="button" class="button button-quiet" disabled="@Busy" @onclick="() => _confirm = null">Conservar intento</button><button type="button" class="button button-primary" disabled="@Busy" @onclick="() => DiscardGroupAsync(change.OperationId)">Sí, descartar grupo</button></div> }
+                            else { <button type="button" class="text-button" disabled="@Busy" @onclick="() => _confirm = change.GroupId">Descartar grupo rechazado</button> }
                         }
                     </div>
                     @if (change.NeedsReview) { <span class="pending-change-review">Necesita revisión</span> }
@@ -27,4 +40,19 @@
             }
         </div>
     </section>
+}
+@if (_message is not null) { <p role="status">@_message</p> }
+@code {
+    private Guid? _confirm;
+    private bool _saving;
+    private string? _message;
+    private bool Busy => _saving;
+    private async Task DiscardGroupAsync(Guid operationId)
+    {
+        if (Busy) return;
+        _saving = true; _message = null;
+        try { await Wardrobe.DiscardReviewAsync(operationId, CancellationToken.None); _confirm = null; _message = "Grupo rechazado descartado; se conservan los usos posteriores."; }
+        catch (Exception e) when (e is InvalidOperationException or IOException or Microsoft.JSInterop.JSException) { _message = "No se descartó el grupo. " + e.Message; }
+        finally { _saving = false; }
+    }
 }

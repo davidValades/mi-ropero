@@ -59,7 +59,8 @@
     private string Title => string.Join(" ", new[] { Current.Brand, Current.Model }.Where(s => !string.IsNullOrWhiteSpace(s))) is { Length: > 0 } title ? title : Current.Category;
     private IReadOnlyList<LocalChangeReview> Reviews => Wardrobe.Local.ChangeReviews.Where(r =>
         r.Attempted.EntityKind == SyncEntityKind.Garment && r.Attempted.EntityId == Current.Id ||
-        r.Attempted.EntityKind == SyncEntityKind.Wear && r.Attempted.EntityId.StartsWith(Current.Id + "|", StringComparison.Ordinal)).ToArray();
+        r.Attempted.EntityKind == SyncEntityKind.Wear && r.Attempted.EntityId.StartsWith(Current.Id + "|", StringComparison.Ordinal) &&
+        !PendingChangePresentation.TryReadUsageGroup(r.Attempted, out _)).ToArray();
     private LocalChangeReview? ActiveReview => Reviews.FirstOrDefault(r => r.OperationId == _reviewId);
     protected override async Task OnParametersSetAsync()
     {

@@ -12,7 +12,10 @@ public sealed record PendingChangeCard(
     string Detail,
     IReadOnlyList<PhotoSnapshot> Photos,
     bool NeedsReview,
-    bool RequiresGroupReconfirmation = false);
+    bool RequiresGroupReconfirmation = false,
+    Guid? GroupId = null,
+    IReadOnlyList<string>? CapturedItems = null,
+    bool SourceOutfitAvailable = false);
 
 public static class PendingChangePresentation
 {
@@ -120,7 +123,15 @@ public static class PendingChangePresentation
             .ToArray();
         var title = look.SourceOutfitName ?? (look.ItemIds.Count == 1 ? GarmentTitle(state.Garments.GetValueOrDefault(look.ItemIds[0]), look.ItemIds[0]) : "Look registrado");
         var detail = $"{look.Date:dd/MM/yyyy} · {look.ItemIds.Count} prendas";
-        return new(operation.OperationId, needsReview ? "Uso y lavado rechazados" : "Uso y lavado pendientes", title, detail, photos, needsReview, needsReview);
+        var items = look.ItemIds.Select(id =>
+        {
+            var garment = state.Garments.GetValueOrDefault(id);
+            var name = garment is null || garment.IsDeleted ? "Prenda no disponible" : GarmentTitle(garment, id);
+            return id + " · " + name;
+        }).ToArray();
+        var sourceAvailable = look.SourceOutfitId is { } sourceId && state.Outfits.GetValueOrDefault(sourceId) is { IsDeleted: false };
+        return new(operation.OperationId, needsReview ? "Uso y lavado rechazados" : "Uso y lavado pendientes", title, detail, photos, needsReview, needsReview,
+            look.Id, items, sourceAvailable);
     }
 
     internal static bool TryReadUsageGroup(SyncOperation operation, out WearLookSnapshot look)
