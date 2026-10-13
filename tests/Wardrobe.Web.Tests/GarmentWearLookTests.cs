@@ -48,6 +48,16 @@ public sealed class GarmentWearLookTests
         Assert.Equal(Availability.Available, saved.Garments["W002"].Availability);
         Assert.Null(saved.Garments["W003"].Laundry);
         Assert.Equal(Availability.Available, saved.Garments["W003"].Availability);
+
+        var resetGarments = saved.Garments.ToDictionary(pair => pair.Key,
+            pair => pair.Value with { Availability = Availability.Available, Laundry = null });
+        var replayed = LocalWardrobeState.ApplyRemote(saved with { Garments = resetGarments, WearHistory = [] }, [], new(saved.Cursor, []));
+        Assert.Equal(3, replayed.WearHistory.Count);
+        Assert.Equal(Availability.Laundry, replayed.Garments["W001"].Availability);
+        Assert.Equal(Availability.Available, replayed.Garments["W002"].Availability);
+        Assert.Null(replayed.Garments["W002"].Laundry);
+        Assert.Equal(Availability.Available, replayed.Garments["W003"].Availability);
+        Assert.Null(replayed.Garments["W003"].Laundry);
     }
 
     [Fact]
