@@ -3,6 +3,19 @@ using Xunit;
 namespace Wardrobe.Web.Tests;
 public sealed partial class PublishedPwaOfflineTests
 {
+    [Fact] public async Task HoyMobileShellUsesFloatingFourDestinationNavigation()
+    {
+        await WithHoyPage(async (page, context, host, requests) => {
+            await page.SetViewportSizeAsync(390, 844);
+            var navigation = page.Locator(".app-navigation");
+            await navigation.WaitForAsync();
+            Assert.Equal(4, await navigation.GetByRole(AriaRole.Link).CountAsync());
+            Assert.Equal(1, await navigation.Locator("[aria-current=page]").CountAsync());
+            Assert.True(await navigation.GetByRole(AriaRole.Link).EvaluateAllAsync<bool>("els=>els.every(e=>e.getBoundingClientRect().height>=44)"));
+            Assert.True(await navigation.EvaluateAsync<bool>("e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.bottom<innerHeight-6&&parseFloat(s.borderTopLeftRadius)>=16;}"));
+        });
+    }
+
     [Fact] public async Task HoyGapNavigationAndReadonlyModalRemainUsable()
     {
         await WithGapPage(async (page, context, host, requests) => {
