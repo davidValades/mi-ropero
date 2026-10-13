@@ -52,6 +52,26 @@ public sealed class DesktopWearLookSyncTests
     }
 
     [Fact]
+    public void MixedOutfitRecordsAllWearButOnlyHoldsFrequentWashPieces()
+    {
+        var (store, _) = LocalSyncFixtures.CreateStore();
+        store.Save(ClothingItem.Create("W001", "Camisa"));
+        store.Save(ClothingItem.Create("W002", "Zapatillas"));
+        var outfit = store.SaveOutfit("Mixto", ["W001", "W002"]);
+
+        Assert.Equal(2, store.RecordOutfitWear(outfit, new(2026, 1, 1)));
+
+        var envelopes = store.GetPendingSyncOperations().Where(p => p.Operation.Kind == SyncOperationKind.WearWithLaundry)
+            .Select(p => CatalogSnapshotMapper.Deserialize<WearWithLaundrySnapshot>(p.Operation.PayloadJson)).ToArray();
+        Assert.Equal(2, envelopes.Length);
+        Assert.True(envelopes.Single(e => e.Wear.ItemId == "W001").HasTimedLaundryHold);
+        Assert.False(envelopes.Single(e => e.Wear.ItemId == "W002").HasTimedLaundryHold);
+        Assert.Equal(Availability.Laundry, store.GetById("W001")!.Availability);
+        Assert.Equal(Availability.Available, store.GetById("W002")!.Availability);
+        Assert.Null(store.GetById("W002")!.Laundry);
+    }
+
+    [Fact]
     public void OfflineReadsExpireAt96HoursWhileMetadataEditsPreserveRawHold()
     {
         var clock = new UsageClock();
@@ -722,7 +742,7 @@ public sealed class DesktopWearLookSyncTests
         private readonly Dictionary<string, GarmentSnapshot> _garments = [];
         private readonly Dictionary<Guid, WearWithLaundrySnapshot> _sources = [];
         private readonly HashSet<Guid> _undone = [];
-        public Task<SyncCapabilities> GetCapabilitiesAsync(CancellationToken ct) => Task.FromResult(new SyncCapabilities(1, 1) { WearLookProtocol = LookProtocol });
+        public Task<SyncCapabilities> GetCapabilitiesAsync(CancellationToken ct) => Task.FromResult(new SyncCapabilities(1, 2) { WearLookProtocol = LookProtocol });
         public Task UploadIfMissingAsync(DesktopMediaUpload upload, CancellationToken ct) { Uploads++; return Task.CompletedTask; }
         public Task<SyncPullResponse> PullAsync(long after, CancellationToken ct) => Task.FromResult(new SyncPullResponse(Changes.Count, Changes.Where(c => c.ServerRevision > after).ToArray()));
         private long Revision(SyncEntityKind kind, string id, SyncOperationKind operation, string payload)

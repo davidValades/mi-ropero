@@ -79,7 +79,8 @@ public sealed partial class WardrobeStore
         // will create. Keep the raw hold/availability; only its base advances.
         var usagePending = outstanding.Any(p =>
             p.Operation.Kind == SyncOperationKind.WearWithLaundry &&
-                CatalogSnapshotMapper.Deserialize<WearWithLaundrySnapshot>(p.Operation.PayloadJson).Wear.ItemId == item.Id ||
+                CatalogSnapshotMapper.Deserialize<WearWithLaundrySnapshot>(p.Operation.PayloadJson) is { HasTimedLaundryHold: true } envelope &&
+                envelope.Wear.ItemId == item.Id ||
             p.Operation.Kind == SyncOperationKind.UndoWear &&
                 CatalogSnapshotMapper.Deserialize<WearUndoSnapshot>(p.Operation.PayloadJson).ItemId == item.Id);
         long? plannedVersion = usagePending

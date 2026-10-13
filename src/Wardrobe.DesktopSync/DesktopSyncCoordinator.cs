@@ -35,7 +35,9 @@ public sealed class DesktopSyncCoordinator
             var capabilities = await _client.GetCapabilitiesAsync(cancellationToken);
             var hasLook = pending.Any(p => p.Operation.Kind == SyncOperationKind.WearWithLaundry &&
                 JsonSerializer.Deserialize<WearWithLaundrySnapshot>(p.Operation.PayloadJson, JsonSerializerOptions.Web)?.Look is not null);
-            if (pending.Any(p => p.Operation.Kind is SyncOperationKind.WearWithLaundry or SyncOperationKind.SetLaundryAvailability) && capabilities.OutfitLaundryProtocol < 1 ||
+            var hasSelectiveLaundry = pending.Any(p => p.Operation.Kind == SyncOperationKind.WearWithLaundry &&
+                JsonSerializer.Deserialize<WearWithLaundrySnapshot>(p.Operation.PayloadJson, JsonSerializerOptions.Web)?.HasTimedLaundryHold == false);
+            if (pending.Any(p => p.Operation.Kind is SyncOperationKind.WearWithLaundry or SyncOperationKind.SetLaundryAvailability) && capabilities.OutfitLaundryProtocol < (hasSelectiveLaundry ? 2 : 1) ||
                 hasLook && capabilities.WearLookProtocol < 1 ||
                 pending.Any(p => p.Operation.Kind == SyncOperationKind.UndoWear) && capabilities.WearUndoProtocol < 1)
                 return new(_store.GetLocalSyncState().Cursor, pending.Count, null,

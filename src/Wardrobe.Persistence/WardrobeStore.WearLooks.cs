@@ -76,14 +76,21 @@ public sealed partial class WardrobeStore
             var entityId = WearEntityId(wear);
             var baseVersion = PlannedWearVersion(db, tx, entityId, pending);
             var envelope = new WearWithLaundrySnapshot(new(item.Id, day, false, baseVersion), groupId,
-                manifest, PlannedGarmentVersion(db, tx, item, pending, now), now, now.AddHours(96)) { Look = look };
+                manifest, PlannedGarmentVersion(db, tx, item, pending, now), now, now.AddHours(96))
+            {
+                Look = look,
+                AppliesTimedLaundryHold = AutomaticLaundryPolicy.RequiresTimedLaundryHold(item.Category)
+            };
             var operation = LocalSyncJournal.Append(db, tx, SyncEntityKind.Wear, entityId,
                 SyncOperationKind.WearWithLaundry, _ => CatalogSnapshotMapper.Serialize(envelope), [],
                 operationIds[index], baseVersion, now);
             ApplyRemoteWear(db, tx, envelope.Wear, SyncOperationKind.Upsert);
-            item.Availability = Availability.Laundry;
-            item.Laundry = new(operation.OperationId, operation.OperationId, now, now.AddHours(96));
-            WriteItem(db, tx, item);
+            if (envelope.HasTimedLaundryHold)
+            {
+                item.Availability = Availability.Laundry;
+                item.Laundry = new(operation.OperationId, operation.OperationId, now, now.AddHours(96));
+                WriteItem(db, tx, item);
+            }
             using var source = db.CreateCommand();
             source.Transaction = tx;
             source.CommandText = """
@@ -136,7 +143,8 @@ public sealed partial class WardrobeStore
         var releasingUndos = ReadSources(db, tx).Where(s => s.UndoReleasesLaundry).Select(s => s.UndoOperationId).ToHashSet();
         var count = pending.Count(p => p.Operation.EntityKind == SyncEntityKind.Garment && p.Operation.EntityId == item.Id ||
             p.Operation.Kind == SyncOperationKind.WearWithLaundry &&
-            CatalogSnapshotMapper.Deserialize<WearWithLaundrySnapshot>(p.Operation.PayloadJson).Wear.ItemId == item.Id ||
+            CatalogSnapshotMapper.Deserialize<WearWithLaundrySnapshot>(p.Operation.PayloadJson) is { HasTimedLaundryHold: true } envelope &&
+            envelope.Wear.ItemId == item.Id ||
             p.Operation.Kind == SyncOperationKind.UndoWear &&
             releasingUndos.Contains(p.Operation.OperationId) && CatalogSnapshotMapper.Deserialize<WearUndoSnapshot>(p.Operation.PayloadJson).ItemId == item.Id);
         var expiry = item.Availability == Availability.Laundry && item.Laundry is { IsValid: true } hold &&
@@ -415,7 +423,7 @@ public sealed partial class WardrobeStore
             plannedBaseVersion: PlannedWearVersion(db, tx, entity, LocalSyncJournal.GetPending(db, tx, includeAcknowledged: true)), changedAtUtc: _timeProvider.GetUtcNow());
         ApplyRemoteWear(db, tx, new(id, day, true, version), SyncOperationKind.Delete);
         var item = LoadItem(db, tx, id, true);
-        var releasesLaundry = item?.Availability == Availability.Laundry && item.Laundry?.SourceWearOperationId == source.OperationId;
+        var releasesLaundry = source.Envelope.HasTimedLaundryHold && item?.Availability == Availability.Laundry && item.Laundry?.SourceWearOperationId == source.OperationId;
         // An already-expired, unsent group will be accepted with no active hold.
         // Its undo therefore adds no garment revision. An accepted expired hold
         // instead contributes the server's expiry reconciliation revision.
@@ -518,6 +526,7 @@ public sealed partial class WardrobeStore
                 var envelope = source.Envelope;
                 if (LocalSyncJournal.GetEntityVersion(db, tx, SyncEntityKind.Wear, operation.EntityId) <= operation.BaseVersion)
                     ApplyRemoteWear(db, tx, envelope.Wear, SyncOperationKind.Upsert);
+                if (!envelope.HasTimedLaundryHold) continue;
                 var item = LoadItem(db, tx, envelope.Wear.ItemId, false);
                 if (item is null || LocalSyncJournal.GetEntityVersion(db, tx, SyncEntityKind.Garment, item.Id) > envelope.GarmentBaseVersion ||
                     item.Availability is not (Availability.Available or Availability.Laundry) ||
@@ -533,6 +542,7 @@ public sealed partial class WardrobeStore
                 var source = sources.SingleOrDefault(s => s.OperationId == undo.OriginalOperationId);
                 if (source is not { IsCurrent: true, IsUndone: true } || !MatchesWearSourceVersion(db, tx, source)) continue;
                 ApplyRemoteWear(db, tx, new(undo.ItemId, undo.Date, true, source.Version), SyncOperationKind.Delete);
+                if (!source.Envelope.HasTimedLaundryHold) continue;
                 var item = LoadItem(db, tx, undo.ItemId, false);
                 if (item?.Availability != Availability.Laundry || item.Laundry?.SourceWearOperationId != undo.OriginalOperationId) continue;
                 item.Availability = Availability.Available;
