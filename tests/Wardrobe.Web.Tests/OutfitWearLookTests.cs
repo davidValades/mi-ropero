@@ -273,7 +273,7 @@ public sealed class OutfitWearLookTests
     }
 
     [Fact]
-    public async Task RejectedSourceRemainsReviewHistoryAndCannotEraseRemoteWearOnLateUndo()
+    public async Task RejectedSourceDiscardRemovesLookAndCannotEraseRemoteWearOnLateUndo()
     {
         var (store, state) = await GarmentWearLookTests.Setup();
         var result = await state.RecordOutfitWearTodayAsync(["W001"], null, default);
@@ -281,11 +281,34 @@ public sealed class OutfitWearLookTests
         await ((ILocalWardrobeStore)store).ApplyAuthoritativeRemoteAsync([new(source.OperationId, SyncApplyStatus.Rejected, 0, "conflict_lost")],
             new(2, [WearChange(source, result.Date, 2, 2)]), default);
         await state.LoadAsync(default);
-        Assert.Equal(WearLookPhase.NeedsReview, Assert.Single(state.GetWearLookEntries()).Phase);
+        var rejected = Assert.Single(state.GetWearLookEntries());
+        Assert.Equal(result.LookId, rejected.Snapshot.Id);
+        Assert.Equal(WearLookPhase.NeedsReview, rejected.Phase);
+        Assert.Equal(0, (await store.ReadAsync(default)).WearLookVersions[rejected.Snapshot.Id]);
         await state.DiscardReviewAsync(source.OperationId, default);
+        Assert.Empty(state.GetWearLookEntries());
+        Assert.Empty(state.GetWearLooks());
+        var discarded = await store.ReadAsync(default);
+        Assert.Empty(discarded.WearLooks);
+        Assert.Empty(discarded.WearLookVersions);
+        Assert.Empty(discarded.WearLookProjections);
+        Assert.Empty(discarded.ChangeReviews);
+        Assert.Empty(discarded.Outbox);
+        Assert.Equal(new WearSnapshot("W001", result.Date, false, 2), Assert.Single(discarded.WearHistory));
         await state.UndoOutfitWearAsync(result, default);
-        Assert.Equal(2, Assert.Single((await store.ReadAsync(default)).WearHistory).Version);
-        Assert.Equal(WearLookPhase.NeedsReview, Assert.Single(state.GetWearLookEntries()).Phase);
+        var saved = await store.ReadAsync(default);
+        Assert.Equal(new WearSnapshot("W001", result.Date, false, 2), Assert.Single(saved.WearHistory));
+        Assert.Empty(saved.ChangeReviews);
+        var undo = Assert.Single(saved.Outbox);
+        Assert.Equal(SyncOperationKind.UndoWear, undo.Kind);
+        Assert.Equal(source.EntityId, undo.EntityId);
+        Assert.Equal(source.OperationId, JsonSerializer.Deserialize<WearUndoSnapshot>(undo.PayloadJson, JsonSerializerOptions.Web)!.OriginalOperationId);
+        await state.LoadAsync(default);
+        Assert.Empty(state.GetWearLookEntries());
+        Assert.Empty(state.GetWearLooks());
+        Assert.Empty(saved.WearLooks);
+        Assert.Empty(saved.WearLookVersions);
+        Assert.Empty(saved.WearLookProjections);
     }
 
     [Fact]
