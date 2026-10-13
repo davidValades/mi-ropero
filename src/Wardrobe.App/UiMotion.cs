@@ -22,7 +22,8 @@ public static class UiMotion
     public static void Show(FrameworkElement element, UiMotionKind kind)
     {
         element.Visibility = Visibility.Visible;
-        EnsureTransform(element).Y = IsEnabled ? OffsetFor(kind) : 0;
+        var translateTransform = EnsureTransform(element);
+        translateTransform.Y = IsEnabled ? OffsetFor(kind) : 0;
         element.Opacity = IsEnabled ? 0 : 1;
         if (!IsEnabled) return;
 
@@ -33,9 +34,8 @@ public static class UiMotion
         Storyboard.SetTargetProperty(storyboard.Children[0], new PropertyPath(UIElement.OpacityProperty));
 
         var translate = new DoubleAnimation(OffsetFor(kind), 0, duration);
-        Storyboard.SetTarget(translate, element);
-        Storyboard.SetTargetProperty(translate,
-            new PropertyPath("(UIElement.RenderTransform).(TransformGroup.Children)[0].(TranslateTransform.Y)"));
+        Storyboard.SetTarget(translate, translateTransform);
+        Storyboard.SetTargetProperty(translate, new PropertyPath(TranslateTransform.YProperty));
         storyboard.Children.Add(translate);
         storyboard.Begin();
     }
@@ -50,15 +50,15 @@ public static class UiMotion
 
         var storyboard = new Storyboard();
         var duration = DurationFor(kind);
+        var translateTransform = EnsureTransform(element);
         var opacity = new DoubleAnimation(element.Opacity, 0, duration);
         Storyboard.SetTarget(opacity, element);
         Storyboard.SetTargetProperty(opacity, new PropertyPath(UIElement.OpacityProperty));
         storyboard.Children.Add(opacity);
 
         var translate = new DoubleAnimation(0, OffsetFor(kind), duration);
-        Storyboard.SetTarget(translate, element);
-        Storyboard.SetTargetProperty(translate,
-            new PropertyPath("(UIElement.RenderTransform).(TransformGroup.Children)[0].(TranslateTransform.Y)"));
+        Storyboard.SetTarget(translate, translateTransform);
+        Storyboard.SetTargetProperty(translate, new PropertyPath(TranslateTransform.YProperty));
         storyboard.Children.Add(translate);
         storyboard.Completed += (_, _) => HideImmediately(element, afterHidden);
         storyboard.Begin();
