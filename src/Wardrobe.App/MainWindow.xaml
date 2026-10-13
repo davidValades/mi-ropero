@@ -333,6 +333,7 @@
                             <WrapPanel Margin="0,12,0,8">
                                 <RadioButton x:Name="GarmentInformationTab" Content="Información" GroupName="GarmentDetailTab" IsChecked="True" Checked="GarmentDetailTab_Changed" Style="{StaticResource ModeButton}"/>
                                 <RadioButton x:Name="GarmentOutfitTab" Content="Conjunto" GroupName="GarmentDetailTab" Checked="GarmentDetailTab_Changed" Style="{StaticResource ModeButton}"/>
+                                <RadioButton x:Name="GarmentActivityTab" Content="Actividad" GroupName="GarmentDetailTab" Checked="GarmentDetailTab_Changed" Style="{StaticResource ModeButton}"/>
                             </WrapPanel>
                             <StackPanel x:Name="GarmentInformationContent">
                             <Button x:Name="ItemFavoriteButton" Content="☆  Guardar en favoritas" Style="{StaticResource QuietButton}" Click="ItemFavorite_Click" HorizontalAlignment="Left" Margin="0,10,0,0"/>
@@ -455,6 +456,17 @@
                             </ItemsControl>
                             </StackPanel>
                             </Expander>
+                            </StackPanel>
+                            <StackPanel x:Name="GarmentActivityContent" Visibility="Collapsed" Margin="0,12,0,0">
+                                <TextBlock Text="Actividad de esta prenda" FontSize="18" FontWeight="SemiBold" />
+                                <TextBlock x:Name="ActivityWearSummary" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
+                                <Border Style="{StaticResource DesktopMetricCard}" Margin="0,14,0,0">
+                                    <StackPanel>
+                                        <TextBlock Text="Disponibilidad" FontWeight="SemiBold" />
+                                        <TextBlock x:Name="ActivityAvailabilityText" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                    </StackPanel>
+                                </Border>
+                                <Button x:Name="ActivityOutfitsButton" Content="Ver outfits con esta prenda" Style="{StaticResource PrimaryButton}" Click="Outfits_Click" HorizontalAlignment="Left" Margin="0,14,0,0" />
                             </StackPanel>
                             </StackPanel>
                         </StackPanel>

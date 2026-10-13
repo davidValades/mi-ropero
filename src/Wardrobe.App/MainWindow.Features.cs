@@ -58,12 +58,14 @@ public partial class MainWindow
         var stats = _store.GetWearStats(_selectedItem);
         var today = DateOnly.FromDateTime(_clock.GetLocalNow().DateTime);
         var usedToday = _store.GetWearHistory().Any(h => h.ItemId == _selectedItem.Id && h.Date == today);
-        WearSummary.Text = $"{stats.Count} usos registrados · Último: {stats.LastWorn?.ToString("dd/MM/yyyy") ?? "sin uso registrado"}\n" +
+        var summary = $"{stats.Count} usos registrados · Último: {stats.LastWorn?.ToString("dd/MM/yyyy") ?? "sin uso registrado"}\n" +
             (stats.CostPerWear is decimal cost ? $"Coste por uso: {cost:0.00} €" : "Coste por uso: añade el precio y registra un uso.");
+        ActivityAvailabilityText.Text = FeatureOptions.AvailabilityLabel(_selectedItem.Availability);
         WearTodayButton.IsEnabled = !usedToday && _selectedItem.Availability == Availability.Available;
         UndoWearButton.IsEnabled = usedToday && _store.CanUndoWear(_selectedItem.Id, today);
         UndoWearButton.ToolTip = usedToday && !UndoWearButton.IsEnabled ? "Este uso necesita revisión o debe deshacerse desde el dispositivo que lo registró." : "Deshacer el uso y su lavado si siguen siendo tuyos.";
-        if (usedToday && !UndoWearButton.IsEnabled) WearSummary.Text += "\nEste uso no puede deshacerse aquí: revisa su origen y sincronización.";
+        if (usedToday && !UndoWearButton.IsEnabled) summary += "\nEste uso no puede deshacerse aquí: revisa su origen y sincronización.";
+        WearSummary.Text = ActivityWearSummary.Text = summary;
     }
 
     private void WearToday_Click(object sender, RoutedEventArgs e) => RunFeatureAction(() =>
