@@ -12,7 +12,12 @@ export async function waitForLaundryApi(healthUrl, options = {}) {
       });
       if (response.ok) {
         const health = await response.json();
-        if (health.status === 'ok' && health.outfitLaundryProtocol === 1) return;
+        // Protocol 2 adds per-garment automatic-laundry eligibility.  Publishing
+        // a client that emits that marker against protocol 1 would silently put
+        // non-washable garments into laundry, so this release must fail closed.
+        if (health.status === 'ok'
+          && Number.isInteger(health.outfitLaundryProtocol)
+          && health.outfitLaundryProtocol >= 2) return;
       } else {
         await response.body?.cancel();
       }
