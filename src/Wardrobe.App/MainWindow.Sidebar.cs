@@ -10,8 +10,6 @@ public partial class MainWindow
     private const double DefaultSidebarWidth = 238;
     private const double MinimumSidebarWidth = 160;
     private const double MaximumSidebarWidth = 720;
-    private const double ExpandedGutterWidth = 18;
-    private const double CollapsedGutterWidth = 42;
     private string _sidebarPreferencesPath = "";
     private double _sidebarWidth = DefaultSidebarWidth;
     private bool _sidebarCollapsed;
@@ -58,10 +56,13 @@ public partial class MainWindow
 
     private void ApplySidebarState()
     {
-        SidebarPanel.Visibility = _sidebarCollapsed ? Visibility.Collapsed : Visibility.Visible;
-        SidebarColumn.Width = new GridLength(_sidebarCollapsed ? 0 : ClampSidebarWidth(_sidebarWidth));
-        SidebarGutterColumn.Width = new GridLength(_sidebarCollapsed ? CollapsedGutterWidth : ExpandedGutterWidth);
-        SidebarResizeHandle.Visibility = _sidebarCollapsed ? Visibility.Collapsed : Visibility.Visible;
+        var layout = SidebarLayout.For(_sidebarCollapsed, _sidebarWidth);
+        SidebarPanel.Visibility = Visibility.Visible;
+        SidebarColumn.Width = new GridLength(layout.Width);
+        SidebarGutterColumn.Width = new GridLength(layout.GutterWidth);
+        SidebarResizeHandle.Visibility = layout.IsResizable ? Visibility.Visible : Visibility.Collapsed;
+        ExpandedSidebarContent.Visibility = _sidebarCollapsed ? Visibility.Collapsed : Visibility.Visible;
+        CompactSidebarContent.Visibility = _sidebarCollapsed ? Visibility.Visible : Visibility.Collapsed;
         SidebarToggleButton.Content = _sidebarCollapsed ? "›" : "‹";
         SidebarToggleButton.ToolTip = _sidebarCollapsed ? "Expandir panel lateral" : "Contraer panel lateral";
         System.Windows.Automation.AutomationProperties.SetName(SidebarToggleButton,

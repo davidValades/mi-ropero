@@ -19,6 +19,11 @@ internal static partial class Program
             RunUiMotionChecks();
             return;
         }
+        if (args.Length == 1 && args[0] == "--sidebar-layout-check")
+        {
+            RunSidebarLayoutChecks();
+            return;
+        }
         if (args.Contains("--wear-insights-check", StringComparer.Ordinal))
         {
             if (args.Length != 2 || args[1] != "--wear-insights-check" || string.IsNullOrWhiteSpace(args[0]))
