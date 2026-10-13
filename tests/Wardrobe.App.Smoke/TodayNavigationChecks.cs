@@ -37,6 +37,8 @@ internal static partial class Program
             var host = (ContentControl)main.FindName("PhotoModalContent");
             Require(host.Content?.GetType().Name == "StatisticsView", "Today opens dedicated native visual statistics inside a modal");
             Require(Descendants<TextBlock>((UserControl)host.Content!).Any(t => t.Text == "7 prendas"), "Visual statistics include laundry and exclude deleted clothes");
+            Require(((Panel)((UserControl)host.Content!).FindName("StatisticsMetricCards")).Children.Count == 4,
+                "Visual statistics lead with four compact metric cards before detailed distributions");
             var target = Path.Combine(workspace, "artifacts", "desktop-today", "native"); Directory.CreateDirectory(target);
             var statisticsView = (UserControl)host.Content!; statisticsView.LayoutTransform = new ScaleTransform(2, 2); Pump();
             Render(main, Path.Combine(target, "statistics-200.png"));

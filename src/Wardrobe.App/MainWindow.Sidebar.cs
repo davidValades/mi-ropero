@@ -61,8 +61,11 @@ public partial class MainWindow
         SidebarColumn.Width = new GridLength(layout.Width);
         SidebarGutterColumn.Width = new GridLength(layout.GutterWidth);
         SidebarResizeHandle.Visibility = layout.IsResizable ? Visibility.Visible : Visibility.Collapsed;
-        ExpandedSidebarContent.Visibility = _sidebarCollapsed ? Visibility.Collapsed : Visibility.Visible;
-        CompactSidebarContent.Visibility = _sidebarCollapsed ? Visibility.Visible : Visibility.Collapsed;
+        FrameworkElement revealed = _sidebarCollapsed ? CompactSidebarContent : ExpandedSidebarContent;
+        FrameworkElement hidden = _sidebarCollapsed ? ExpandedSidebarContent : CompactSidebarContent;
+        hidden.Visibility = Visibility.Collapsed;
+        if (revealed.Visibility != Visibility.Visible) UiMotion.Show(revealed, UiMotionKind.PanelReveal);
+        else revealed.Visibility = Visibility.Visible;
         SidebarToggleButton.Content = _sidebarCollapsed ? "›" : "‹";
         SidebarToggleButton.ToolTip = _sidebarCollapsed ? "Expandir panel lateral" : "Contraer panel lateral";
         System.Windows.Automation.AutomationProperties.SetName(SidebarToggleButton,

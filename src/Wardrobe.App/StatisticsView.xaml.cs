@@ -13,8 +13,13 @@ public partial class StatisticsView : UserControl
         InitializeComponent(); var items = store.GetAll().Where(i => i.Availability != Availability.Retired).ToArray();
         var history = store.GetWearHistory();
         var usage = WardrobeUsageInsights.ComputeUsageSummary(items, history); var summary = usage.Visual;
-        TotalLabel.Text = $"{summary.Total} prendas"; EmptyNotice.Visibility = summary.Total == 0 ? Visibility.Visible : Visibility.Collapsed;
         var prices = items.Where(i => i.Price is not null).ToArray();
+        MetricItems.Text = summary.Total.ToString();
+        MetricValue.Text = prices.Length == 0 ? "—" : $"{prices.Sum(i => i.Price):0} €";
+        MetricWears.Text = history.Count.ToString();
+        var knownCosts = usage.CostPerWearItems.Select(entry => entry.Stats.CostPerWear).OfType<decimal>().ToArray();
+        MetricCostPerWear.Text = knownCosts.Length == 0 ? "—" : $"{knownCosts.Average():0.00} €";
+        TotalLabel.Text = $"{summary.Total} prendas"; EmptyNotice.Visibility = summary.Total == 0 ? Visibility.Visible : Visibility.Collapsed;
         ValueLabel.Text = prices.Length == 0 ? "Sin precios registrados" : $"Valor registrado: {prices.Sum(i => i.Price):0.00} € · {prices.Length} de {items.Length} prendas con precio";
         var accent = (Brush)FindResource("AccentBrush");
         CategoryBars.ItemsSource = summary.Categories.OrderByDescending(p => p.Value).ThenBy(p => p.Key).Select(p => new StatisticBar(p.Key, p.Value, summary.Total, accent));

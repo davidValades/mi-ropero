@@ -11,6 +11,12 @@
   <StackPanel Margin="24">
    <Button x:Name="CloseStatisticsButton" Content="← Volver" Click="Close_Click" HorizontalAlignment="Left"/>
    <TextBlock Text="Tu armario en cifras" FontSize="27" FontWeight="SemiBold" Margin="0,16,0,8"/>
+   <UniformGrid x:Name="StatisticsMetricCards" Columns="4" Margin="0,4,0,14">
+    <Border Style="{StaticResource DesktopMetricCard}" Margin="0,0,8,0"><StackPanel><TextBlock Text="Prendas" Foreground="{StaticResource MutedBrush}" FontSize="12"/><TextBlock x:Name="MetricItems" FontSize="22" FontWeight="SemiBold" Margin="0,4,0,0"/></StackPanel></Border>
+    <Border Style="{StaticResource DesktopMetricCard}" Margin="0,0,8,0"><StackPanel><TextBlock Text="Valor" Foreground="{StaticResource MutedBrush}" FontSize="12"/><TextBlock x:Name="MetricValue" FontSize="22" FontWeight="SemiBold" Margin="0,4,0,0"/></StackPanel></Border>
+    <Border Style="{StaticResource DesktopMetricCard}" Margin="0,0,8,0"><StackPanel><TextBlock Text="Usos" Foreground="{StaticResource MutedBrush}" FontSize="12"/><TextBlock x:Name="MetricWears" FontSize="22" FontWeight="SemiBold" Margin="0,4,0,0"/></StackPanel></Border>
+    <Border Style="{StaticResource DesktopMetricCard}"><StackPanel><TextBlock Text="Coste / uso" Foreground="{StaticResource MutedBrush}" FontSize="12"/><TextBlock x:Name="MetricCostPerWear" FontSize="22" FontWeight="SemiBold" Margin="0,4,0,0"/></StackPanel></Border>
+   </UniformGrid>
    <TextBlock x:Name="TotalLabel" FontSize="22"/>
    <TextBlock x:Name="ValueLabel" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="0,6,0,10"/>
    <TextBlock x:Name="EmptyNotice" Visibility="Collapsed" Text="Tu armario está vacío. Añade tu primera prenda desde Hoy." TextWrapping="Wrap" Margin="0,8,0,12"/>
