@@ -28,6 +28,18 @@ internal static partial class Program
         try
         {
             Require(((ContentControl)main.FindName("TodayHost")).Visibility == Visibility.Visible, "Today is the native start page, with wardrobe still one click away");
+            var armario = (Button)main.FindName("SideNavArmarioButton");
+            var statisticsNav = (Button)main.FindName("SideNavStatisticsButton");
+            var filters = (Button)main.FindName("CatalogFiltersButton");
+            var filterPanel = (FrameworkElement)main.FindName("CatalogFilterPanel");
+            Require(filterPanel.Visibility == Visibility.Collapsed, "Catalogue filters stay out of sight until they are requested");
+            armario.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
+            Require(((FrameworkElement)main.FindName("FamilyHome")).Visibility == Visibility.Visible, "Primary Armario navigation returns to the visual family chooser");
+            filters.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
+            Require(filterPanel.Visibility == Visibility.Visible, "Armario opens its catalogue controls on demand");
+            statisticsNav.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
+            Require(((ContentControl)main.FindName("PhotoModalContent")).Content?.GetType().Name == "StatisticsView", "Primary statistics navigation opens native visual statistics");
+            ((Button)((UserControl)((ContentControl)main.FindName("PhotoModalContent")).Content!).FindName("CloseStatisticsButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
             var outboxBefore = store.GetPendingSyncOperations().Count; var catalogBefore = System.Text.Json.JsonSerializer.Serialize(store.GetAll());
             var search = (TextBox)main.FindName("SearchBox"); search.Text = "Camisa"; Pump();
             var sidebar = (ColumnDefinition)main.FindName("SidebarColumn"); sidebar.Width = new GridLength(310);
