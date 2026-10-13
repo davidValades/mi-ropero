@@ -5,33 +5,39 @@
   <StackPanel Margin="22">
    <TextBlock Text="Hoy" FontSize="30" FontWeight="SemiBold"/>
    <TextBlock x:Name="TodayDate" Foreground="{StaticResource MutedBrush}" Margin="0,5,0,18"/>
-   <Border Background="{StaticResource PanelBrush}" CornerRadius="14" Padding="18" Margin="0,0,0,18">
-    <StackPanel>
-     <TextBlock x:Name="WeatherTitle" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"/>
-     <TextBlock x:Name="WeatherSummary" TextWrapping="Wrap" Margin="0,8,0,4"/>
-     <TextBlock x:Name="WeatherStatus" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}"/>
-     <WrapPanel Margin="0,12,0,0">
-      <Button x:Name="LocationButton" Content="Usar mi ubicación" Click="Location_Click" Margin="0,0,8,8"/>
-      <Button Content="Actualizar tiempo" Click="WeatherRefresh_Click" Margin="0,0,8,8"/>
-      <Button Content="Olvidar zona" Click="Forget_Click" Margin="0,0,8,8"/>
-     </WrapPanel>
-     <TextBlock Text="Al activarla, consultaremos tu zona aproximada cada vez que abras Hoy. Sin seguimiento en segundo plano." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,8"/>
-     <TextBlock Text="O elige una ciudad" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,6"/>
-     <DockPanel>
-      <Button x:Name="SearchCityButton" Content="Buscar ciudad" Click="SearchCity_Click" DockPanel.Dock="Right" Margin="8,0,0,0"/>
-      <TextBox x:Name="CityQuery" ToolTip="Nombre de ciudad" MaxLength="100"/>
-     </DockPanel>
-     <StackPanel x:Name="CityResults" Margin="0,8,0,0"/>
-    </StackPanel>
+   <Border Background="{StaticResource InkBrush}" CornerRadius="18" Padding="20" Margin="0,0,0,18">
+    <Grid>
+     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+     <StackPanel>
+      <TextBlock Text="CLIMA DEL DÍA" FontSize="11" FontWeight="SemiBold" Foreground="#C7D8CB"/>
+      <TextBlock x:Name="WeatherTitle" FontSize="24" FontWeight="SemiBold" Foreground="White" TextWrapping="Wrap" Margin="0,5,0,0"/>
+      <TextBlock x:Name="WeatherSummary" TextWrapping="Wrap" Foreground="#E4EEE6" Margin="0,7,0,0"/>
+      <TextBlock x:Name="WeatherStatus" TextWrapping="Wrap" Foreground="#C7D8CB" FontSize="12" Margin="0,5,0,0"/>
+     </StackPanel>
+     <Expander Grid.Column="1" Header="Cambiar zona" Foreground="White" VerticalAlignment="Top" Margin="16,0,0,0">
+      <Border Background="{StaticResource PanelBrush}" CornerRadius="12" Padding="12" Width="310" Margin="0,10,0,0">
+       <StackPanel>
+        <WrapPanel>
+         <Button x:Name="LocationButton" Content="Usar mi ubicación" Click="Location_Click" Margin="0,0,6,6"/>
+         <Button Content="Actualizar" Click="WeatherRefresh_Click" Margin="0,0,6,6"/>
+         <Button Content="Olvidar zona" Click="Forget_Click" Margin="0,0,0,6"/>
+        </WrapPanel>
+        <TextBlock Text="Tu zona aproximada se consulta solo al abrir Hoy; no hay seguimiento en segundo plano." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" FontSize="12" Margin="0,3,0,8"/>
+        <DockPanel>
+         <Button x:Name="SearchCityButton" Content="Buscar" Click="SearchCity_Click" DockPanel.Dock="Right" Margin="8,0,0,0"/>
+         <TextBox x:Name="CityQuery" ToolTip="Nombre de ciudad" MaxLength="100"/>
+        </DockPanel>
+        <StackPanel x:Name="CityResults" Margin="0,8,0,0"/>
+       </StackPanel>
+      </Border>
+     </Expander>
+    </Grid>
    </Border>
-   <WrapPanel x:Name="QuickActions" Margin="0,0,0,14">
-    <Button Content="Armario" Tag="wardrobe" Click="Action_Click" Margin="0,0,8,8"/>
-    <Button Content="Añadir prenda" Tag="add" Click="Action_Click" Margin="0,0,8,8"/>
-    <Button Content="Crear outfit" Tag="create" Click="Action_Click" Margin="0,0,8,8"/>
-    <Button Content="Estadísticas" Tag="statistics" Click="Action_Click" Margin="0,0,8,8"/>
-    <Button Content="Calendario" Tag="calendar" Click="Action_Click" Margin="0,0,8,8"/>
-    <Button Content="Preferencias" Tag="preferences" Click="Action_Click" Margin="0,0,8,8"/>
-   </WrapPanel>
+   <UniformGrid x:Name="QuickActions" Columns="3" Margin="0,0,0,18">
+    <Button Tag="add" Click="Action_Click" Margin="0,0,10,0" MinHeight="86"><StackPanel><TextBlock Text="＋" FontSize="24" Foreground="{StaticResource AccentBrush}"/><TextBlock Text="Añadir prenda" FontWeight="SemiBold"/><TextBlock Text="Registrar una nueva" Foreground="{StaticResource MutedBrush}" FontSize="12"/></StackPanel></Button>
+    <Button Tag="create" Click="Action_Click" Margin="0,0,10,0" MinHeight="86"><StackPanel><TextBlock Text="✦" FontSize="22" Foreground="{StaticResource AccentBrush}"/><TextBlock Text="Crear outfit" FontWeight="SemiBold"/><TextBlock Text="Combinar tu ropa" Foreground="{StaticResource MutedBrush}" FontSize="12"/></StackPanel></Button>
+    <Button Tag="statistics" Click="Action_Click" MinHeight="86"><StackPanel><TextBlock Text="◔" FontSize="22" Foreground="{StaticResource AccentBrush}"/><TextBlock Text="Estadísticas" FontWeight="SemiBold"/><TextBlock Text="Entender tu armario" Foreground="{StaticResource MutedBrush}" FontSize="12"/></StackPanel></Button>
+   </UniformGrid>
    <TextBlock Text="Ideas con tu ropa" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,12"/>
    <WrapPanel>
     <ComboBox x:Name="TodayOccasion" Width="180" DisplayMemberPath="Label" SelectedValuePath="Value" SelectionChanged="Occasion_Changed" Margin="0,0,10,10" ToolTip="Ocasión de los conjuntos"/>
