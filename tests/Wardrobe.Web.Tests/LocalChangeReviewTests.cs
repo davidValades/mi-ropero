@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Wardrobe.Contracts;
 using Wardrobe.Web.Offline;
+using Wardrobe.Web.State;
 using Wardrobe.Web.Sync;
 using Wardrobe.Web.Tests.Fakes;
 using Xunit;
@@ -9,6 +10,33 @@ namespace Wardrobe.Web.Tests;
 
 public class LocalChangeReviewTests
 {
+    [Fact]
+    public void RejectedLookBearingWearGroupIsOneImmutableReviewCard()
+    {
+        var state = WebFixtures.OutfitReadyWardrobe();
+        var day = new DateOnly(2026, 10, 12);
+        var groupId = Guid.NewGuid();
+        var operationIds = new[] { Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid() };
+        var look = new WearLookSnapshot(groupId, day, ["W001", "W002", "W003"], "O001", "Uso capturado", 0, false);
+        var reviews = look.ItemIds.Select((itemId, index) =>
+        {
+            var wear = new WearSnapshot(itemId, day, false, 0);
+            var payload = new WearWithLaundrySnapshot(wear, groupId, operationIds, 1, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddDays(4)) { Look = look };
+            var operation = new SyncOperation(operationIds[index], Guid.NewGuid(), SyncEntityKind.Wear, itemId + "|" + day.ToString("yyyy-MM-dd"),
+                SyncOperationKind.WearWithLaundry, 0, DateTimeOffset.UtcNow, JsonSerializer.Serialize(payload, GarmentPendingSyncTests.Json));
+            return new LocalChangeReview(operation.OperationId, operation, "conflict_lost", null, null, 0) { RemoteAbsenceConfirmed = true };
+        }).ToArray();
+
+        var card = Assert.Single(PendingChangePresentation.Create(state with { ChangeReviews = reviews }));
+
+        Assert.Equal("Uso y lavado rechazados", card.Action);
+        Assert.Equal("Uso capturado", card.Title);
+        Assert.Equal("12/10/2026 · 3 prendas", card.Detail);
+        Assert.True(card.NeedsReview);
+        Assert.True(card.RequiresGroupReconfirmation);
+        Assert.NotEmpty(card.Photos);
+    }
+
     [Fact]
     public async Task DelayedFullPullCannotEraseFavoriteAcceptedByAnotherSync()
     {

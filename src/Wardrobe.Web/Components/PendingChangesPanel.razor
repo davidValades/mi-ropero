@@ -15,8 +15,14 @@
                         @if (change.Photos.Count == 0) { <span class="pending-change-icon">↗</span> }
                         else { @foreach (var photo in change.Photos) { <StudioPhoto Photo="photo" Decorative="true" /> } }
                     </div>
-                    <div class="pending-change-copy"><span class="pending-change-action">@change.Action</span><h3>@change.Title</h3><p>@change.Detail</p></div>
-                    @if (change.NeedsReview) { <span class="pending-change-review">Revisar</span> }
+                    <div class="pending-change-copy"><span class="pending-change-action">@change.Action</span><h3>@change.Title</h3><p>@change.Detail</p>
+                        @if (change.RequiresGroupReconfirmation)
+                        {
+                            <p>El uso y el lavado se rechazaron como un único grupo.</p>
+                            <p>Confirma de nuevo el outfit desde su ficha; no se puede reenviar solo una prenda.</p>
+                        }
+                    </div>
+                    @if (change.NeedsReview) { <span class="pending-change-review">Necesita revisión</span> }
                 </article>
             }
         </div>

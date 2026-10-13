@@ -11,7 +11,8 @@ public sealed record PendingChangeCard(
     string Title,
     string Detail,
     IReadOnlyList<PhotoSnapshot> Photos,
-    bool NeedsReview);
+    bool NeedsReview,
+    bool RequiresGroupReconfirmation = false);
 
 public static class PendingChangePresentation
 {
@@ -20,10 +21,26 @@ public static class PendingChangePresentation
     public static IReadOnlyList<PendingChangeCard> Create(LocalWardrobeState state)
     {
         ArgumentNullException.ThrowIfNull(state);
-        var queued = state.Outbox.Select(operation => CreateCard(state, operation, false));
-        var reviews = state.ChangeReviews.Select(review => CreateCard(state, review.Attempted, true));
+        var queued = CreateCards(state, state.Outbox, false);
+        var reviews = CreateCards(state, state.ChangeReviews.Select(review => review.Attempted), true);
         // Reviews need attention first; normal queued changes retain their chronological outbox order.
         return reviews.Concat(queued).ToArray();
+    }
+
+    private static IReadOnlyList<PendingChangeCard> CreateCards(LocalWardrobeState state, IEnumerable<SyncOperation> operations, bool needsReview)
+    {
+        var cards = new List<PendingChangeCard>();
+        var groups = new HashSet<Guid>();
+        foreach (var operation in operations)
+        {
+            if (TryReadUsageGroup(operation, out var group))
+            {
+                if (groups.Add(group.Id)) cards.Add(UsageGroupCard(state, operation, group, needsReview));
+                continue;
+            }
+            cards.Add(CreateCard(state, operation, needsReview));
+        }
+        return cards;
     }
 
     private static PendingChangeCard CreateCard(LocalWardrobeState state, SyncOperation operation, bool needsReview) => operation.EntityKind switch
@@ -90,6 +107,30 @@ public static class PendingChangePresentation
             _ => "Registrar uso"
         };
         return new(operation.OperationId, action, GarmentTitle(garment, garmentId), garment?.Category ?? "Prenda", DisplayPhotos(garment?.Photos), needsReview);
+    }
+
+    private static PendingChangeCard UsageGroupCard(LocalWardrobeState state, SyncOperation operation, WearLookSnapshot look, bool needsReview)
+    {
+        var photos = look.ItemIds
+            .Select(id => state.Garments.GetValueOrDefault(id))
+            .Select(garment => CatalogCoverRotation.SelectDisplayPhoto(garment?.Photos ?? []))
+            .Where(photo => photo is not null)
+            .Cast<PhotoSnapshot>()
+            .Take(4)
+            .ToArray();
+        var title = look.SourceOutfitName ?? (look.ItemIds.Count == 1 ? GarmentTitle(state.Garments.GetValueOrDefault(look.ItemIds[0]), look.ItemIds[0]) : "Look registrado");
+        var detail = $"{look.Date:dd/MM/yyyy} · {look.ItemIds.Count} prendas";
+        return new(operation.OperationId, needsReview ? "Uso y lavado rechazados" : "Uso y lavado pendientes", title, detail, photos, needsReview, needsReview);
+    }
+
+    internal static bool TryReadUsageGroup(SyncOperation operation, out WearLookSnapshot look)
+    {
+        look = default!;
+        if (operation.Kind != SyncOperationKind.WearWithLaundry) return false;
+        var envelope = Read<WearWithLaundrySnapshot>(operation.PayloadJson);
+        if (envelope?.Look is null) return false;
+        look = envelope.Look;
+        return true;
     }
 
     private static IReadOnlyList<PhotoSnapshot> DisplayPhotos(IReadOnlyList<PhotoSnapshot>? photos)

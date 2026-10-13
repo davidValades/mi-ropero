@@ -16,6 +16,11 @@
         { <GarmentMetadataEditor @ref="_editor" Session="_session" IsBusy="IsBusy" SaveLabel="Reenviar información revisada" OnSave="s => OnResend.InvokeAsync(s)" OnCancel="StopEditing" /> }
         else { <button type="button" class="button button-primary" disabled="@IsBusy" @onclick="StartEditing">Revisar información para reenviar</button> }
     }
+    else if (RejectedUsageGroup is { } group)
+    {
+        <dl class="garment-details"><div><dt>Look rechazado</dt><dd>@(group.SourceOutfitName ?? "Look registrado")</dd></div><div><dt>Día del intento</dt><dd>@group.Date.ToString("d MMM yyyy", Spanish)</dd></div><div><dt>Prendas</dt><dd>@string.Join(", ", group.ItemIds)</dd></div></dl>
+        <p class="field-help">El uso y el lavado se rechazaron como un único grupo. Descarta este intento y confirma de nuevo el outfit o el uso desde su ficha; no se puede reenviar solo una prenda.</p>
+    }
     else if (_wear is not null)
     {
         <dl class="garment-details"><div><dt>Día del intento</dt><dd>@_wear.Date.ToString("d MMM yyyy", Spanish)</dd></div><div><dt>Tu intento</dt><dd>@(_wear.IsDeleted ? "Deshacer uso" : "Registrar uso")</dd></div><div><dt>En el armario remoto</dt><dd>@(Review.RemoteAbsenceConfirmed || _remoteWear?.IsDeleted == true ? "Sin uso registrado" : "Uso registrado")</dd></div></dl>
@@ -32,6 +37,7 @@
     private static readonly CultureInfo Spanish = CultureInfo.GetCultureInfo("es-ES");
     private GarmentSnapshot? _attempt, _base, _remote;
     private WearSnapshot? _wear, _remoteWear;
+    private WearLookSnapshot? _usageGroup;
     private Guid _id;
     private GarmentEditorSession? _session;
     private GarmentMetadataEditor? _editor;
@@ -47,9 +53,11 @@
             _attempt = Read<GarmentSnapshot>(Review.Attempted.PayloadJson); _base = Read<GarmentSnapshot>(Review.BasePayloadJson);
             _remote = Read<GarmentSnapshot>(Review.RemotePayloadJson) is { } remote ? remote with { Version = Review.RemoteVersion } : null;
         }
-        else if (Review.Attempted.EntityKind == SyncEntityKind.Wear) { _wear = WearOperationPayload.Read(Review.Attempted.Kind, Review.Attempted.EntityId, Review.Attempted.PayloadJson, Review.Attempted.BaseVersion); _remoteWear = Read<WearSnapshot>(Review.RemotePayloadJson); }
+        else if (Review.Attempted.EntityKind == SyncEntityKind.Wear) { _wear = WearOperationPayload.Read(Review.Attempted.Kind, Review.Attempted.EntityId, Review.Attempted.PayloadJson, Review.Attempted.BaseVersion); _remoteWear = Read<WearSnapshot>(Review.RemotePayloadJson); _usageGroup = PendingChangePresentation.TryReadUsageGroup(Review.Attempted, out var look) ? look : null; }
+        else { _usageGroup = null; }
     }
     private static T? Read<T>(string? raw) => raw is null ? default : JsonSerializer.Deserialize<T>(raw, Json);
+    private WearLookSnapshot? RejectedUsageGroup => _usageGroup;
     private void StartEditing() { if (_remote is { IsDeleted: false }) _session = GarmentEditorSession.Open(_remote); }
     private void StopEditing() { _session = null; _editor = null; }
     private IEnumerable<(string Label, string Base, string Attempt, string Remote)> Lines

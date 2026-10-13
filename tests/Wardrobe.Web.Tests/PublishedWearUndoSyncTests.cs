@@ -13,8 +13,8 @@ namespace Wardrobe.Web.Tests;
 
 public sealed partial class PublishedPwaOfflineTests
 {
-    private static readonly JsonSerializerOptions WearFlowJson = new(JsonSerializerDefaults.Web);
-    private const string WearSyncRoute = "**/api/sync/**";
+    internal static readonly JsonSerializerOptions WearFlowJson = new(JsonSerializerDefaults.Web);
+    internal const string WearSyncRoute = "**/api/sync/**";
 
     [Fact]
     public async Task OutfitWearUndoOfflineReloadKeepsOperationIdsAndLegacyDeletePull()
@@ -257,7 +257,7 @@ public sealed partial class PublishedPwaOfflineTests
             group => Assert.Equal(SyncOperationKind.Delete, group.MaxBy(c => c.ServerRevision)!.Kind));
     }
 
-    private static async Task WithWearSyncPage(Func<IPage, IBrowserContext, PublishedPwaHost, Task> test)
+    internal static async Task WithWearSyncPage(Func<IPage, IBrowserContext, PublishedPwaHost, Task> test)
     {
         await WithEditorPage(async (page, context, host) =>
         {
@@ -273,7 +273,7 @@ public sealed partial class PublishedPwaOfflineTests
         });
     }
 
-    private static async Task<ILocator> ConfirmTodayWear(IPage page)
+    internal static async Task<ILocator> ConfirmTodayWear(IPage page)
     {
         await page.Locator("[data-today-outfit]").First.ClickAsync();
         var dialog = page.Locator("#today-outfit-dialog");
@@ -283,7 +283,7 @@ public sealed partial class PublishedPwaOfflineTests
         return dialog;
     }
 
-    private static async Task SyncWearFromOtherTab(IBrowserContext context, PublishedPwaHost host)
+    internal static async Task SyncWearFromOtherTab(IBrowserContext context, PublishedPwaHost host)
     {
         var other = await context.NewPageAsync();
         try
@@ -294,9 +294,9 @@ public sealed partial class PublishedPwaOfflineTests
         finally { await other.CloseAsync(); }
     }
 
-    private sealed record WearFlowCatalog(IReadOnlyList<SyncOperation> Outbox, IReadOnlyList<WearSnapshot> WearHistory, IReadOnlyList<LocalChangeReview> ChangeReviews);
+    internal sealed record WearFlowCatalog(IReadOnlyList<SyncOperation> Outbox, IReadOnlyList<WearSnapshot> WearHistory, IReadOnlyList<LocalChangeReview> ChangeReviews);
 
-    private static async Task<WearFlowCatalog> ReadWearFlowCatalog(IPage page)
+    internal static async Task<WearFlowCatalog> ReadWearFlowCatalog(IPage page)
     {
         using var raw = JsonDocument.Parse(await ReadHoyCatalog(page));
         var state = raw.RootElement.GetProperty("state");
@@ -322,21 +322,21 @@ public sealed partial class PublishedPwaOfflineTests
         await page.GetByRole(AriaRole.Button, new() { Name = "Revisar uso pendiente", Exact = true }).First.ClickAsync();
     }
 
-    private static HttpClient WearFlowClient(PublishedPwaHost host, bool second = false)
+    internal static HttpClient WearFlowClient(PublishedPwaHost host, bool second = false)
     {
         var client = new HttpClient { BaseAddress = new Uri(host.Url) };
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", second ? host.SecondSessionToken : host.SessionToken);
         return client;
     }
 
-    private static async Task<IReadOnlyList<SyncOperationReceipt>> WearFlowPush(HttpClient client, IReadOnlyList<SyncOperation> operations)
+    internal static async Task<IReadOnlyList<SyncOperationReceipt>> WearFlowPush(HttpClient client, IReadOnlyList<SyncOperation> operations)
     {
         using var response = await client.PostAsJsonAsync("/api/sync/push", new SyncPushRequest(operations), WearFlowJson);
         response.EnsureSuccessStatusCode();
         return (await response.Content.ReadFromJsonAsync<SyncOperationReceipt[]>(WearFlowJson))!;
     }
 
-    private static async Task<SyncPullResponse> WearFlowPull(HttpClient client)
+    internal static async Task<SyncPullResponse> WearFlowPull(HttpClient client)
     {
         using var response = await client.GetAsync("/api/sync/pull?after=0");
         response.EnsureSuccessStatusCode();
