@@ -76,7 +76,7 @@ public sealed partial class SyncApplicationService
                 operation.EntityId != $"{payload.Wear.ItemId}|{payload.Wear.Date:yyyy-MM-dd}" ||
                 string.IsNullOrWhiteSpace(payload.Wear.ItemId) || payload.Wear.Date > _calendar.Today(clock.UtcNow) ||
                 payload.StartedAtUtc > clock.UtcNow ||
-                !new LaundryHold(operation.OperationId, operation.OperationId, payload.StartedAtUtc, payload.AvailableAtUtc).IsValid)
+                payload.HasTimedLaundryHold && !new LaundryHold(operation.OperationId, operation.OperationId, payload.StartedAtUtc, payload.AvailableAtUtc).IsValid)
                 throw new OperationRejectedException("invalid_laundry_group");
             if (payloads.Count > 0 && (payload.GroupId != payloads[0].GroupId ||
                 payload.StartedAtUtc != payloads[0].StartedAtUtc || payload.AvailableAtUtc != payloads[0].AvailableAtUtc ||
@@ -141,13 +141,16 @@ public sealed partial class SyncApplicationService
                 PayloadJson = operation.PayloadJson, ServerRevision = revision, AcceptedAtUtc = clock.UtcNow, Status = SyncApplyStatus.Applied
             });
             await db.SaveChangesAsync(ct);
-            var (state, item) = garments[index];
-            var hold = new LaundryHold(operation.OperationId, operation.OperationId, payload.StartedAtUtc, payload.AvailableAtUtc);
-            var expired = clock.UtcNow >= hold.AvailableAtUtc;
-            await WriteLaundryRevisionAsync(ownerId, operation.OperationId, state, version =>
-                JsonSerializer.Serialize(item with { Version = version, Availability = expired ? Availability.Available : Availability.Laundry,
-                    Laundry = expired ? null : hold }, Json), operation.ClientChangedAtUtc, ct);
-            await db.SaveChangesAsync(ct);
+            if (payload.HasTimedLaundryHold)
+            {
+                var (state, item) = garments[index];
+                var hold = new LaundryHold(operation.OperationId, operation.OperationId, payload.StartedAtUtc, payload.AvailableAtUtc);
+                var expired = clock.UtcNow >= hold.AvailableAtUtc;
+                await WriteLaundryRevisionAsync(ownerId, operation.OperationId, state, version =>
+                    JsonSerializer.Serialize(item with { Version = version, Availability = expired ? Availability.Available : Availability.Laundry,
+                        Laundry = expired ? null : hold }, Json), operation.ClientChangedAtUtc, ct);
+                await db.SaveChangesAsync(ct);
+            }
             result.Add(new(operation.OperationId, SyncApplyStatus.Applied, revision, null));
         }
         if (look is not null)

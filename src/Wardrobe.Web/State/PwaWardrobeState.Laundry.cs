@@ -62,7 +62,8 @@ public sealed partial class PwaWardrobeState
         var pendingRevisions = current.Outbox.Count(o =>
             o.EntityKind == SyncEntityKind.Garment && o.EntityId == id ||
             o.Kind == SyncOperationKind.WearWithLaundry &&
-                WearOperationPayload.Read(o.Kind, o.EntityId, o.PayloadJson, o.BaseVersion).ItemId == id ||
+                WearOperationPayload.Read(o.Kind, o.EntityId, o.PayloadJson, o.BaseVersion).ItemId == id &&
+                System.Text.Json.JsonSerializer.Deserialize<WearWithLaundrySnapshot>(o.PayloadJson, Json)!.HasTimedLaundryHold ||
             o.Kind == SyncOperationKind.UndoWear && UndoReleasesLaundry(current, o, id, now));
         // Push reconciles an expired authoritative hold before applying the queue.
         // A not-yet-acknowledged group instead writes its own expired revision,
@@ -81,7 +82,7 @@ public sealed partial class PwaWardrobeState
         if (source is null) return current.PendingUndoLaundry.TryGetValue(operation.OperationId, out var released) &&
             released.IsValid && released.SourceWearOperationId == undo.OriginalOperationId;
         var envelope = System.Text.Json.JsonSerializer.Deserialize<WearWithLaundrySnapshot>(source.PayloadJson, Json)!;
-        return envelope.AvailableAtUtc > now && !current.Outbox.Any(o => o.EntityKind == SyncEntityKind.Garment && o.EntityId == id &&
+        return envelope.HasTimedLaundryHold && envelope.AvailableAtUtc > now && !current.Outbox.Any(o => o.EntityKind == SyncEntityKind.Garment && o.EntityId == id &&
             o.Kind == SyncOperationKind.SetLaundryAvailability && o.ClientChangedAtUtc > source.ClientChangedAtUtc && o.ClientChangedAtUtc < operation.ClientChangedAtUtc);
     }
 }

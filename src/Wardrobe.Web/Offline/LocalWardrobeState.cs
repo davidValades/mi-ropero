@@ -359,7 +359,7 @@ public sealed partial record LocalWardrobeState(
                     var group = JsonSerializer.Deserialize<WearWithLaundrySnapshot>(change.PayloadJson, Json)!;
                     // This branch is only an optimistic outbox projection. Server revisions remain ordinary Upserts.
                     var source = group.GroupOperationIds.Contains(projectionOperationId) ? projectionOperationId : Guid.Empty;
-                    if (source != Guid.Empty && (target.Laundry?.Id == source ||
+                    if (group.HasTimedLaundryHold && source != Guid.Empty && (target.Laundry?.Id == source ||
                         LaundryPolicy.EffectiveAvailability(target.Availability, target.Laundry, group.StartedAtUtc) == Availability.Available))
                         garments[entry.ItemId] = target with { Availability = Availability.Laundry,
                             Laundry = new(source, source, group.StartedAtUtc, group.AvailableAtUtc) };

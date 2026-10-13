@@ -88,7 +88,7 @@ Expected: FAIL because every member currently acquires a timed hold.
 
 - [ ] **Step 3: Project the marker in web and API**
 
-Set the marker from category when enqueueing. Always write wear/look history, but validate and write laundry state only when `HasTimedLaundryHold`; preserve legacy envelopes as timed holds.
+Set the marker from category when enqueueing. Always write wear/look history, but validate and write laundry state only when `HasTimedLaundryHold`; preserve legacy envelopes as timed holds. Bump `outfitLaundryProtocol` to 2 and block a queue containing a no-hold member from an older server, so an older API cannot turn excluded garments into laundry.
 
 - [ ] **Step 4: Run test to verify it passes**
 

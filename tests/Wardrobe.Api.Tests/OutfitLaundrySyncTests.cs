@@ -34,6 +34,28 @@ public sealed class OutfitLaundrySyncTests
     }
 
     [Fact]
+    public async Task ExplicitNoHoldMemberRecordsWearWithoutChangingGarmentAvailability()
+    {
+        await using var h = await GarmentSyncHarness.CreateAsync(Now);
+        await Seed(h);
+        var operations = Group(h.DeviceId).Select(operation =>
+        {
+            var payload = JsonSerializer.Deserialize<WearWithLaundrySnapshot>(operation.PayloadJson, JsonSerializerOptions.Web)!;
+            return payload.Wear.ItemId == "W002"
+                ? operation with { PayloadJson = JsonSerializer.Serialize(payload with { AppliesTimedLaundryHold = false }, JsonSerializerOptions.Web) }
+                : operation;
+        }).ToArray();
+
+        var results = await h.Service.PushAsync(h.OwnerId, h.DeviceId, new(operations), default);
+
+        Assert.All(results, result => Assert.Equal(SyncApplyStatus.Applied, result.Status));
+        Assert.Equal(Availability.Laundry, Read(h, "W001").Availability);
+        Assert.Equal(Availability.Available, Read(h, "W002").Availability);
+        Assert.Null(Read(h, "W002").Laundry);
+        Assert.Equal(2, h.Db.EntityStates.Count(state => state.EntityKind == SyncEntityKind.Wear && !state.IsDeleted));
+    }
+
+    [Fact]
     public async Task OneUnavailableMemberRejectsWholeGroup()
     {
         await using var h = await GarmentSyncHarness.CreateAsync(Now);

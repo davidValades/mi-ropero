@@ -347,7 +347,7 @@ public sealed class WearLookSyncTests
         var health = await client.GetFromJsonAsync<JsonElement>("/health");
         Assert.Equal(1, health.GetProperty("wearLookProtocol").GetInt32());
         Assert.Equal(1, health.GetProperty("wearUndoProtocol").GetInt32());
-        Assert.Equal(1, health.GetProperty("outfitLaundryProtocol").GetInt32());
+        Assert.Equal(2, health.GetProperty("outfitLaundryProtocol").GetInt32());
     }
 
     private static async Task<GarmentSyncHarness> Create()

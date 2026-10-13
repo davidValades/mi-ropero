@@ -97,7 +97,11 @@ public sealed partial class PwaWardrobeState
                 var version = current.WearVersions.GetValueOrDefault(entityId) + current.Outbox.Count(o => o.EntityKind == SyncEntityKind.Wear && o.EntityId == entityId);
                 var payload = new WearSnapshot(id, date, false, version);
                 var envelope = new WearWithLaundrySnapshot(payload, groupId, manifest, PlannedGarmentVersion(current, id, startedAt),
-                    startedAt, startedAt.AddHours(96)) { Look = look };
+                    startedAt, startedAt.AddHours(96))
+                {
+                    Look = look,
+                    AppliesTimedLaundryHold = AutomaticLaundryPolicy.RequiresTimedLaundryHold(current.Garments[id].Category)
+                };
                 var operation = NewOperation(current, operationIds[id], device, SyncEntityKind.Wear, entityId, SyncOperationKind.WearWithLaundry, version, envelope);
                 changes.Add(new(id, operation.OperationId, undoIds[id]));
                 operations.Add(operation);

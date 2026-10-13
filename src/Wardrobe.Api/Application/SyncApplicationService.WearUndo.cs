@@ -79,10 +79,13 @@ public sealed partial class SyncApplicationService
         string? detail = null;
         if (source.Kind == SyncOperationKind.WearWithLaundry)
         {
+            WearWithLaundrySnapshot? sourceEnvelope;
+            try { sourceEnvelope = JsonSerializer.Deserialize<WearWithLaundrySnapshot>(source.PayloadJson, Json); }
+            catch (JsonException) { sourceEnvelope = null; }
             var garmentState = await db.EntityStates.SingleOrDefaultAsync(s => s.OwnerId == ownerId &&
                 s.EntityKind == SyncEntityKind.Garment && s.EntityId == undo.ItemId, ct);
             var garment = garmentState is null ? null : JsonSerializer.Deserialize<GarmentSnapshot>(garmentState.PayloadJson, Json);
-            if (garmentState is { IsDeleted: false } && garment is { Availability: Availability.Laundry } &&
+            if (sourceEnvelope?.HasTimedLaundryHold == true && garmentState is { IsDeleted: false } && garment is { Availability: Availability.Laundry } &&
                 garment.Laundry?.SourceWearOperationId == undo.OriginalOperationId)
             {
                 // Persist the wear revision before allocating the companion garment revision,
@@ -92,7 +95,7 @@ public sealed partial class SyncApplicationService
                     JsonSerializer.Serialize(garment with { Version = v, Availability = Availability.Available, Laundry = null }, Json),
                     operation.ClientChangedAtUtc, ct);
             }
-            else if (garmentState is { IsDeleted: false } && garment is { Laundry: not null })
+            else if (sourceEnvelope?.HasTimedLaundryHold == true && garmentState is { IsDeleted: false } && garment is { Laundry: not null })
                 detail = "laundry_preserved";
             await TombstoneSourceWearLookIfCompleteAsync(ownerId, source, operation, ct);
         }
