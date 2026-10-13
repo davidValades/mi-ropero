@@ -69,6 +69,17 @@ a { color: inherit; }
     .app-navigation { border: 0; border-radius: 0; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; background: transparent; }
     .app-navigation a { min-height: 2.75rem; padding: .55rem .8rem; font-size: .8rem; }
 }
+
+.page-surface { position: relative; min-width: 0; }
+.home-surface { padding-bottom: .5rem; }
+.wardrobe-surface, .outfits-surface, .settings-surface { background: linear-gradient(145deg, rgba(255,253,249,.82), rgba(255,253,249,.55)); border: 1px solid rgba(232,225,213,.82); border-radius: 1.5rem; box-shadow: 0 1.25rem 3rem rgba(23,34,30,.055); padding: clamp(1rem,3vw,1.5rem); }
+.page-surface .page-heading { margin-top: 0; }
+.home-quick-actions { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .5rem; margin: 1rem 0 .25rem; }
+.home-quick-actions a { align-items: center; background: rgba(255,253,249,.88); border: 1px solid var(--line); border-radius: 1rem; color: var(--forest); display: flex; font-size: .78rem; font-weight: 800; justify-content: center; min-height: 3.1rem; padding: .5rem; text-align: center; text-decoration: none; }
+.home-quick-actions a:hover, .home-quick-actions a:focus-visible { background: var(--forest-soft); outline: none; }
+.settings-surface > .security-card { box-shadow: none; margin-top: 1rem; }
+@media (max-width: 30rem) { .wardrobe-surface, .outfits-surface, .settings-surface { border-left: 0; border-right: 0; border-radius: 1.2rem; margin-inline: -.25rem; } .home-quick-actions { gap: .35rem; } .home-quick-actions a { font-size: .7rem; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
 .outfit-gallery { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1rem; margin-top: 1.5rem; }
 .outfit-card { border: 1px solid #e8e1d5; border-radius: 1rem; padding: .65rem; background: #fffdf9; text-align: left; color: inherit; cursor: pointer; min-width: 0; }
 .outfit-card-photos { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .3rem; }

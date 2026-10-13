@@ -12,6 +12,24 @@ namespace Wardrobe.Web.Tests;
 
 public sealed partial class PublishedPwaOfflineTests
 {
+    [Fact] public async Task MobileShellRemainsLegibleWithReducedMotionAndLargeText()
+    {
+        await WithHoyPage(async (page, context, host, requests) => {
+            await page.EmulateMediaAsync(new() { ReducedMotion = ReducedMotion.Reduce });
+            foreach (var width in new[] { 320, 390 })
+            foreach (var route in new[] { "", "armario", "outfits", "ajustes" })
+            {
+                await page.SetViewportSizeAsync(width, 844);
+                await page.GotoAsync(host.Url + "/" + route);
+                await page.Locator("[data-page-surface]").WaitForAsync();
+                await page.EvaluateAsync("document.documentElement.style.fontSize='200%'");
+                Assert.True(await page.Locator(".app-navigation").EvaluateAsync<bool>("e=>{const nav=e.getBoundingClientRect();return nav.left>=0&&nav.right<=innerWidth&&[...e.querySelectorAll('a')].every(a=>{const r=a.getBoundingClientRect();return r.left>=nav.left&&r.right<=nav.right&&r.height>=44;});}"));
+                Assert.Equal(1, await page.Locator("[data-page-surface]").CountAsync());
+                Assert.Equal(4, await page.Locator(".app-navigation a").CountAsync());
+            }
+        });
+    }
+
     [Fact]
     public async Task StudioPhotoCannotReuseOldImageAfterMissingOrDelayedLoad()
     {

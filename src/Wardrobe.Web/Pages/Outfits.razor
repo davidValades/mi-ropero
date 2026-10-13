@@ -7,6 +7,7 @@ else if (_availability != AuthenticationAvailability.Authenticated) { <section c
 else if (_loadError) { <p class="notice notice-error" role="status">No se pudo abrir el armario guardado. Vuelve a abrir Mis outfits.</p> }
 else
 {
+    <section class="page-surface outfits-surface" data-page-surface>
     <section class="page-heading"><div><p class="eyebrow">Mis outfits</p><h1 id="outfits-heading" tabindex="-1">Listos para llevar.</h1></div><SyncStatusPill Status="Wardrobe.LastSyncStatus" PendingCount="@(Wardrobe.Local.Outbox.Count + Wardrobe.Local.ChangeReviews.Count)" /></section>
     <OtherChangeReviews OnChanged="() => StateHasChanged()" />
     <div class="outfits-tabs" role="tablist" aria-label="Tus outfits y usos">
@@ -25,6 +26,7 @@ else
     </div>
     <OutfitDetailsModal Outfit="_selected" IsOpen="@(_selected is not null)" ReturnFocusId="@_returnFocusId" OnClose="Close" OnSaved="Saved" OnDeleted="Deleted" OnWearChanged="() => StateHasChanged()" />
     <GarmentDetailsModal Garment="_garment" IsOpen="@(_garment is not null)" ReturnFocusId="@_historyReturnFocusId" FallbackFocusId="outfits-heading" OnClose="() => _garment = null" OnGarmentSaved="garment => _garment = garment" />
+    </section>
 }
 @code {
     private bool _loading = true;

@@ -19,6 +19,7 @@ else if (_availability != AuthenticationAvailability.Authenticated)
 }
 else
 {
+    <section class="page-surface wardrobe-surface" data-page-surface>
     <section class="page-heading">
         <div>
             <p class="eyebrow">Tu armario</p>
@@ -37,6 +38,7 @@ else
     <CatalogBrowser Garments="@(Wardrobe.Local.Garments.Values.ToArray())" RotateCovers="true" IdPrefix="garment" OnSelect="OpenGarment" />
 
     <GarmentDetailsModal @ref="_modal" Garment="_selectedGarment" IsOpen="@(_selectedGarment is not null)" ReturnFocusId="@_returnFocusId" OnClose="CloseModalAsync" OnOutfitSaved="OutfitSavedAsync" OnGarmentSaved="GarmentSavedAsync" />
+    </section>
 }
 
 @code {
