@@ -13,8 +13,9 @@ internal static partial class Program
 
         var toggle = main.FindName("SidebarToggleButton") as Button;
         var sidebar = main.FindName("SidebarPanel") as FrameworkElement;
+        var compactSidebar = main.FindName("CompactSidebarContent") as FrameworkElement;
         var home = main.FindName("FamilyHome") as FrameworkElement;
-        Require(toggle is not null && sidebar is not null && home is not null,
+        Require(toggle is not null && sidebar is not null && compactSidebar is not null && home is not null,
             "Sidebar exposes an always reachable collapse control");
 
         var layout = main.FindName("CatalogLayout") as Grid;
@@ -36,20 +37,20 @@ internal static partial class Program
         var expandedWidth = home!.ActualWidth;
         toggle!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Pump();
-        Require(sidebar!.Visibility == Visibility.Collapsed && home.ActualWidth > expandedWidth,
-            $"Collapsing sidebar gives its space to the garment area (sidebar {sidebar.Visibility}; {expandedWidth:F0}px to {home.ActualWidth:F0}px)");
+        Require(sidebar!.Visibility == Visibility.Visible && compactSidebar!.Visibility == Visibility.Visible && sidebarColumn.ActualWidth <= 65 && home.ActualWidth > expandedWidth,
+            $"Collapsing sidebar retains a compact rail and gives its space to the garment area (sidebar {sidebar.Visibility}; {expandedWidth:F0}px to {home.ActualWidth:F0}px)");
         Render(main, Path.Combine(sandbox, "sidebar-collapsed.png"));
 
         var reopened = new MainWindow { Left = -10000, Top = -10000 };
         reopened.Show();
         Pump();
-        Require((reopened.FindName("SidebarPanel") as FrameworkElement)?.Visibility == Visibility.Collapsed,
-            "Sidebar preference survives reopening Mi Ropero");
+        Require((reopened.FindName("CompactSidebarContent") as FrameworkElement)?.Visibility == Visibility.Visible,
+            "Compact sidebar preference survives reopening Mi Ropero");
         reopened.Close();
 
         toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Pump();
-        Require(sidebar.Visibility == Visibility.Visible && home.ActualWidth < expandedWidth + 1,
+        Require(sidebar!.Visibility == Visibility.Visible && compactSidebar!.Visibility == Visibility.Collapsed && home!.ActualWidth < expandedWidth + 1,
             "Expanding sidebar restores navigation without losing the main view");
 
         var color = main.FindName("ColorFilter") as ComboBox;
