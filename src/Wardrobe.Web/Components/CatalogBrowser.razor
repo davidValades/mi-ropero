@@ -11,7 +11,7 @@
             {
                 <button type="button" class="family-tile" data-family="@tile.Family" data-cover-id="@tile.Representative?.Id" @onclick="() => _browse.SelectFamily(tile.Family)">
                     <StudioPhoto Photo="@(CatalogCoverRotation.SelectDisplayPhoto(tile.Representative?.Photos ?? []))" Decorative="true" />
-                    <span><strong>@tile.Label</strong><small>@tile.Count prendas</small></span>
+                    <span><strong>@tile.Label</strong><small>@tile.Count @(tile.Count == 1 ? "prenda" : "prendas")</small></span>
                 </button>
             }
         </div>
