@@ -1,0 +1,95 @@
+const instances = new WeakMap();
+
+const NAVIGATE = 'NavigateFromGesture';
+
+export function initialize(nav, callback) {
+    dispose(nav);
+    const controller = new AbortController();
+    const options = { signal: controller.signal };
+    const links = [...nav.querySelectorAll('a')];
+    let pointer = null;
+    let candidate = null;
+    let suppressClick = false;
+    let startX = 0;
+    let startY = 0;
+    let moved = false;
+
+    const place = (link, x = null) => {
+        if (!link) return;
+        const box = nav.getBoundingClientRect();
+        const rect = link.getBoundingClientRect();
+        const left = x === null ? rect.left - box.left : Math.max(6, Math.min(box.width - rect.width - 6, x - box.left - rect.width / 2));
+        nav.style.setProperty('--bubble-x', `${left}px`);
+        nav.style.setProperty('--bubble-y', `${rect.top - box.top}px`);
+        nav.style.setProperty('--bubble-width', `${rect.width}px`);
+        nav.style.setProperty('--bubble-height', `${rect.height}px`);
+    };
+    const restore = () => place(links.find(link => link.getAttribute('aria-current') === 'page') ?? links[0]);
+    const nearest = x => links.reduce((best, link) => {
+        const center = item => { const r = item.getBoundingClientRect(); return r.left + r.width / 2; };
+        return Math.abs(center(link) - x) < Math.abs(center(best) - x) ? link : best;
+    }, links[0]);
+    const end = (event, cancelled) => {
+        if (event.pointerId !== pointer) return;
+        const target = candidate;
+        const rect = nav.getBoundingClientRect();
+        const inside = event.clientX >= rect.left && event.clientX <= rect.right && event.clientY >= rect.top - 24 && event.clientY <= rect.bottom + 24;
+        pointer = null;
+        nav.classList.remove('is-dragging');
+        if (nav.hasPointerCapture(event.pointerId)) nav.releasePointerCapture(event.pointerId);
+        suppressClick = !cancelled && moved;
+        restore();
+        if (!cancelled && moved && inside && target) {
+            // A drag produces a browser click on the captured starting link.
+            // Consume it and navigate once through Blazor to the released link.
+            const navigate = async () => {
+                try { await callback.invokeMethodAsync(NAVIGATE, target.getAttribute('href')); }
+                catch { restore(); }
+            };
+            void navigate();
+            setTimeout(() => { suppressClick = false; }, 100);
+        }
+    };
+    nav.addEventListener('pointerdown', event => {
+        if (!event.isPrimary || event.button !== 0 || !matchMedia('(max-width: 47.999rem)').matches || !event.target.closest('a')) return;
+        pointer = event.pointerId;
+        candidate = nearest(event.clientX);
+        startX = event.clientX;
+        startY = event.clientY;
+        moved = false;
+    }, options);
+    nav.addEventListener('pointermove', event => {
+        if (event.pointerId !== pointer) return;
+        if (!moved && Math.abs(event.clientX - startX) < 7) return;
+        if (!moved && Math.abs(event.clientY - startY) > Math.abs(event.clientX - startX)) { pointer = null; restore(); return; }
+        moved = true;
+        nav.setPointerCapture(pointer);
+        nav.classList.add('is-dragging');
+        candidate = nearest(event.clientX);
+        place(candidate, event.clientX);
+    }, options);
+    nav.addEventListener('pointerup', event => end(event, false), options);
+    nav.addEventListener('dragstart', event => event.preventDefault(), options);
+    nav.addEventListener('pointercancel', event => end(event, true), options);
+    nav.addEventListener('lostpointercapture', () => { pointer = null; nav.classList.remove('is-dragging'); restore(); }, options);
+    nav.addEventListener('click', event => {
+        if (suppressClick) { event.preventDefault(); event.stopImmediatePropagation(); suppressClick = false; }
+    }, { ...options, capture: true });
+    const mutation = new MutationObserver(() => { if (pointer === null) restore(); });
+    mutation.observe(nav, { subtree: true, attributes: true, attributeFilter: ['aria-current'] });
+    const resize = new ResizeObserver(restore);
+    resize.observe(nav);
+    nav.classList.add('has-gesture');
+    restore();
+    instances.set(nav, { controller, mutation, resize });
+}
+
+export function dispose(nav) {
+    const state = instances.get(nav);
+    if (!state) return;
+    state.controller.abort();
+    state.mutation.disconnect();
+    state.resize.disconnect();
+    nav.classList.remove('has-gesture', 'is-dragging');
+    instances.delete(nav);
+}

@@ -15,8 +15,10 @@
                 </button>
             }
         </div>
+        <div class="catalog-actions">
         <button type="button" class="text-button" @onclick="_browse.ShowAll">Ver todo</button>
         @if (RotateCovers) { <button type="button" class="text-button" disabled="@(!_ready || !HasAlternatives)" @onclick="RenewAsync">Renovar escaparate</button> }
+        </div>
     }
     else
     {
