@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Wardrobe.Contracts;
 using Wardrobe.Domain.Brands;
 
@@ -51,8 +52,20 @@ public sealed partial record LocalWardrobeState
         }
         GarmentSnapshot Remap(GarmentSnapshot garment) => garment.BrandId is { } id && Resolve(id) is { } selection
             ? garment with { BrandId = selection.BrandId, Brand = selection.DisplayName } : garment;
+        string RemapPendingPayload(string payload)
+        {
+            var obj = JsonNode.Parse(payload)!.AsObject();
+            var idKey = obj.Select(p => p.Key).FirstOrDefault(k => k.Equals("BrandId", StringComparison.OrdinalIgnoreCase));
+            if (idKey is null || obj[idKey]?.GetValue<Guid>() is not { } id || Resolve(id) is not { } selection)
+                return payload;
+            var nameKey = obj.Select(p => p.Key).FirstOrDefault(k => k.Equals("Brand", StringComparison.OrdinalIgnoreCase))
+                ?? (obj.ContainsKey("id") ? "brand" : "Brand");
+            obj[idKey] = JsonValue.Create(selection.BrandId);
+            obj[nameKey] = JsonValue.Create(selection.DisplayName);
+            return obj.ToJsonString(Json);
+        }
         var pending = Outbox.Select(op => op.EntityKind == SyncEntityKind.Garment && op.Kind is SyncOperationKind.Upsert or SyncOperationKind.Delete or SyncOperationKind.Restore
-            ? op with { PayloadJson = JsonSerializer.Serialize(Remap(JsonSerializer.Deserialize<GarmentSnapshot>(op.PayloadJson, Json)!), Json) } : op).ToArray();
+            ? op with { PayloadJson = RemapPendingPayload(op.PayloadJson) } : op).ToArray();
         foreach (var op in pending.Where(o => o.EntityKind == SyncEntityKind.Brand))
         {
             var write = JsonSerializer.Deserialize<BrandWriteSnapshot>(op.PayloadJson, Json)!;

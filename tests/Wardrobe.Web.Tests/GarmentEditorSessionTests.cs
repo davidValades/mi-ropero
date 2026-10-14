@@ -47,6 +47,43 @@ public class GarmentEditorSessionTests
         Assert.Same(source.Photos, saved.Photos);
     }
 
+    [Theory]
+    [InlineData("Zara", "Zara", 0)]
+    [InlineData("  Zara  ", "Zara", 0)]
+    [InlineData("Mi Marca", "Mi Marca", 0)]
+    [InlineData("", null, 1)]
+    [InlineData("  ", null, 1)]
+    [InlineData(null, null, 1)]
+    public void ManualBrandEditDetachesMigratedReference(string? input, string? expected, int protocol)
+    {
+        var source = Open().Source with { Brand = "Scalpers", BrandId = Guid.Parse("ed901001-a714-4000-8000-000000000003"),
+            BrandSelectionProtocol = 1 };
+        var session = GarmentEditorSession.Open(source);
+        session.Update(session.Values with { Brand = input });
+        var saved = session.CaptureForSave(2026);
+        Assert.Equal(expected, saved.Brand);
+        Assert.Null(saved.BrandId);
+        Assert.Equal(protocol, saved.BrandSelectionProtocol);
+        Assert.Equal(source.Size, saved.Size);
+        Assert.Same(source.Photos, saved.Photos);
+    }
+
+    [Theory]
+    [InlineData("Scalpers")]
+    [InlineData("  Scalpers  ")]
+    public void UnchangedBrandKeepsCatalogSelectionWhenEditingSize(string brand)
+    {
+        var source = Open().Source with { Brand = "Scalpers", BrandId = Guid.Parse("ed901001-a714-4000-8000-000000000003"),
+            BrandSelectionProtocol = 1 };
+        var session = GarmentEditorSession.Open(source);
+        session.Update(session.Values with { Size = "XL", Brand = brand });
+        var saved = session.CaptureForSave(2026);
+        Assert.Equal(source.BrandId, saved.BrandId);
+        Assert.Equal("Scalpers", saved.Brand);
+        Assert.Equal(1, saved.BrandSelectionProtocol);
+        Assert.Equal("XL", saved.Size);
+    }
+
     [Fact]
     public void LocalChangeWithoutVersionChangeIsDetected()
     {

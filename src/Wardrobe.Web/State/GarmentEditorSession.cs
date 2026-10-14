@@ -48,10 +48,14 @@ public sealed class GarmentEditorSession
                 throw new ArgumentException($"Año: introduce un valor entre 1900 y {currentYear + 1}.", nameof(Values.PurchaseYearText));
             else year = parsed;
         }
+        var brand = Changed(Values.Brand, _original.Brand);
+        var brandChanged = brand != Source.Brand;
         return Colors.ApplyTo(Source with
         {
             Category = Values.Category == _original.Category ? Source.Category : Values.Category.Trim(),
-            Subcategory = Changed(Values.Subcategory, _original.Subcategory), Brand = Changed(Values.Brand, _original.Brand),
+            Subcategory = Changed(Values.Subcategory, _original.Subcategory), Brand = brand,
+            BrandId = brandChanged ? null : Source.BrandId,
+            BrandSelectionProtocol = brandChanged ? brand is null ? 1 : 0 : Source.BrandSelectionProtocol,
             Model = Changed(Values.Model, _original.Model), Size = Changed(Values.Size, _original.Size),
             Materials = Changed(Values.Materials, _original.Materials), Fit = Changed(Values.Fit, _original.Fit),
             Season = Changed(Values.Season, _original.Season), Uses = Changed(Values.Uses, _original.Uses), Notes = Changed(Values.Notes, _original.Notes),

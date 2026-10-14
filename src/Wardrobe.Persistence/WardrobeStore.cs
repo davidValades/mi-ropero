@@ -58,9 +58,9 @@ public sealed partial class WardrobeStore
         InitializeBrands(connection);
     }
 
-    public void Save(ClothingItem item) => SaveCore(item, null);
-    public void SaveWithBrand(ClothingItem item, BrandSnapshot? draftBrand) => SaveCore(item, draftBrand);
-    private void SaveCore(ClothingItem item, BrandSnapshot? draftBrand)
+    public void Save(ClothingItem item) => SaveCore(item, null, allowLegacyBrandEdit: true);
+    public void SaveWithBrand(ClothingItem item, BrandSnapshot? draftBrand) => SaveCore(item, draftBrand, allowLegacyBrandEdit: false);
+    private void SaveCore(ClothingItem item, BrandSnapshot? draftBrand, bool allowLegacyBrandEdit)
     {
         ArgumentNullException.ThrowIfNull(item);
         if (item.PrimaryColor is ColorFamily primary && !Enum.IsDefined(primary)) throw new ArgumentException("Color principal no válido.");
@@ -70,8 +70,17 @@ public sealed partial class WardrobeStore
         using var connection = OpenConnection();
         using var transaction = connection.BeginTransaction();
 
-        PrepareBrandForSave(connection, transaction, item, draftBrand);
         var existing = LoadItem(connection, transaction, item.Id, includeDeleted: true);
+        // The transitional desktop editor changes free text while retaining the
+        // migrated reference. Explicit selection continues to use the catalog.
+        if (allowLegacyBrandEdit && existing is not null && existing.BrandSelectionProtocol is 0 or 1 &&
+            item.BrandSelectionProtocol is 0 or 1 && item.BrandId == existing.BrandId &&
+            !string.Equals(item.Brand?.Trim(), existing.Brand?.Trim(), StringComparison.Ordinal))
+        {
+            item.BrandId = null;
+            item.BrandSelectionProtocol = string.IsNullOrWhiteSpace(item.Brand) ? 1 : 0;
+        }
+        PrepareBrandForSave(connection, transaction, item, draftBrand);
         if (existing?.Laundry is not null)
             item = CatalogSnapshotMapper.ToClothingItem(CatalogSnapshotMapper.ToGarment(item, false, null, 0) with {
                 Laundry = existing.Laundry, Availability = existing.Availability });

@@ -9,6 +9,143 @@ namespace Wardrobe.Domain.Tests;
 
 public sealed class DesktopBrandSyncTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void OrdinaryClearAfterTransitionalSelectionIsExplicit(bool synchronizedReference)
+    {
+        var (store, _) = LocalSyncFixtures.CreateStore();
+        var item = ClothingItem.Create("W901", "Camisa"); item.Brand = "Scalpers Co.";
+        store.Save(item);
+        store.ApplyBrandMigration(store.PrepareBrandMigration().Id);
+        var edited = store.GetById(item.Id)!;
+        edited.Brand = synchronizedReference ? "Zara" : "Mi Marca Nueva";
+        store.Save(edited);
+        if (synchronizedReference)
+        {
+            var remote = CatalogSnapshotMapper.ToGarment(store.GetById(item.Id)!, false, null, 7) with {
+                BrandId = Guid.Parse("ed901001-a714-4000-8000-000000000001"), BrandSelectionProtocol = 0 };
+            store.ApplyRemoteSnapshot(new(7, [new(7, SyncEntityKind.Garment, item.Id, SyncOperationKind.Upsert,
+                7, DateTimeOffset.UtcNow, CatalogSnapshotMapper.Serialize(remote))]));
+        }
+        edited = store.GetById(item.Id)!;
+        Assert.Equal(0, edited.BrandSelectionProtocol);
+        Assert.Equal(synchronizedReference, edited.BrandId is not null);
+        edited.Brand = null;
+        store.Save(edited);
+        var saved = store.GetById(item.Id)!;
+        Assert.Null(saved.Brand); Assert.Null(saved.BrandId); Assert.Equal(1, saved.BrandSelectionProtocol);
+        var pending = CatalogSnapshotMapper.Deserialize<GarmentSnapshot>(store.GetPendingSyncOperations().Last().Operation.PayloadJson);
+        Assert.Null(pending.Brand); Assert.Null(pending.BrandId); Assert.Equal(1, pending.BrandSelectionProtocol);
+    }
+
+    [Theory]
+    [InlineData("Zara", "Zara", 0)]
+    [InlineData("Mi Marca Nueva", "Mi Marca Nueva", 0)]
+    [InlineData("", null, 1)]
+    [InlineData("   ", null, 1)]
+    [InlineData(null, null, 1)]
+    public void OrdinarySaveAfterMigrationHonorsChangedBrandText(string? enteredBrand, string? expectedBrand, int expectedProtocol)
+    {
+        var (store, _) = LocalSyncFixtures.CreateStore();
+        var item = ClothingItem.Create("W901", "Camisa");
+        item.Brand = "Scalpers Co.";
+        item.Size = "XL";
+        item.Price = 29.95m;
+        item.AddPhoto(new ClothingPhoto("W901/front.jpg", PhotoRole.Front, "front.jpg", "camera/front.jpg"));
+        store.Save(item);
+        Assert.True(store.ApplyBrandMigration(store.PrepareBrandMigration().Id).Applied);
+        var edited = store.GetById(item.Id)!;
+        Assert.NotNull(edited.BrandId);
+        Assert.Equal("Scalpers", edited.Brand);
+        Assert.Equal(1, edited.BrandSelectionProtocol);
+        var priorOperations = store.GetPendingSyncOperations().Select(p => p.Operation.OperationId).ToHashSet();
+
+        edited.Brand = enteredBrand;
+        edited.Notes = "Desktop metadata edit";
+        store.Save(edited);
+
+        var saved = store.GetById(item.Id)!;
+        Assert.Equal(expectedBrand, saved.Brand);
+        Assert.Null(saved.BrandId);
+        Assert.Equal(expectedProtocol, saved.BrandSelectionProtocol);
+        Assert.Equal("Desktop metadata edit", saved.Notes);
+        Assert.Equal("XL", saved.Size);
+        Assert.Equal(29.95m, saved.Price);
+        var photo = Assert.Single(saved.Photos);
+        Assert.Equal("W901/front.jpg", photo.RelativePath);
+        Assert.Equal(PhotoRole.Front, photo.Role);
+        Assert.Equal("front.jpg", photo.SourceFileName);
+        Assert.Equal("camera/front.jpg", photo.SourceRelativePath);
+        var operation = Assert.Single(store.GetPendingSyncOperations(), p => !priorOperations.Contains(p.Operation.OperationId)).Operation;
+        Assert.Equal(SyncEntityKind.Garment, operation.EntityKind);
+        Assert.Equal(SyncOperationKind.Upsert, operation.Kind);
+        var queued = CatalogSnapshotMapper.Deserialize<GarmentSnapshot>(operation.PayloadJson);
+        Assert.Equal("W901", queued.Id);
+        Assert.Equal("Camisa", queued.Category);
+        Assert.Equal(expectedBrand, queued.Brand);
+        Assert.Null(queued.BrandId);
+        Assert.Equal(expectedProtocol, queued.BrandSelectionProtocol);
+        Assert.Equal("Desktop metadata edit", queued.Notes);
+        Assert.Equal("XL", queued.Size);
+        Assert.Equal(29.95m, queued.Price);
+        Assert.Equal(new PhotoSnapshot("W901/front.jpg", PhotoRole.Front, "front.jpg", "camera/front.jpg", null, null, null), Assert.Single(queued.Photos));
+    }
+
+    [Theory]
+    [InlineData("Scalpers")]
+    [InlineData("  Scalpers  ")]
+    public void OrdinarySaveAfterMigrationPreservesUnchangedBrandReference(string enteredBrand)
+    {
+        var (store, _) = LocalSyncFixtures.CreateStore();
+        var item = ClothingItem.Create("W901", "Camisa");
+        item.Brand = "Scalpers Co.";
+        store.Save(item);
+        Assert.True(store.ApplyBrandMigration(store.PrepareBrandMigration().Id).Applied);
+        var edited = store.GetById(item.Id)!;
+        var migratedBrandId = edited.BrandId;
+        Assert.NotNull(migratedBrandId);
+        edited.Brand = enteredBrand;
+        edited.Notes = "Other metadata changed";
+
+        store.Save(edited);
+
+        var saved = store.GetById(item.Id)!;
+        Assert.Equal("Scalpers", saved.Brand);
+        Assert.Equal(migratedBrandId, saved.BrandId);
+        Assert.Equal(1, saved.BrandSelectionProtocol);
+        Assert.Equal("Other metadata changed", saved.Notes);
+        var queued = CatalogSnapshotMapper.Deserialize<GarmentSnapshot>(store.GetPendingSyncOperations().Last().Operation.PayloadJson);
+        Assert.Equal("Scalpers", queued.Brand);
+        Assert.Equal(migratedBrandId, queued.BrandId);
+        Assert.Equal(1, queued.BrandSelectionProtocol);
+    }
+
+    [Fact]
+    public void ExplicitSaveWithBrandAfterMigrationKeepsCanonicalSelectionWhenTextDiffers()
+    {
+        var (store, _) = LocalSyncFixtures.CreateStore();
+        var item = ClothingItem.Create("W901", "Camisa");
+        item.Brand = "Scalpers Co.";
+        store.Save(item);
+        Assert.True(store.ApplyBrandMigration(store.PrepareBrandMigration().Id).Applied);
+        var edited = store.GetById(item.Id)!;
+        var migratedBrandId = edited.BrandId;
+        Assert.NotNull(migratedBrandId);
+        edited.Brand = "Mi Marca Nueva";
+
+        store.SaveWithBrand(edited, null);
+
+        var saved = store.GetById(item.Id)!;
+        Assert.Equal("Scalpers", saved.Brand);
+        Assert.Equal(migratedBrandId, saved.BrandId);
+        Assert.Equal(1, saved.BrandSelectionProtocol);
+        var queued = CatalogSnapshotMapper.Deserialize<GarmentSnapshot>(store.GetPendingSyncOperations().Last().Operation.PayloadJson);
+        Assert.Equal("Scalpers", queued.Brand);
+        Assert.Equal(migratedBrandId, queued.BrandId);
+        Assert.Equal(1, queued.BrandSelectionProtocol);
+    }
+
     [Fact]
     public void ExplicitSelectionPersistsAndNewBrandPrecedesGarmentAtomically()
     {
