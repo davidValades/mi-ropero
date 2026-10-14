@@ -27,10 +27,12 @@ export function initialize(element) {
         const eased = progress * progress * (3 - 2 * progress);
         element.style.setProperty('--edit-photo-top', `${top}px`);
         element.style.setProperty('--edit-photo-width', `${width}px`);
-        element.style.setProperty('--edit-photo-reserve', `${short || reduced.matches ? 0 : Math.max(0, largeHeight - 64 + 16)}px`);
+        element.style.setProperty('--edit-photo-reserve', `${short || reduced.matches ? 0 : Math.max(0, largeHeight - 72 + 16)}px`);
         element.style.setProperty('--edit-photo-scale', `${1 + (48 / width - 1) * eased}`);
-        element.style.setProperty('--edit-photo-x', `${(header.clientWidth - width) / 2 * (1 - eased)}px`);
+        element.style.setProperty('--edit-photo-x', `${(header.clientWidth - width) / 2 * (1 - eased) + 8 * eased}px`);
         element.style.setProperty('--edit-photo-progress', `${eased}`);
+        element.style.setProperty('--edit-photo-panel', `${Math.min(1, eased * 4)}`);
+        element.style.setProperty('--edit-photo-y', `${2 + 4 * eased}px`);
         element.classList.toggle('edit-photo-static', short);
     };
     const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };

@@ -21,6 +21,27 @@ namespace Wardrobe.Web.Tests;
 public sealed class WardrobeUsageStatisticsTests
 {
     [Fact]
+    public async Task CompletionSummaryUpdatesOptionalDraftFieldsWithoutSavingThem()
+    {
+        var source = Catalog().Garments["W001"] with { Brand = null, Size = null, PrimaryColor = ColorFamily.Unknown, Colors = null, SecondaryColors = null, Materials = null, StyleProfile = GarmentStyleProfile.Unknown, Season = null, Uses = null, Condition = Condition.Unknown, Price = null, PurchaseYear = null };
+        var session = GarmentEditorSession.Open(source);
+        var html = await Render("Components.GarmentCompletionSummary", Catalog(), parameters: new() { ["Session"] = session });
+        Assert.Contains("data-completed=\"1\"", html);
+        Assert.Contains("Solo el tipo de prenda es obligatorio", html);
+        Assert.Contains("Talla", html); Assert.Contains("Color", html); Assert.Contains("Precio", html);
+        session.Update(session.Values with { Size = "M", Materials = "Algodón", PriceText = "0" });
+        html = await Render("Components.GarmentCompletionSummary", Catalog(), parameters: new() { ["Session"] = session });
+        Assert.Contains("data-completed=\"4\"", html);
+        Assert.DoesNotContain("<span>Talla</span>", html);
+        Assert.DoesNotContain("<span>Precio</span>", html);
+        Assert.Equal(source, session.Source);
+        session.Update(session.Values with { Category = "" });
+        html = await Render("Components.GarmentCompletionSummary", Catalog(), parameters: new() { ["Session"] = session });
+        Assert.Contains("Completa el tipo de prenda para guardar.", html);
+        Assert.Contains("Tipo de prenda · obligatorio", html);
+    }
+
+    [Fact]
     public async Task CatalogSkeletonUsesSamePhotoDimensionsAsRealFamilyTiles()
     {
         var catalog = Catalog();
