@@ -3,11 +3,11 @@
 <form class="garment-metadata-editor" @onsubmit="SaveAsync" @onsubmit:preventDefault="true">
     <DiscardChangesGuard @ref="_guard" HasChanges="@Session.IsDirty" />
     <GarmentEditPhoto @key="Session.Source.Id" Garment="Session.Source" />
-    <p class="field-help">Solo cambia lo que conozcas. Las fotos de estudio se conservan.</p>
+    <GarmentCompletionSummary Session="Session" />
     <fieldset disabled="@IsBusy">
         <legend>Identidad</legend>
         <div class="metadata-fields">
-            <label>Tipo de prenda<input value="@Session.Values.Category" @oninput="e => Set(Session.Values with { Category = Text(e) })" aria-describedby="category-error" required /><span id="category-error" class="field-error">@ErrorFor("Category")</span></label>
+            <label><span>Tipo de prenda <small class="metadata-required-badge" aria-hidden="true">Obligatorio</small></span><input value="@Session.Values.Category" @oninput="e => Set(Session.Values with { Category = Text(e) })" aria-describedby="category-error" required /><span id="category-error" class="field-error">@ErrorFor("Category")</span></label>
             <label>Subcategoría<input value="@Session.Values.Subcategory" @oninput="e => Set(Session.Values with { Subcategory = Text(e) })" /></label>
             <label>Marca<input value="@Session.Values.Brand" @oninput="e => Set(Session.Values with { Brand = Text(e) })" /></label>
             <label>Modelo<input value="@Session.Values.Model" @oninput="e => Set(Session.Values with { Model = Text(e) })" /></label>

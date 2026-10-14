@@ -1,0 +1,39 @@
+@{
+    var fields = Fields();
+    var missing = fields.Where(f => !f.Present).ToArray();
+    var complete = fields.Count - missing.Length;
+}
+<section class="metadata-completion" aria-label="Datos de la ficha" data-metadata-completion data-completed="@complete">
+    <div class="metadata-completion-heading"><strong>Tu ficha</strong><span>@complete de @fields.Count datos informados</span></div>
+    <progress value="@complete" max="@fields.Count" aria-label="Datos informados de la prenda">@complete de @fields.Count</progress>
+    @if (string.IsNullOrWhiteSpace(Session.Values.Category)) { <p class="completion-required" role="status">Completa el tipo de prenda para guardar.</p> }
+    @if (missing.Length > 0)
+    {
+        <details><summary><span>@missing.Length @(missing.Length == 1 ? "dato pendiente" : "datos pendientes")</span><span class="completion-chevron" aria-hidden="true">⌄</span></summary>
+            <div class="metadata-missing-tags">@foreach (var field in missing) { <span>@field.Label@(field.Required ? " · obligatorio" : "")</span> }</div>
+        </details>
+        <p>Solo el tipo de prenda es obligatorio. El resto puedes completarlo cuando lo conozcas.</p>
+    }
+    else { <p>Datos principales completos.</p> }
+</section>
+@code {
+    [Parameter, EditorRequired] public GarmentEditorSession Session { get; set; } = default!;
+    private IReadOnlyList<(string Label, bool Present, bool Required)> Fields()
+    {
+        var v = Session.Values;
+        var color = GarmentColor.For(WebCatalogMapper.ToDomain(Session.Colors.ApplyTo(Session.Source)));
+        return new (string, bool, bool)[] {
+            ("Tipo de prenda", !string.IsNullOrWhiteSpace(v.Category), true),
+            ("Marca", !string.IsNullOrWhiteSpace(v.Brand), false),
+            ("Talla", !string.IsNullOrWhiteSpace(v.Size), false),
+            ("Color", color != ColorFamily.Unknown, false),
+            ("Tejido", !string.IsNullOrWhiteSpace(v.Materials), false),
+            ("Estilo", v.StyleProfile != GarmentStyleProfile.Unknown, false),
+            ("Estación", !string.IsNullOrWhiteSpace(v.Season), false),
+            ("Ocasión", !string.IsNullOrWhiteSpace(v.Uses), false),
+            ("Estado", v.Condition != Condition.Unknown, false),
+            ("Precio", !string.IsNullOrWhiteSpace(v.PriceText), false),
+            ("Año de compra", !string.IsNullOrWhiteSpace(v.PurchaseYearText), false)
+        };
+    }
+}

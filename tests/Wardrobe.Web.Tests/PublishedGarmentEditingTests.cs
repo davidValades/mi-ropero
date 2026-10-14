@@ -27,6 +27,8 @@ public sealed partial class PublishedPwaOfflineTests
             Assert.NotNull(small); Assert.InRange(small.Width, 47, 49);
             var heading = await page.Locator(".garment-modal-head").BoundingBoxAsync();
             Assert.NotNull(heading); Assert.True(small.Y >= heading.Y + heading.Height - 2);
+            Assert.Equal("1", await page.Locator(".edit-photo-context").EvaluateAsync<string>("e => getComputedStyle(e, '::before').opacity"));
+            Assert.Equal("rgb(255, 253, 249)", await page.Locator(".edit-photo-context").EvaluateAsync<string>("e => getComputedStyle(e, '::before').backgroundColor"));
             await CaptureToday(page, "edit-photo-compact");
             await Assertions.Expect(page.GetByLabel("Talla", new() { Exact = true })).ToHaveValueAsync("XL");
             await page.Locator("#garment-dialog").EvaluateAsync("e => e.scrollTop = 0");
