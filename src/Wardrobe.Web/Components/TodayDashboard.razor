@@ -1,7 +1,7 @@
 @implements IDisposable
 <section class="today-dashboard" data-today-dashboard aria-labelledby="today-title">
     <header class="page-heading today-heading"><div><p class="eyebrow">@DayLabel</p><h1 id="today-title" tabindex="-1">¿Qué te pones hoy?</h1></div><SyncStatusPill Status="Wardrobe.LastSyncStatus" PendingCount="@(Wardrobe.Local.Outbox.Count + Wardrobe.Local.ChangeReviews.Count)" /></header>
-    @if (!_loaded) { <LoadingSkeleton Label="Cargando tus prendas guardadas…" /> }
+    @if (!_loaded) { <LoadingSkeleton ShowHeading="false" Label="Cargando tus prendas guardadas…" /> }
     else if (_loadError) { <p class="notice notice-error">No se pudo leer tu armario guardado. Vuelve a abrir Inicio.</p> }
     else if (_hasAccess)
     {

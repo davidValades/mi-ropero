@@ -21,6 +21,52 @@ namespace Wardrobe.Web.Tests;
 public sealed class WardrobeUsageStatisticsTests
 {
     [Fact]
+    public async Task CatalogSkeletonUsesSamePhotoDimensionsAsRealFamilyTiles()
+    {
+        var catalog = Catalog();
+        var skeleton = await Render("Components.LoadingSkeleton", catalog, parameters: new() { ["Layout"] = "catalog" });
+        var content = await Render("Components.CatalogBrowser", catalog, parameters: new() { ["Garments"] = catalog.Garments.Values.ToArray() });
+        var css = await File.ReadAllTextAsync(Path.Combine(Root(), "src/Wardrobe.Web/wwwroot/css/app.css"));
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
+        var page = await browser.NewPageAsync();
+        foreach (var width in new[] { 320, 390, 844 })
+        {
+            await page.SetViewportSizeAsync(width, 844);
+            await page.SetContentAsync($"<html><head><style>{css}</style></head><body><main class='app-main'><div id='skeleton'>{skeleton}</div><section id='content' class='page-surface wardrobe-surface'>{content}</section></main></body></html>");
+            var pending = await page.Locator("#skeleton .family-tile .garment-image-frame").First.BoundingBoxAsync();
+            var final = await page.Locator("#content .family-tile .garment-image-frame").First.BoundingBoxAsync();
+            Assert.NotNull(pending); Assert.NotNull(final);
+            Assert.InRange(Math.Abs(pending.Width - final.Width), 0, 1);
+            Assert.InRange(Math.Abs(pending.Height - final.Height), 0, 1);
+        }
+    }
+
+    [Theory]
+    [InlineData("today", "today-outfit-collage", "family-tile")]
+    [InlineData("catalog", "family-tile", "usage-overview")]
+    [InlineData("outfits", "outfit-card-photos", "today-outfit-collage")]
+    [InlineData("statistics", "usage-overview", "outfit-card-photos")]
+    public async Task SkeletonMatchesItsScreenInsteadOfGenericPhotoCards(string layout, string expected, string absent)
+    {
+        var html = await Render("Components.LoadingSkeleton", LocalWardrobeState.Empty, parameters: new() { ["Layout"] = layout });
+        Assert.Contains(expected, html);
+        Assert.DoesNotContain(absent, html);
+        Assert.DoesNotContain("skeleton-card-grid", html);
+        if (layout == "statistics") Assert.Equal(3, Regex.Matches(html, "class=\"usage-distribution\"").Count);
+        if (layout == "today") Assert.Equal(9, Regex.Matches(html, "class=\"garment-image-frame skeleton-block\"").Count);
+    }
+
+    [Fact]
+    public async Task NestedTodaySkeletonDoesNotRepeatAlreadyVisibleHeading()
+    {
+        var html = await Render("Components.LoadingSkeleton", LocalWardrobeState.Empty, parameters: new() { ["ShowHeading"] = false });
+        Assert.DoesNotContain("<h1", html);
+        Assert.Contains("daily-weather-summary", html);
+        Assert.Contains("today-outfits", html);
+    }
+
+    [Fact]
     public async Task EmptyCatalogShowsZeroAndHonestUsageSections()
     {
         var html = await Render("Components.WardrobeUsageStatistics", LocalWardrobeState.Empty);

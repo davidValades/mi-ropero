@@ -4,7 +4,7 @@
 @implements IAsyncDisposable
 
 <PageTitle>Estadísticas · Mi Ropero</PageTitle>
-@if (_loading) { <LoadingSkeleton Layout="outfits" Label="Abriendo tus estadísticas…" /> }
+@if (_loading) { <LoadingSkeleton Layout="statistics" Label="Abriendo tus estadísticas…" /> }
 else if (_error) { <p class="notice notice-error" role="status">No se pudo abrir tu armario guardado. Vuelve a intentarlo.</p> }
 else if (!HasAccess)
 {
