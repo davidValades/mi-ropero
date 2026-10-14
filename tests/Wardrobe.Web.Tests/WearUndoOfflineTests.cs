@@ -150,7 +150,7 @@ public sealed class WearUndoOfflineTests
 
     private sealed class ReceiptApi : IWardrobeApiClient
     {
-        public Task<SyncCapabilities> GetCapabilitiesAsync(CancellationToken ct) => Task.FromResult(new SyncCapabilities(1, 1) { WearLookProtocol = 1 });
+        public Task<SyncCapabilities> GetCapabilitiesAsync(CancellationToken ct) => Task.FromResult(new SyncCapabilities(WearUndoProtocol: 1, OutfitLaundryProtocol: 2) { WearLookProtocol = 1 });
         private readonly List<SyncChange> _changes = [];
         public List<SyncOperation> Submitted { get; } = [];
         public string? RejectItem { get; init; }

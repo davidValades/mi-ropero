@@ -199,8 +199,14 @@ public sealed class PublishedWearLookSyncTests
         foreach (var (operation, payload) in operations.Zip(payloads))
         {
             var hold = state.GetProperty("garments").GetProperty(payload.Wear.ItemId).GetProperty("laundry");
-            Assert.Equal(operation.OperationId.ToString(), hold.GetProperty("id").GetString());
-            Assert.Equal(operation.OperationId.ToString(), hold.GetProperty("sourceWearOperationId").GetString());
+            Assert.Equal(payload.Wear.ItemId == "W001", payload.HasTimedLaundryHold);
+            if (payload.Wear.ItemId == "W001")
+            {
+                Assert.Equal(operation.OperationId.ToString(), hold.GetProperty("id").GetString());
+                Assert.Equal(operation.OperationId.ToString(), hold.GetProperty("sourceWearOperationId").GetString());
+            }
+            else
+                Assert.Equal(JsonValueKind.Null, hold.ValueKind);
         }
         return operations;
     }

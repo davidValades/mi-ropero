@@ -156,7 +156,7 @@ public sealed class PartialLaundryReceiptsTests
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             object response;
-            if (request.RequestUri!.AbsolutePath == "/health") response = new SyncCapabilities(1, 1) { WearLookProtocol = 1 };
+            if (request.RequestUri!.AbsolutePath == "/health") response = new SyncCapabilities(WearUndoProtocol: 1, OutfitLaundryProtocol: 2) { WearLookProtocol = 1 };
             else if (request.Method == HttpMethod.Post)
             {
                 var push = (await request.Content!.ReadFromJsonAsync<SyncPushRequest>(ct))!;

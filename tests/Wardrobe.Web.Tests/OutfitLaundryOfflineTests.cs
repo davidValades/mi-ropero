@@ -107,12 +107,21 @@ public sealed class OutfitLaundryOfflineTests
         foreach (var change in result.Changes)
         {
             var item = saved.Garments[change.ItemId];
-            Assert.Equal(Availability.Laundry, item.Availability);
-            Assert.Equal(change.OperationId, item.Laundry!.Id);
-            Assert.Equal(new DateTimeOffset(2026, 10, 9, 12, 0, 0, TimeSpan.Zero), item.Laundry.AvailableAtUtc);
+            if (change.ItemId == "W001")
+            {
+                Assert.Equal(Availability.Laundry, item.Availability);
+                Assert.Equal(change.OperationId, item.Laundry!.Id);
+                Assert.Equal(new DateTimeOffset(2026, 10, 9, 12, 0, 0, TimeSpan.Zero), item.Laundry.AvailableAtUtc);
+            }
+            else
+            {
+                Assert.Equal(Availability.Available, item.Availability);
+                Assert.Null(item.Laundry);
+            }
             var operation = Assert.Single(saved.Outbox, o => o.OperationId == change.OperationId);
             Assert.Equal(SyncOperationKind.WearWithLaundry, operation.Kind);
             var payload = JsonSerializer.Deserialize<WearWithLaundrySnapshot>(operation.PayloadJson, JsonSerializerOptions.Web)!;
+            Assert.Equal(change.ItemId == "W001", payload.HasTimedLaundryHold);
             Assert.Equal(clock.Now, payload.StartedAtUtc);
             Assert.Equal(saved.Outbox.Select(o => o.OperationId).OrderBy(id => id.ToString("N"), StringComparer.Ordinal), payload.GroupOperationIds);
         }
