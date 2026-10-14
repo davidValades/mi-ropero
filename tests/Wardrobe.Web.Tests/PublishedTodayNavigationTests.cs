@@ -3,6 +3,31 @@ using Xunit;
 namespace Wardrobe.Web.Tests;
 public sealed partial class PublishedPwaOfflineTests
 {
+    [Fact] public async Task StartupSkeletonKeepsLayoutAndRevealsSavedWardrobe()
+    {
+        await WithHoyPage(async (page, context, host, requests) => {
+            var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            await page.RouteAsync("**/_framework/blazor.webassembly.js", async route => {
+                await release.Task;
+                await route.ContinueAsync();
+            });
+            try
+            {
+                await page.ReloadAsync(new() { WaitUntil = WaitUntilState.Commit });
+                var skeleton = page.Locator(".startup.loading-skeleton");
+                await Assertions.Expect(skeleton).ToBeVisibleAsync();
+                await Assertions.Expect(skeleton).ToHaveAttributeAsync("aria-busy", "true");
+                Assert.True(await page.EvaluateAsync<bool>("document.documentElement.scrollWidth <= innerWidth"));
+                await page.EmulateMediaAsync(new() { ReducedMotion = ReducedMotion.Reduce });
+                Assert.Equal("none", await page.Locator(".skeleton-block").First.EvaluateAsync<string>("e => getComputedStyle(e, '::after').animationName"));
+                await CaptureToday(page, "startup-skeleton-390");
+            }
+            finally { release.TrySetResult(); }
+            await page.GetByRole(AriaRole.Heading, new() { Name = "¿Qué te pones hoy?", Exact = true }).WaitForAsync();
+            await Assertions.Expect(page.Locator(".loading-skeleton")).ToHaveCountAsync(0);
+        });
+    }
+
     [Fact] public async Task HoyMobileShellUsesFloatingFourDestinationNavigation()
     {
         await WithHoyPage(async (page, context, host, requests) => {

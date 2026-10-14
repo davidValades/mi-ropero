@@ -7,6 +7,35 @@
 .text-button { display: inline-flex; align-items: center; justify-content: center; gap: .45rem; border: 1px solid #dce5dd; border-radius: .85rem; background: #f0f5f0; color: #21483d; padding: .65rem .9rem; cursor: pointer; text-decoration: none; min-height: 44px; font: inherit; font-size: .82rem; font-weight: 650; line-height: 1.35; transition: background .16s ease, border-color .16s ease; }
 .text-button:hover:not(:disabled) { background: #e4eee5; border-color: #b7cbbd; }
 .text-button:focus-visible { outline: 3px solid #588c77; outline-offset: 3px; }
+.action-icon { width: 20px; height: 20px; flex: 0 0 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.action-icon circle { fill: #f0f5f0; }
+.action-button { display: inline-flex; align-items: center; justify-content: center; gap: .45rem; }
+.today-card-action { gap: .45rem !important; justify-content: flex-start !important; }
+/* Loading and reveal adapted from transitions.dev's skeleton-reveal pattern. */
+.loading-skeleton { padding: 1rem 0; min-width: 0; }
+.startup.loading-skeleton { display: block; max-width: 70rem; margin: 1rem auto; padding: 1.5rem; min-height: 70vh; }
+.skeleton-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.skeleton-block { position: relative; display: block; overflow: hidden; background: #e7e9e2; border-radius: .65rem; }
+.skeleton-block::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 20%, rgba(255,253,249,.65) 48%, transparent 75%); transform: translateX(-100%); animation: wardrobe-skeleton-sweep 1.7s ease-in-out infinite; }
+.skeleton-heading { display: grid; gap: .9rem; margin-bottom: 1.4rem; }
+.skeleton-line { height: .75rem; width: 85%; margin-top: .8rem; }
+.skeleton-line.short { width: 45%; }
+.skeleton-title { width: 72%; height: 2.4rem; max-width: 25rem; }
+.skeleton-toolbar { height: 4rem; margin-bottom: 1.2rem; border-radius: 1rem; }
+.skeleton-card-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1rem; }
+.skeleton-card { min-width: 0; padding: .55rem .55rem 1rem; background: #fffdf9; border: 1px solid #e8e1d5; border-radius: 1.2rem; }
+.skeleton-photo { aspect-ratio: 4/5; border-radius: .8rem; }
+.skeleton-today .skeleton-card-grid { grid-template-columns: 1fr; }
+.skeleton-today .skeleton-photo, .skeleton-outfits .skeleton-photo { aspect-ratio: 2/1; }
+.photo-reveal { position: relative; }
+.photo-reveal .photo-skeleton { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; transition: opacity 400ms ease-in-out, filter 400ms ease-in-out; }
+.photo-reveal img { opacity: 0; filter: blur(2px); transition: opacity 400ms ease-in-out, filter 400ms ease-in-out; }
+.photo-reveal.is-revealed img { opacity: 1; filter: blur(0); }
+.photo-reveal.is-revealed .photo-skeleton { opacity: 0; filter: blur(2px); }
+.photo-reveal.is-revealed .photo-skeleton::after { animation: none; }
+@keyframes wardrobe-skeleton-sweep { to { transform: translateX(100%); } }
+@media (min-width: 48rem) { .skeleton-card-grid, .skeleton-today .skeleton-card-grid { grid-template-columns: repeat(3,minmax(0,1fr)); } }
+@media (prefers-reduced-motion: reduce) { .skeleton-block::after { animation: none; background: none; } .photo-reveal img, .photo-reveal .photo-skeleton { transition: none; filter: none; } }
 .catalog-actions { display: flex; flex-wrap: wrap; gap: .65rem; margin-top: 1rem; }
 .today-card-action { display: inline-flex; align-items: center; align-self: start; justify-content: space-between; gap: 1.25rem; padding: .55rem .8rem; margin-top: .65rem; border-radius: .8rem; background: #e9f0eb; font-weight: 700; min-height: 44px; }
 .today-outfit-card:hover .today-card-action { background: #dce9df; }

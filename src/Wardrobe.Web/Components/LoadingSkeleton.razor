@@ -1,0 +1,17 @@
+<section class="loading-skeleton skeleton-@Layout" aria-busy="true" aria-label="@Label" data-loading-skeleton>
+    <span class="skeleton-status" role="status">@Label</span>
+    <div aria-hidden="true">
+        <div class="skeleton-heading"><span class="skeleton-block skeleton-line short"></span><span class="skeleton-block skeleton-title"></span></div>
+        <div class="skeleton-block skeleton-toolbar"></div>
+        <div class="skeleton-card-grid">
+            @for (var i = 0; i < (Layout == "catalog" ? 6 : 3); i++)
+            {
+                <div class="skeleton-card"><div class="skeleton-block skeleton-photo"></div><span class="skeleton-block skeleton-line"></span><span class="skeleton-block skeleton-line short"></span></div>
+            }
+        </div>
+    </div>
+</section>
+@code {
+    [Parameter] public string Layout { get; set; } = "today";
+    [Parameter] public string Label { get; set; } = "Cargando tu armario…";
+}

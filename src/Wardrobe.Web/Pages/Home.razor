@@ -4,11 +4,11 @@
 
 <PageTitle>Mi Ropero</PageTitle>
 
-@if (_loading) { <p class="page-loading">Abriendo tu armario guardado…</p> }
+@if (_loading) { <LoadingSkeleton Label="Abriendo tu armario guardado…" /> }
 else if (_private)
 {
     <section class="page-surface home-surface" data-page-surface>
-        <a class="text-button statistics-link" href="/estadisticas">Estadísticas de mi armario ↗</a>
+        <a class="text-button statistics-link" href="/estadisticas"><ActionIcon Kind="statistics" />Estadísticas</a>
         <TodayDashboard OnAccessLost="AccessLost" />
     </section>
 }
