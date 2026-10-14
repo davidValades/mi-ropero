@@ -13,6 +13,21 @@ export function initialize(nav, callback) {
     let startX = 0;
     let startY = 0;
     let moved = false;
+    let scrollAnchor = window.scrollY;
+    const mobile = matchMedia('(max-width: 47.999rem)');
+    const showNavigation = () => { nav.classList.remove('is-scroll-hidden'); scrollAnchor = window.scrollY; };
+    const onScroll = () => {
+        const maxY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+        const y = Math.max(0, Math.min(window.scrollY, maxY));
+        if (!mobile.matches || pointer !== null || nav.querySelector('a:focus-visible') || y < 80) { showNavigation(); return; }
+        const delta = y - scrollAnchor;
+        if (Math.abs(delta) < 12) return;
+        nav.classList.toggle('is-scroll-hidden', delta > 0);
+        scrollAnchor = y;
+    };
+    window.addEventListener('scroll', onScroll, { ...options, passive: true });
+    nav.addEventListener('focusin', showNavigation, options);
+    mobile.addEventListener('change', showNavigation, options);
 
     const place = (link, x = null) => {
         if (!link) return;
@@ -75,7 +90,7 @@ export function initialize(nav, callback) {
     nav.addEventListener('click', event => {
         if (suppressClick) { event.preventDefault(); event.stopImmediatePropagation(); suppressClick = false; }
     }, { ...options, capture: true });
-    const mutation = new MutationObserver(() => { if (pointer === null) restore(); });
+    const mutation = new MutationObserver(() => { showNavigation(); if (pointer === null) restore(); });
     mutation.observe(nav, { subtree: true, attributes: true, attributeFilter: ['aria-current'] });
     const resize = new ResizeObserver(restore);
     resize.observe(nav);
@@ -90,6 +105,6 @@ export function dispose(nav) {
     state.controller.abort();
     state.mutation.disconnect();
     state.resize.disconnect();
-    nav.classList.remove('has-gesture', 'is-dragging');
+    nav.classList.remove('has-gesture', 'is-dragging', 'is-scroll-hidden');
     instances.delete(nav);
 }

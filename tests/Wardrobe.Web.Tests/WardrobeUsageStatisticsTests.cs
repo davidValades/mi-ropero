@@ -35,6 +35,8 @@ public sealed class WardrobeUsageStatisticsTests
         var catalog = Catalog();
         var html = await Render("Components.WardrobeUsageStatistics", catalog);
         Assert.Contains("4 prendas", html);
+        Assert.Contains("75% de prendas con uso registrado", html);
+        Assert.Contains("usage-color-dot", html);
         Assert.Contains("Camisa · 2", html); Assert.Contains("Chino · 1", html); Assert.Contains("Zapatillas · 1", html);
         Assert.Contains("Sin color · 1", html); Assert.Contains("Sin marca · 1", html); Assert.Contains("Marca local · 1", html);
         Assert.DoesNotContain("Marca retirada", html); Assert.DoesNotContain("Marca borrada", html);
@@ -181,7 +183,8 @@ public sealed class WardrobeUsageStatisticsTests
             Assert.Equal(0, await page.Locator("img").CountAsync());
             Assert.True(await page.Locator(".garment-image-placeholder").CountAsync() > 0);
             if (large) await page.EvaluateAsync("document.documentElement.style.fontSize='200%'");
-            Assert.True(await page.EvaluateAsync<bool>("document.documentElement.scrollWidth<=innerWidth"));
+            Assert.True(await page.EvaluateAsync<bool>("document.documentElement.scrollWidth<=innerWidth"),
+                await page.EvaluateAsync<string>("JSON.stringify([...document.querySelectorAll('body *')].filter(e => e.getBoundingClientRect().right > innerWidth + 1).map(e => ({tag:e.tagName,cls:e.className,right:e.getBoundingClientRect().right})).slice(0,15))"));
             Assert.Equal(3, await page.Locator("[data-usage-section='unused'] .usage-row:visible").CountAsync());
             var more = page.Locator("[data-usage-section='unused'] summary");
             Assert.True(await more.EvaluateAsync<bool>("e=>e.getBoundingClientRect().height>=44"));

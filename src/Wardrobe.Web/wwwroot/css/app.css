@@ -1,4 +1,6 @@
 :root { color-scheme: light; font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: #f7f4ee; color: #17221e; }
+html { background: #21483d; }
+body { background: radial-gradient(circle at 75% 0, rgba(218,229,218,.72), transparent 31rem), #f7f4ee; background-attachment: fixed; }
 .family-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1rem; margin: 1.25rem 0; }
 .family-tile { border: 1px solid #e8e1d5; background: #fffdf9; padding: .5rem; border-radius: 1.25rem; color: inherit; cursor: pointer; text-align: left; min-width: 0; }
 .family-tile > span:last-child { display: flex; justify-content: space-between; gap: .5rem; flex-wrap: wrap; padding: .75rem .4rem; }
@@ -100,8 +102,8 @@ a { color: inherit; }
 }
 
 /* Mobile shell: visual hierarchy stays focused on the garment content. */
-.app-shell { background: radial-gradient(circle at 75% -10%, rgba(218,229,218,.72), transparent 31rem), var(--sand); }
-.app-header { padding-top: max(.85rem, env(safe-area-inset-top)); padding-bottom: .75rem; }
+.app-shell { background: transparent; min-height: 100svh; }
+.app-header { padding-top: calc(.85rem + env(safe-area-inset-top)); padding-bottom: .75rem; padding-left: max(1rem, env(safe-area-inset-left)); padding-right: max(1rem, env(safe-area-inset-right)); }
 .brand-name { letter-spacing: -.02em; }
 .app-navigation { bottom: max(.65rem, env(safe-area-inset-bottom)); left: .75rem; right: .75rem; border: 1px solid rgba(232,225,213,.85); border-radius: 1.25rem; background: rgba(255,253,249,.82); box-shadow: 0 .75rem 2rem rgba(23,34,30,.16); padding: .38rem; backdrop-filter: blur(18px) saturate(1.2); -webkit-backdrop-filter: blur(18px) saturate(1.2); }
 .app-navigation a { min-height: 3rem; gap: .2rem; border-radius: .9rem; font-size: .72rem; font-weight: 700; padding: .35rem .2rem; }
@@ -633,6 +635,42 @@ button.color-chip { cursor: pointer; }
 
 /* Usage summaries: compact owned thumbnails and text equivalents for every bar. */
 .statistics-link { display: inline-flex; align-items: center; margin-bottom: .75rem; }
+.statistics-surface { max-width: 68rem; margin-inline: auto; }
+.statistics-surface .page-heading h1 { font-size: clamp(2rem, 6vw, 3rem); }
+.usage-overview { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 1.4rem; border-radius: 1.5rem; background: linear-gradient(125deg,#21483d,#386653); color: #fffdf9; }
+.usage-overview > div:first-child { min-width: 0; overflow-wrap: anywhere; }
+.usage-overview .eyebrow { color: #c7dece; margin: 0 0 .8rem; }
+.usage-overview .usage-total { display: grid; gap: .4rem; margin: 0; font-size: .8rem; color: #d2e3d6; }
+.usage-overview .usage-total strong { font-size: clamp(1.65rem,5vw,2.4rem); font-weight: 750; letter-spacing: -.05em; color: #fffdf9; }
+.usage-ring { position: relative; width: 100px; flex: 0 0 100px; aspect-ratio: 1; }
+.usage-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.usage-ring circle { fill: none; stroke-width: 7; }
+.usage-ring-track { stroke: #ffffff26; }
+.usage-ring-value { stroke: #d9efac; stroke-linecap: round; }
+.usage-ring > span { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.usage-ring strong { font-size: 1.25rem; }
+.usage-ring small { color: #d2e3d6; font-size: .7rem; }
+.usage-metrics { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .65rem; margin: .85rem 0 1.4rem; }
+.usage-metrics > div { display: grid; align-content: start; gap: .35rem; min-width: 0; background: var(--paper); border: 1px solid var(--line); border-radius: 1rem; padding: .9rem; overflow-wrap: anywhere; }
+.usage-metrics strong { font-size: 1.6rem; color: var(--forest); }
+.usage-metrics span { font-size: .8rem; font-weight: 650; }
+.usage-metrics small { font-size: .7rem; color: var(--muted); line-height: 1.4; }
+.usage-chart-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .65rem; margin-bottom: 1rem; }
+.usage-chart-heading small { font-size: .7rem; color: var(--muted); white-space: nowrap; }
+.usage-chart-label { display: flex; justify-content: space-between; gap: .75rem; align-items: baseline; font-size: .82rem; }
+.usage-chart-label > span { display: flex; gap: .5rem; align-items: center; min-width: 0; overflow-wrap: anywhere; }
+.usage-chart-label strong { flex-shrink: 0; color: var(--forest); font-size: .75rem; }
+.usage-color-dot { background: var(--chart-color); border: 1px solid #17221e26; border-radius: 50%; width: .85rem; height: .85rem; flex: 0 0 .85rem; }
+.usage-distribution-row meter::-webkit-meter-optimum-value { background: var(--chart-color,#427764); border: 1px solid #17221e1a; border-radius: 1rem; }
+.usage-distribution-row meter::-moz-meter-bar { background: var(--chart-color,#427764); border-radius: 1rem; }
+@media (max-width: 47.999rem) {
+    .app-header { background: #21483d; color: #fffdf9; max-width: none; }
+    .app-header .brand-mark { background: #ffffff20; }
+    .app-main { padding-left: max(1rem,env(safe-area-inset-left)); padding-right: max(1rem,env(safe-area-inset-right)); }
+    .app-navigation { left: max(.75rem,env(safe-area-inset-left)); right: max(.75rem,env(safe-area-inset-right)); transition: transform .23s ease, opacity .23s ease; }
+    .app-navigation.is-scroll-hidden { transform: translateY(calc(100% + 2rem + env(safe-area-inset-bottom))); opacity: 0; pointer-events: none; }
+}
+@media (max-width: 22rem) { .usage-overview { flex-wrap: wrap; } .usage-metrics { grid-template-columns: 1fr; } }
 .usage-total { font-size: 1rem; }
 .usage-context, .usage-empty { color: var(--muted); }
 .usage-distributions, .usage-lists { display: grid; gap: 1rem; margin: 1rem 0; grid-template-columns: minmax(0, 1fr); }
@@ -641,7 +679,7 @@ button.color-chip { cursor: pointer; }
 .usage-distribution-row { display: grid; gap: .25rem; margin: .65rem 0; overflow-wrap: anywhere; }
 .usage-distribution-row meter { display: block; width: 100%; height: .7rem; accent-color: var(--forest); }
 .usage-distribution-row meter::-webkit-meter-bar { background: var(--forest-soft); border: 0; border-radius: 1rem; }
-.usage-distribution-row meter::-webkit-meter-optimum-value { background: var(--forest); }
+.usage-distribution-row meter::-webkit-meter-optimum-value { background: var(--chart-color,var(--forest)); border-radius: 1rem; }
 .usage-garment-list ul { list-style: none; padding: 0; margin: 0; }
 .usage-row { display: flex; align-items: center; gap: .65rem; padding: .6rem 0; min-width: 0; }
 .usage-photo { flex: 0 0 48px; width: 48px; }

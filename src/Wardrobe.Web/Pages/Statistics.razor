@@ -4,7 +4,7 @@
 @implements IAsyncDisposable
 
 <PageTitle>Estadísticas · Mi Ropero</PageTitle>
-@if (_loading) { <section class="page-loading" aria-live="polite">Abriendo tu copia privada…</section> }
+@if (_loading) { <LoadingSkeleton Layout="outfits" Label="Abriendo tus estadísticas…" /> }
 else if (_error) { <p class="notice notice-error" role="status">No se pudo abrir tu armario guardado. Vuelve a intentarlo.</p> }
 else if (!HasAccess)
 {
@@ -16,12 +16,14 @@ else if (!HasAccess)
 }
 else
 {
+    <section class="page-surface statistics-surface" data-page-surface>
     <section class="page-heading"><div><p class="eyebrow">Tu armario</p><h1>Estadísticas</h1></div>
         <SyncStatusPill Status="Wardrobe.LastSyncStatus" PendingCount="@(Wardrobe.Local.Outbox.Count + Wardrobe.Local.ChangeReviews.Count)" />
     </section>
     @if (Wardrobe.LastSyncStatus is SyncStatus.Offline or SyncStatus.OfflineWithPendingChanges) { <p class="usage-context">Según tu armario guardado</p> }
     <WardrobeUsageStatistics Catalog="Wardrobe.Local" OnEdit="OpenEditor" />
     <GarmentDetailsModal Garment="_selected" IsOpen="@(_selected is not null)" StartEditing="true" ReturnFocusId="quality-next" OnClose="CloseEditor" OnGarmentSaved="GarmentSaved" />
+    </section>
 }
 @code {
     private readonly CancellationTokenSource _lifetime = new();

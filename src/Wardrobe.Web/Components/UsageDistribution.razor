@@ -1,10 +1,12 @@
 <section class="usage-distribution" aria-label="@Title">
-    <h2>@Title</h2>
+    <header class="usage-chart-heading"><h2>@Title</h2><small>@Entries.Count @(Entries.Count == 1 ? "grupo" : "grupos")</small></header>
+    @if (Entries.Count == 0) { <p class="usage-empty">Aún no hay datos.</p> }
     @foreach (var entry in Entries.OrderByDescending(e => e.Value).ThenBy(e => e.Key, StringComparer.CurrentCulture))
     {
+        var color = Swatches.TryGetValue(entry.Key, out var hex) ? hex : "#427764";
         <div class="usage-distribution-row" @key="entry.Key">
-            <span>@entry.Key · @entry.Value</span>
-            <meter min="0" max="@Math.Max(1, Total)" value="@entry.Value" aria-label="@($"{entry.Key}: {entry.Value} de {Total} prendas")">@entry.Value de @Total</meter>
+            <div class="usage-chart-label"><span>@if (Swatches.ContainsKey(entry.Key)) { <i class="usage-color-dot" style="--chart-color:@color" aria-hidden="true"></i> }@entry.Key · @entry.Value</span><strong>@(Total == 0 ? 0 : (int)Math.Round(100d * entry.Value / Total))%</strong></div>
+            <meter style="--chart-color:@color" min="0" max="@Math.Max(1, Total)" value="@entry.Value" aria-label="@($"{entry.Key}: {entry.Value} de {Total} prendas")">@entry.Value de @Total</meter>
         </div>
     }
 </section>
@@ -12,4 +14,5 @@
     [Parameter] public string Title { get; set; } = "";
     [Parameter] public int Total { get; set; }
     [Parameter] public IReadOnlyList<KeyValuePair<string, int>> Entries { get; set; } = [];
+    [Parameter] public IReadOnlyDictionary<string, string> Swatches { get; set; } = new Dictionary<string, string>();
 }
