@@ -21,7 +21,9 @@ export function initialize(nav, callback) {
         const y = Math.max(0, Math.min(window.scrollY, maxY));
         if (!mobile.matches || pointer !== null || nav.querySelector('a:focus-visible') || y < 80) { showNavigation(); return; }
         const delta = y - scrollAnchor;
-        if (Math.abs(delta) < 12) return;
+        // Give downward reading room; returning to navigation takes less travel.
+        if (Math.abs(delta) < (delta > 0 ? 96 : 24)) return;
+        if (delta > 0 && y < 180) return;
         nav.classList.toggle('is-scroll-hidden', delta > 0);
         scrollAnchor = y;
     };

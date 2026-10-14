@@ -42,6 +42,8 @@ public sealed partial class PublishedPwaOfflineTests
             Assert.Contains("@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)))", css);
             Assert.Contains(".app-navigation { background: #fffdf9; }", css);
             await CaptureToday(page, "mobile-shell-390");
+            await page.EvaluateAsync("window.scrollTo(0, 150)");
+            await Assertions.Expect(navigation).Not.ToHaveClassAsync(new System.Text.RegularExpressions.Regex("is-scroll-hidden"));
             await page.EvaluateAsync("window.scrollTo(0, 300)");
             await Assertions.Expect(navigation).ToHaveClassAsync(new System.Text.RegularExpressions.Regex("is-scroll-hidden"));
             await page.EvaluateAsync("window.scrollTo(0, 160)");
