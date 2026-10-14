@@ -176,7 +176,7 @@ a { color: inherit; }
 .piece-changed-even { animation: piece-change-even 1.3s ease-out; }
 @keyframes piece-change-odd { from { box-shadow: 0 0 0 4px #86b79d; } to { box-shadow: 0 0 0 0 transparent; } }
 @keyframes piece-change-even { from { box-shadow: 0 0 0 4px #86b79d; } to { box-shadow: 0 0 0 0 transparent; } }
-@media (prefers-reduced-motion: reduce) { .piece-changed-odd, .piece-changed-even { animation-timing-function: steps(1,end); } }
+@media (prefers-reduced-motion: reduce) { .piece-changed-odd, .piece-changed-even { animation-duration: 1.3s !important; animation-timing-function: steps(1,end); } }
 .outfit-mode-selector { position: relative; min-width: 0; }
 .mode-trigger { display: flex; align-items: center; justify-content: space-between; gap: .5rem; min-height: 44px; height: 100%; border: 1px solid #ccd6cf; background: #e9f0eb; color: #21483d; border-radius: .8rem; padding: .6rem .7rem; font: inherit; font-size: .85rem; cursor: pointer; }
 .mode-menu-dismiss { position: fixed; inset: 0; z-index: 1; }
