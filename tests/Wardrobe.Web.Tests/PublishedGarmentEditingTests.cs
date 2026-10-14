@@ -7,6 +7,48 @@ namespace Wardrobe.Web.Tests;
 public sealed partial class PublishedPwaOfflineTests
 {
     [Fact]
+    public async Task EditPhotoShrinksWithScrollAndReturnsWithoutLosingDraft()
+    {
+        await WithStylePage(new(), async (page, context, host) =>
+        {
+            await page.SetViewportSizeAsync(390, 844);
+            await EnsureGarmentCardsAsync(page);
+            await page.Locator("#garment-W002").ClickAsync();
+            await page.GetByRole(AriaRole.Button, new() { Name = "Completar datos", Exact = true }).ClickAsync();
+            await page.WaitForFunctionAsync("document.querySelector('[data-edit-photo]')?.style.getPropertyValue('--edit-photo-width')");
+            var image = page.Locator(".edit-photo-image");
+            var large = await image.BoundingBoxAsync();
+            Assert.NotNull(large); Assert.True(large.Width >= 150);
+            await CaptureToday(page, "edit-photo-large");
+            await page.GetByLabel("Talla", new() { Exact = true }).FillAsync("XL");
+            await page.Locator("#garment-dialog").EvaluateAsync("e => e.scrollTop = 500");
+            await page.WaitForFunctionAsync("Number(document.querySelector('[data-edit-photo]').style.getPropertyValue('--edit-photo-progress')) === 1");
+            var small = await image.BoundingBoxAsync();
+            Assert.NotNull(small); Assert.InRange(small.Width, 47, 49);
+            var heading = await page.Locator(".garment-modal-head").BoundingBoxAsync();
+            Assert.NotNull(heading); Assert.True(small.Y >= heading.Y + heading.Height - 2);
+            await CaptureToday(page, "edit-photo-compact");
+            await Assertions.Expect(page.GetByLabel("Talla", new() { Exact = true })).ToHaveValueAsync("XL");
+            await page.Locator("#garment-dialog").EvaluateAsync("e => e.scrollTop = 0");
+            await page.WaitForFunctionAsync("Number(document.querySelector('[data-edit-photo]').style.getPropertyValue('--edit-photo-progress')) === 0");
+            var restored = await image.BoundingBoxAsync();
+            Assert.NotNull(restored); Assert.InRange(Math.Abs(restored.Width - large.Width), 0, 1);
+            await page.EmulateMediaAsync(new() { ReducedMotion = ReducedMotion.Reduce });
+            await page.WaitForFunctionAsync("Number(document.querySelector('[data-edit-photo]').style.getPropertyValue('--edit-photo-progress')) === 1");
+            await page.WaitForFunctionAsync("document.querySelector('.edit-photo-image').getBoundingClientRect().width <= 49");
+            Assert.InRange((await image.BoundingBoxAsync())!.Width, 47, 49);
+            await page.SetViewportSizeAsync(390, 430);
+            await page.Locator("#garment-dialog").EvaluateAsync("e => e.scrollTop = 0");
+            await Assertions.Expect(page.Locator("[data-edit-photo]")).ToHaveClassAsync(new System.Text.RegularExpressions.Regex("edit-photo-static"));
+            Assert.Equal("relative", await page.Locator(".edit-photo-context").EvaluateAsync<string>("e => getComputedStyle(e).position"));
+            var contextBox = await page.Locator(".edit-photo-context").BoundingBoxAsync();
+            var shortImage = await image.BoundingBoxAsync();
+            Assert.NotNull(contextBox); Assert.NotNull(shortImage);
+            Assert.True(shortImage.Y >= contextBox.Y && shortImage.Y + shortImage.Height <= contextBox.Y + contextBox.Height + 1);
+        });
+    }
+
+    [Fact]
     public async Task OutfitRejectionHasVisibleExplicitResolution()
     {
         await WithStylePage(new(), async (page,context,host)=>

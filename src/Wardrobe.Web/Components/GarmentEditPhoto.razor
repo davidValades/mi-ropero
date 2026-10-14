@@ -1,0 +1,23 @@
+@using Microsoft.JSInterop
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+<div class="garment-edit-photo" @ref="_element" data-edit-photo>
+    <div class="edit-photo-context">
+        <span class="edit-photo-image"><StudioPhoto Photo="@CatalogCoverRotation.SelectDisplayPhoto(Garment.Photos)" Alt="@($"Foto de {Title}")" /></span>
+        <span class="edit-photo-caption"><strong title="@Title">@Title</strong><small>@Garment.Id · @Garment.Size</small></span>
+    </div>
+    <div class="edit-photo-reserve" aria-hidden="true"></div>
+</div>
+@code {
+    [Parameter, EditorRequired] public GarmentSnapshot Garment { get; set; } = default!;
+    private ElementReference _element;
+    private GarmentEditPhotoInterop? _interop;
+    private string Title => string.Join(" ", new[] { Garment.Brand, Garment.Model }.Where(x => !string.IsNullOrWhiteSpace(x))) is { Length: > 0 } title ? title : Garment.Category;
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        _interop = new(JS);
+        await _interop.InitializeAsync(_element);
+    }
+    public async ValueTask DisposeAsync() { if (_interop is not null) await _interop.DisposeAsync(); }
+}
