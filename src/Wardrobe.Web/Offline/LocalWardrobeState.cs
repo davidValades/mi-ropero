@@ -85,6 +85,7 @@ public sealed partial record LocalWardrobeState(
         var normalized = this with
         {
             Garments = garments,
+            Brands = new Dictionary<Guid, BrandSnapshot>(Brands ?? new Dictionary<Guid, BrandSnapshot>()),
             Outfits = outfits,
             FavoriteItemIds = favorites,
             WearHistory = WearHistory.ToArray(),
@@ -272,7 +273,7 @@ public sealed partial record LocalWardrobeState(
             PendingUndoLaundry = undoLaundry,
             ChangeReviews = reviews.Values.OrderBy(r => r.Attempted.ClientChangedAtUtc).ToArray(),
             PendingBasePayloads = normalized.PendingBasePayloads.Where(p => pending.Any(o => o.OperationId == p.Key)).ToDictionary(p => p.Key, p => p.Value)
-        }.ProjectWearLooks(normalized, receipts, pull).Normalize();
+        }.ProjectWearLooks(normalized, receipts, pull).ProjectBrands(normalized, receipts, pull).Normalize();
     }
 
     private static string ReviewPayload(SyncChange change)
@@ -300,6 +301,8 @@ public sealed partial record LocalWardrobeState(
     {
         switch (change.EntityKind)
         {
+            case SyncEntityKind.Brand:
+                break; // Owner-scoped brand catalog is projected with version guards by ProjectBrands.
             case SyncEntityKind.WearLook:
                 break; // Companion revisions are merged by ProjectWearLooks, with independent version guards.
             case SyncEntityKind.Garment:

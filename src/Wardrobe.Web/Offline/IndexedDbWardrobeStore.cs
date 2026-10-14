@@ -112,7 +112,10 @@ public sealed class IndexedDbWardrobeStore : ILocalWardrobeStore, IAsyncDisposab
         IReadOnlyList<WearLookSnapshot>? WearLooks = null,
         IReadOnlyDictionary<Guid, long>? WearLookVersions = null,
         IReadOnlyDictionary<string, WearSourceProvenance>? WearSources = null,
-        IReadOnlyDictionary<Guid, WearLookProjection>? WearLookProjections = null)
+        IReadOnlyDictionary<Guid, WearLookProjection>? WearLookProjections = null,
+        IReadOnlyDictionary<Guid, BrandSnapshot>? Brands = null,
+        long BrandCatalogRevision = 0,
+        bool BrandCatalogInitialized = false)
     {
         public static PersistedState From(LocalWardrobeState state) => new(
             state.Cursor,
@@ -122,7 +125,8 @@ public sealed class IndexedDbWardrobeStore : ILocalWardrobeStore, IAsyncDisposab
             state.Outfits,
             state.FavoriteItemIds.OrderBy(id => id, StringComparer.Ordinal).ToArray(),
             state.WearHistory, state.PendingBasePayloads, state.WearVersions, state.ChangeReviews,
-            state.WearLooks, state.WearLookVersions, state.WearSources, state.WearLookProjections);
+            state.WearLooks, state.WearLookVersions, state.WearSources, state.WearLookProjections,
+            state.Brands, state.BrandCatalogRevision, state.BrandCatalogInitialized);
 
         public LocalWardrobeState ToLocalState(IReadOnlyList<SyncOperation> outbox) => new(
             Cursor,
@@ -140,7 +144,10 @@ public sealed class IndexedDbWardrobeStore : ILocalWardrobeStore, IAsyncDisposab
             WearLooks = WearLooks ?? [],
             WearLookVersions = WearLookVersions ?? new Dictionary<Guid, long>(),
             WearSources = WearSources ?? new Dictionary<string, WearSourceProvenance>(StringComparer.Ordinal),
-            WearLookProjections = WearLookProjections ?? new Dictionary<Guid, WearLookProjection>()
+            WearLookProjections = WearLookProjections ?? new Dictionary<Guid, WearLookProjection>(),
+            Brands = Brands ?? new Dictionary<Guid, BrandSnapshot>(),
+            BrandCatalogRevision = BrandCatalogRevision,
+            BrandCatalogInitialized = BrandCatalogInitialized
         };
     }
 }

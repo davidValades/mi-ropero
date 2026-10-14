@@ -525,6 +525,9 @@ public sealed partial class WardrobeStore
     {
         switch (change.EntityKind)
         {
+            case SyncEntityKind.Brand:
+                WriteBrand(connection, transaction, CatalogSnapshotMapper.Deserialize<BrandSnapshot>(change.PayloadJson) with { Version = change.EntityVersion });
+                return;
             case SyncEntityKind.WearLook:
                 ApplyRemoteWearLook(connection, transaction, change);
                 return;

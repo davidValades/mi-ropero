@@ -5,6 +5,7 @@ namespace Wardrobe.Web.Sync;
 public interface IWardrobeApiClient
 {
     Task<SyncCapabilities> GetCapabilitiesAsync(CancellationToken cancellationToken) => Task.FromResult(new SyncCapabilities(1, 0));
+    Task<BrandCatalogSnapshot> GetBrandsAsync(CancellationToken cancellationToken) => Task.FromResult(new BrandCatalogSnapshot(0, []));
     Task<IReadOnlyList<SyncOperationReceipt>> PushAsync(SyncPushRequest request, CancellationToken cancellationToken);
     Task<SyncPullResponse> PullAsync(long afterRevision, CancellationToken cancellationToken);
 }

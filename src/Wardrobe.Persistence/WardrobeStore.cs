@@ -55,9 +55,12 @@ public sealed partial class WardrobeStore
         InitializeFeatures(connection);
         LocalSyncJournal.Initialize(connection);
         InitializeWearLooks(connection);
+        InitializeBrands(connection);
     }
 
-    public void Save(ClothingItem item)
+    public void Save(ClothingItem item) => SaveCore(item, null);
+    public void SaveWithBrand(ClothingItem item, BrandSnapshot? draftBrand) => SaveCore(item, draftBrand);
+    private void SaveCore(ClothingItem item, BrandSnapshot? draftBrand)
     {
         ArgumentNullException.ThrowIfNull(item);
         if (item.PrimaryColor is ColorFamily primary && !Enum.IsDefined(primary)) throw new ArgumentException("Color principal no válido.");
@@ -67,6 +70,7 @@ public sealed partial class WardrobeStore
         using var connection = OpenConnection();
         using var transaction = connection.BeginTransaction();
 
+        PrepareBrandForSave(connection, transaction, item, draftBrand);
         var existing = LoadItem(connection, transaction, item.Id, includeDeleted: true);
         if (existing?.Laundry is not null)
             item = CatalogSnapshotMapper.ToClothingItem(CatalogSnapshotMapper.ToGarment(item, false, null, 0) with {
@@ -105,13 +109,15 @@ public sealed partial class WardrobeStore
             command.Transaction = transaction;
             command.CommandText = """
                 INSERT INTO clothing_items
-                    (id, category, subcategory, brand, model, size, materials, colors, season, uses, price, purchase_year, condition, notes, availability, sleeve_length, primary_color, secondary_colors, fit, style_profile, laundry_json)
+                    (id, category, subcategory, brand, model, size, materials, colors, season, uses, price, purchase_year, condition, notes, availability, sleeve_length, primary_color, secondary_colors, fit, style_profile, laundry_json, brand_id, brand_selection_protocol)
                 VALUES
-                    ($id, $category, $subcategory, $brand, $model, $size, $materials, $colors, $season, $uses, $price, $purchase_year, $condition, $notes, $availability, $sleeve, $primary, $secondary, $fit, $style, $laundry)
+                    ($id, $category, $subcategory, $brand, $model, $size, $materials, $colors, $season, $uses, $price, $purchase_year, $condition, $notes, $availability, $sleeve, $primary, $secondary, $fit, $style, $laundry, $brand_id, $brand_protocol)
                 ON CONFLICT(id) DO UPDATE SET
                     category = excluded.category,
                     subcategory = excluded.subcategory,
                     brand = excluded.brand,
+                    brand_id = excluded.brand_id,
+                    brand_selection_protocol = excluded.brand_selection_protocol,
                     model = excluded.model,
                     size = excluded.size,
                     materials = excluded.materials,
@@ -134,6 +140,8 @@ public sealed partial class WardrobeStore
             AddParameter(command, "$category", item.Category);
             AddParameter(command, "$subcategory", item.Subcategory);
             AddParameter(command, "$brand", item.Brand);
+            AddParameter(command, "$brand_id", item.BrandId?.ToString("D"));
+            AddParameter(command, "$brand_protocol", item.BrandSelectionProtocol);
             AddParameter(command, "$model", item.Model);
             AddParameter(command, "$size", item.Size);
             AddParameter(command, "$materials", item.Materials);
@@ -306,6 +314,7 @@ public sealed partial class WardrobeStore
         using var connection = OpenConnection();
         using var transaction = connection.BeginTransaction();
         var received = receipts.ToArray();
+        ApplyBrandResolutions(connection, transaction, received);
         LaundryReceiptValidation.EnsureCompleteGroups(LocalSyncJournal.GetPending(connection, transaction).Select(p => p.Operation).ToArray(), received);
         RecordUsageReceipts(connection, transaction, received);
         LocalSyncJournal.MarkAcknowledged(connection, transaction, received);
@@ -368,6 +377,8 @@ public sealed partial class WardrobeStore
         var item = ClothingItem.Create(reader.GetString(reader.GetOrdinal("id")), reader.GetString(reader.GetOrdinal("category")));
         item.Subcategory = ReadString(reader, "subcategory");
         item.Brand = ReadString(reader, "brand");
+        item.BrandId = Guid.TryParse(ReadString(reader, "brand_id"), out var brandId) ? brandId : null;
+        item.BrandSelectionProtocol = reader.GetInt32(reader.GetOrdinal("brand_selection_protocol"));
         item.Model = ReadString(reader, "model");
         item.Size = ReadString(reader, "size");
         item.Materials = ReadString(reader, "materials");

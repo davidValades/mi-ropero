@@ -10,6 +10,7 @@ public sealed class CloudWardrobeClient : ICloudWardrobeClient
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private readonly HttpClient _http;
     private readonly string _deviceToken;
+    private int _brandProtocol;
 
     public CloudWardrobeClient(HttpClient http, string deviceToken)
     {
@@ -24,8 +25,19 @@ public sealed class CloudWardrobeClient : ICloudWardrobeClient
         using var request = CreateRequest(HttpMethod.Get, "health");
         using var response = await _http.SendAsync(request, cancellationToken);
         await EnsureSuccessAsync(response, cancellationToken);
-        return await response.Content.ReadFromJsonAsync<SyncCapabilities>(Json, cancellationToken)
+        var capabilities = await response.Content.ReadFromJsonAsync<SyncCapabilities>(Json, cancellationToken)
             ?? new SyncCapabilities(1, 0);
+        _brandProtocol = capabilities.BrandCatalogProtocol;
+        return capabilities;
+    }
+
+    public async Task<BrandCatalogSnapshot> GetBrandsAsync(CancellationToken cancellationToken)
+    {
+        using var request = CreateRequest(HttpMethod.Get, "api/brands");
+        using var response = await _http.SendAsync(request, cancellationToken);
+        await EnsureSuccessAsync(response, cancellationToken);
+        return await response.Content.ReadFromJsonAsync<BrandCatalogSnapshot>(Json, cancellationToken)
+            ?? throw new InvalidDataException("Falta el catálogo de marcas.");
     }
 
     public async Task UploadIfMissingAsync(DesktopMediaUpload upload, CancellationToken cancellationToken)
@@ -53,7 +65,7 @@ public sealed class CloudWardrobeClient : ICloudWardrobeClient
     public async Task<SyncPullResponse> PullAsync(long afterRevision, CancellationToken cancellationToken)
     {
         if (afterRevision < 0) throw new ArgumentOutOfRangeException(nameof(afterRevision));
-        using var request = CreateRequest(HttpMethod.Get, $"api/sync/pull?after={afterRevision}");
+        using var request = CreateRequest(HttpMethod.Get, $"api/sync/pull?after={afterRevision}&brandCatalogProtocol={_brandProtocol}");
         using var response = await _http.SendAsync(request, cancellationToken);
         await EnsureSuccessAsync(response, cancellationToken);
         return await response.Content.ReadFromJsonAsync<SyncPullResponse>(Json, cancellationToken)

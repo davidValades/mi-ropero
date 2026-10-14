@@ -12,6 +12,7 @@ public sealed class DesktopSyncCoordinator
     private readonly LocalPhotoProvider _photos;
     private readonly RemoteChangeApplier _remoteApplier;
     private readonly TimeProvider _timeProvider;
+    private int _brandProtocol;
 
     public DesktopSyncCoordinator(
         WardrobeStore store,
@@ -30,6 +31,13 @@ public sealed class DesktopSyncCoordinator
     public async Task<DesktopSyncResult> SynchronizeAsync(CancellationToken cancellationToken, IProgress<MigrationProgress>? progress = null)
     {
         var pending = _store.GetPendingSyncOperations();
+        var brandCapabilities = await _client.GetCapabilitiesAsync(cancellationToken);
+        _brandProtocol = brandCapabilities.BrandCatalogProtocol;
+        if (pending.Any(p => p.Operation.EntityKind == SyncEntityKind.Brand) && _brandProtocol < 1)
+            return new(_store.GetLocalSyncState().Cursor, pending.Count, null,
+                ["La conexión necesita actualizarse para sincronizar las marcas. Tus cambios siguen guardados."]);
+        if (_brandProtocol >= 1 && !_store.IsBrandCatalogInitialized)
+            _store.ApplyBrandCatalog(await _client.GetBrandsAsync(cancellationToken));
         if (pending.Any(p => p.Operation.Kind is SyncOperationKind.WearWithLaundry or SyncOperationKind.SetLaundryAvailability or SyncOperationKind.UndoWear))
         {
             var capabilities = await _client.GetCapabilitiesAsync(cancellationToken);
@@ -144,7 +152,7 @@ public sealed class DesktopSyncCoordinator
 
     private async Task<IReadOnlyList<SyncOperationReceipt>> PushBatchAsync(IReadOnlyList<SyncOperation> prepared, CancellationToken cancellationToken)
     {
-        var receipts = await _client.PushAsync(new SyncPushRequest(prepared), cancellationToken);
+        var receipts = await _client.PushAsync(new SyncPushRequest(prepared) { BrandCatalogProtocol = _brandProtocol }, cancellationToken);
         LaundryReceiptValidation.EnsureCompleteGroups(prepared, receipts, requireAllGroups: true);
         await _store.MarkSyncAcknowledged(receipts, cancellationToken);
         var retries = new List<SyncOperation>();
