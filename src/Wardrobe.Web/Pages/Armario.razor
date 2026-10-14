@@ -6,7 +6,7 @@
 
 @if (_loading)
 {
-    <section class="page-loading" aria-live="polite">Abriendo tu copia privada…</section>
+    <LoadingSkeleton Layout="catalog" Label="Abriendo tu copia privada…" />
 }
 else if (_availability != AuthenticationAvailability.Authenticated)
 {
@@ -28,7 +28,7 @@ else
         <SyncStatusPill Status="Wardrobe.LastSyncStatus" PendingCount="@(Wardrobe.Local.Outbox.Count + Wardrobe.Local.ChangeReviews.Count)" />
     </section>
 
-    <a class="text-button statistics-link" href="/estadisticas">Estadísticas de mi armario ↗</a>
+    <a class="text-button statistics-link" href="/estadisticas"><ActionIcon Kind="statistics" />Estadísticas</a>
     @if (ReviewGarments.Any())
     {
         <details class="pending-garment-reviews"><summary>Revisar cambios pendientes</summary>

@@ -1,8 +1,9 @@
 @inject IMediaCache MediaCache
 @implements IDisposable
-<span class="garment-image-frame" aria-busy="@(_loading ? "true" : "false")">
-    @if (_url is not null) { <img src="@_url" alt="@(Decorative ? "" : Alt)" /> }
-    else { <span class="garment-image-placeholder" aria-label="@(Decorative ? null : "Foto de estudio no disponible")" aria-hidden="@Decorative">◇</span> }
+<span class="garment-image-frame photo-reveal @(_imageReady ? "is-revealed" : "")" aria-busy="@((_loading || _url is not null && !_imageReady) ? "true" : "false")">
+    @if (_loading || _url is not null) { <span class="photo-skeleton skeleton-block" aria-hidden="true"></span> }
+    @if (_url is not null) { var imageUrl = _url; <img @key="imageUrl" src="@imageUrl" alt="@(Decorative ? "" : Alt)" @onload="() => ImageLoaded(imageUrl)" @onerror="() => ImageFailed(imageUrl)" /> }
+    else if (!_loading) { <span class="garment-image-placeholder" aria-label="@(Decorative ? null : "Foto de estudio no disponible")" aria-hidden="@Decorative">◇</span> }
 </span>
 @code {
     [Parameter] public PhotoSnapshot? Photo { get; set; }
@@ -11,13 +12,14 @@
     private string? _key;
     private string? _url;
     private bool _loading;
+    private bool _imageReady;
     private int _generation;
     protected override async Task OnParametersSetAsync()
     {
         var photo = Photo;
         var key = photo?.Sha256;
         if (string.Equals(key, _key, StringComparison.Ordinal)) return;
-        _key = key; _url = null; _loading = false;
+        _key = key; _url = null; _loading = false; _imageReady = false;
         var generation = ++_generation;
         if (string.IsNullOrWhiteSpace(key) || photo is null) return;
         _loading = true;
@@ -30,4 +32,6 @@
         finally { if (generation == _generation && key == _key) _loading = false; }
     }
     public void Dispose() => _generation++;
+    private void ImageLoaded(string url) { if (_url == url) _imageReady = true; }
+    private void ImageFailed(string url) { if (_url == url) { _url = null; _imageReady = false; } }
 }

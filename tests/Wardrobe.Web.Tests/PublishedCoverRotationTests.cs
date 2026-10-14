@@ -38,7 +38,7 @@ public sealed partial class PublishedPwaOfflineTests
                         return put.call(this, value, ...args);
                     }; }
                     """);
-            await page.GetByRole(AriaRole.Button, new() { Name = "Renovar escaparate", Exact = true }).ClickAsync();
+            await page.GetByRole(AriaRole.Button, new() { Name = "Renovar fotos", Exact = true }).ClickAsync();
             await Assertions.Expect(tile).ToHaveAttributeAsync("data-cover-id", "C2");
             await tile.ClickAsync();
             await page.GetByRole(AriaRole.Button, new() { Name = "← Volver a familias", Exact = true }).ClickAsync();

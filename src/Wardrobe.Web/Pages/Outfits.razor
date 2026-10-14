@@ -2,7 +2,7 @@
 @inject WebAuthenticationState Authentication
 @inject PwaWardrobeState Wardrobe
 <PageTitle>Mis outfits · Mi Ropero</PageTitle>
-@if (_loading) { <p class="page-loading">Abriendo tus conjuntos…</p> }
+@if (_loading) { <LoadingSkeleton Layout="outfits" Label="Abriendo tus conjuntos…" /> }
 else if (_availability != AuthenticationAvailability.Authenticated) { <section class="empty-state"><h1>Inicia sesión para ver tus outfits.</h1><a class="button button-primary" href="/signin">Entrar con passkey</a></section> }
 else if (_loadError) { <p class="notice notice-error" role="status">No se pudo abrir el armario guardado. Vuelve a abrir Mis outfits.</p> }
 else
@@ -15,7 +15,7 @@ else
         <button @ref="_calendarTab" id="outfits-calendar-tab" type="button" role="tab" aria-controls="outfits-calendar-panel" aria-selected="@(_calendar ? "true" : "false")" tabindex="@(_calendar ? 0 : -1)" @onclick="() => _calendar = true" @onkeydown="TabKeyAsync">Calendario</button>
     </div>
     <div id="outfits-saved-panel" role="tabpanel" aria-labelledby="outfits-saved-tab" hidden="@_calendar">
-    <div class="gallery-controls"><label class="search-field"><span>Buscar outfits</span><input type="search" placeholder="Nombre del conjunto…" @bind="_query" @bind:event="oninput" /></label><a class="button button-primary" href="/crear-outfit">Crear outfit</a></div>
+    <div class="gallery-controls"><label class="search-field"><span>Buscar outfits</span><input type="search" placeholder="Nombre del conjunto…" @bind="_query" @bind:event="oninput" /></label><a class="button button-primary action-button" href="/crear-outfit"><ActionIcon Kind="create" />Crear outfit</a></div>
     @if (Wardrobe.FilterOutfits(_query).Count == 0) { <section class="catalog-empty"><h2>@(string.IsNullOrWhiteSpace(_query) ? "Tu primer outfit empieza con una prenda." : "No hay outfits con este nombre.")</h2></section> }
     <div class="outfit-gallery">
         @foreach (var outfit in Wardrobe.FilterOutfits(_query)) { <OutfitCard @key="outfit.Id" Outfit="outfit" Garments="Wardrobe.Local.Garments" OnOpen="Open" /> }

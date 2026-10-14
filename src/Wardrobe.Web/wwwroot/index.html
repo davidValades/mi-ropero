@@ -13,7 +13,14 @@
 </head>
 <body>
     <div id="app">
-        <main class="startup" aria-live="polite">Cargando Mi Ropero…</main>
+        <main class="startup loading-skeleton skeleton-today" aria-busy="true" aria-label="Cargando Mi Ropero">
+            <span class="skeleton-status" role="status">Cargando Mi Ropero…</span>
+            <div aria-hidden="true">
+                <div class="skeleton-heading"><span class="skeleton-block skeleton-line short"></span><span class="skeleton-block skeleton-title"></span></div>
+                <div class="skeleton-block skeleton-toolbar"></div>
+                <div class="skeleton-card-grid"><div class="skeleton-card"><div class="skeleton-block skeleton-photo"></div><span class="skeleton-block skeleton-line"></span><span class="skeleton-block skeleton-line short"></span></div><div class="skeleton-card"><div class="skeleton-block skeleton-photo"></div><span class="skeleton-block skeleton-line"></span><span class="skeleton-block skeleton-line short"></span></div></div>
+            </div>
+        </main>
     </div>
     <div id="blazor-error-ui" role="alert">
         Ha ocurrido un error inesperado.
