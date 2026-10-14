@@ -6,6 +6,7 @@
 else if (_availability != AuthenticationAvailability.Authenticated) { <section class="empty-state"><h1>Inicia sesión para abrir ajustes.</h1><a class="button button-primary" href="/signin">Entrar con passkey</a></section> }
 else
 {
+    <section class="page-surface settings-surface" data-page-surface>
     <section class="page-heading"><div><p class="eyebrow">Ajustes</p><h1>A tu manera.</h1></div></section>
     <section class="security-card"><h2>Tu copia privada</h2><SyncStatusPill Status="Wardrobe.LastSyncStatus" PendingCount="@(Wardrobe.Local.Outbox.Count + Wardrobe.Local.ChangeReviews.Count)" />
         <p>Guardar conserva el outfit aquí. Sincronizar lo lleva a tus otros dispositivos; los cambios pendientes no se borran si falla.</p>
@@ -16,6 +17,7 @@ else
     <LibraryDownloadPanel />
     <OtherChangeReviews IsBusy="_syncing" OnChanged="() => StateHasChanged()" />
     <section class="security-card"><h2>Acceso a tu armario</h2><p>Empareja dispositivos o retira un acceso.</p><a class="button button-quiet" href="/seguridad">Seguridad y dispositivos</a></section>
+    </section>
 }
 @code {
     private bool _loading = true, _syncing;
