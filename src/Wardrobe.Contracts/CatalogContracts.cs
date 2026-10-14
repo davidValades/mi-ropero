@@ -39,7 +39,9 @@ public sealed record GarmentSnapshot(
     long Version,
     IReadOnlyList<PhotoSnapshot> Photos,
     GarmentStyleProfile StyleProfile = GarmentStyleProfile.Unknown,
-    LaundryHold? Laundry = null);
+    LaundryHold? Laundry = null,
+    Guid? BrandId = null,
+    int BrandSelectionProtocol = 0);
 
 public sealed record OutfitSnapshot(
     string Id,

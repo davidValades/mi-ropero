@@ -56,7 +56,9 @@ public static class CatalogSnapshotMapper
             version,
             photos,
             item.StyleProfile,
-            item.Laundry);
+            item.Laundry,
+            item.BrandId,
+            item.BrandSelectionProtocol);
     }
 
     public static OutfitSnapshot ToOutfit(SavedOutfit outfit, bool isDeleted, long version)
@@ -78,6 +80,8 @@ public static class CatalogSnapshotMapper
         var item = ClothingItem.Create(snapshot.Id, snapshot.Category);
         item.Subcategory = snapshot.Subcategory;
         item.Brand = snapshot.Brand;
+        item.BrandId = snapshot.BrandId;
+        item.BrandSelectionProtocol = snapshot.BrandSelectionProtocol;
         item.Model = snapshot.Model;
         item.Size = snapshot.Size;
         item.Materials = snapshot.Materials;

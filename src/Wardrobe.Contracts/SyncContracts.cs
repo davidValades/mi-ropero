@@ -6,7 +6,8 @@ public enum SyncEntityKind
     Favorite = 1,
     Outfit = 2,
     Wear = 3,
-    WearLook = 4
+    WearLook = 4,
+    Brand = 5
 }
 
 public enum SyncOperationKind
@@ -45,6 +46,7 @@ public sealed record SyncPushRequest
     }
 
     public IReadOnlyList<SyncOperation> Operations { get; }
+    public int BrandCatalogProtocol { get; init; }
 }
 
 public enum SyncApplyStatus
@@ -58,7 +60,8 @@ public sealed record SyncOperationReceipt(
     Guid OperationId,
     SyncApplyStatus Status,
     long ServerRevision,
-    string? Detail);
+    string? Detail,
+    BrandSelectionSnapshot? BrandResolution = null);
 
 public sealed record SyncChange(
     long ServerRevision,

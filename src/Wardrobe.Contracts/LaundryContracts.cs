@@ -19,4 +19,5 @@ public sealed record SetLaundryAvailabilitySnapshot(string ItemId, Guid? Expecte
 public sealed record SyncCapabilities(int WearUndoProtocol, int OutfitLaundryProtocol)
 {
     public int WearLookProtocol { get; init; }
+    public int BrandCatalogProtocol { get; init; }
 }

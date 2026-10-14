@@ -21,6 +21,8 @@ public static class WebCatalogMapper
         var item = ClothingItem.Create(snapshot.Id, snapshot.Category);
         item.Subcategory = snapshot.Subcategory;
         item.Brand = snapshot.Brand;
+        item.BrandId = snapshot.BrandId;
+        item.BrandSelectionProtocol = snapshot.BrandSelectionProtocol;
         item.Model = snapshot.Model;
         item.Size = snapshot.Size;
         item.Materials = snapshot.Materials;

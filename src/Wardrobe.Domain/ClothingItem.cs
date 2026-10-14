@@ -13,6 +13,8 @@ public sealed class ClothingItem
     public string Category { get; private set; }
     public string? Subcategory { get; set; }
     public string? Brand { get; set; }
+    public Guid? BrandId { get; set; }
+    public int BrandSelectionProtocol { get; set; }
     public string? Model { get; set; }
     public string? Size { get; set; }
     public string? Materials { get; set; }
