@@ -667,8 +667,8 @@ button.color-chip { cursor: pointer; }
     .app-header { background: #21483d; color: #fffdf9; max-width: none; }
     .app-header .brand-mark { background: #ffffff20; }
     .app-main { padding-left: max(1rem,env(safe-area-inset-left)); padding-right: max(1rem,env(safe-area-inset-right)); }
-    .app-navigation { left: max(.75rem,env(safe-area-inset-left)); right: max(.75rem,env(safe-area-inset-right)); transition: transform .46s cubic-bezier(.22,1,.36,1), opacity .35s ease; }
-    .app-navigation.is-scroll-hidden { transform: translateY(calc(100% + 2rem + env(safe-area-inset-bottom))); opacity: 0; pointer-events: none; }
+    .app-navigation { left: max(.75rem,env(safe-area-inset-left)); right: max(.75rem,env(safe-area-inset-right)); transition: transform .5s cubic-bezier(.45,0,.55,1); }
+    .app-navigation.is-scroll-hidden { transform: translateY(calc(100% + 2rem + env(safe-area-inset-bottom))); transition-duration: .9s; pointer-events: none; }
 }
 @media (max-width: 22rem) { .usage-overview { flex-wrap: wrap; } .usage-metrics { grid-template-columns: 1fr; } }
 .usage-total { font-size: 1rem; }
