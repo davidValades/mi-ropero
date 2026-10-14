@@ -1,0 +1,40 @@
+name: Verify brand catalog on PostgreSQL
+on:
+  push:
+    branches: [codex/brand-catalog-information-photo]
+permissions:
+  contents: read
+jobs:
+  postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ephemeral-tests-only
+          POSTGRES_DB: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      WARDROBE_TEST_POSTGRES: Host=127.0.0.1;Port=5432;Database=postgres;Username=postgres;Password=ephemeral-tests-only
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Test brand compatibility and safe migration
+        run: dotnet test tests/Wardrobe.Api.Tests/Wardrobe.Api.Tests.csproj -c Release --filter "FullyQualifiedName~BrandSyncTests|FullyQualifiedName~BrandMigrationTests|FullyQualifiedName~BrandContentionTests" --logger "trx;LogFileName=brand-api.trx" --results-directory artifacts/brand-catalog
+      - name: Test concurrent offline creation on PostgreSQL
+        run: dotnet test tests/Wardrobe.Postgres.Tests/Wardrobe.Postgres.Tests.csproj -c Release --filter "FullyQualifiedName~BrandConcurrencyTests" --logger "trx;LogFileName=brand-postgres.trx" --results-directory artifacts/brand-catalog
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: brand-catalog-results
+          path: artifacts/brand-catalog
+          if-no-files-found: error
