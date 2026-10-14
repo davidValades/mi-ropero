@@ -2,6 +2,7 @@
 <NavigationLock ConfirmExternalNavigation="@Session.IsDirty" OnBeforeInternalNavigation="BeforeNavigationAsync" />
 <form class="garment-metadata-editor" @onsubmit="SaveAsync" @onsubmit:preventDefault="true">
     <DiscardChangesGuard @ref="_guard" HasChanges="@Session.IsDirty" />
+    <GarmentEditPhoto @key="Session.Source.Id" Garment="Session.Source" />
     <p class="field-help">Solo cambia lo que conozcas. Las fotos de estudio se conservan.</p>
     <fieldset disabled="@IsBusy">
         <legend>Identidad</legend>
