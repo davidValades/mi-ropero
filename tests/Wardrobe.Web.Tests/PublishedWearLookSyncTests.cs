@@ -213,7 +213,9 @@ public sealed class PublishedWearLookSyncTests
 
     private static async Task ConfirmCapturedOutfitWear(IPage page, PublishedPwaHost host, string outfitId = "O001")
     {
-        await page.GotoAsync(host.Url + "/outfits");
+        // Like a user returning to navigation, scroll up to reveal the auto-hidden capsule.
+        await page.EvaluateAsync("window.scrollTo({top:0,behavior:'instant'})");
+        await page.GetByRole(AriaRole.Link, new() { Name = "Mis outfits", Exact = true }).ClickAsync();
         await page.Locator("#outfit-" + outfitId).ClickAsync();
         var dialog = page.Locator("#outfit-dialog");
         await dialog.GetByRole(AriaRole.Button, new() { Name = "Me lo he puesto hoy", Exact = true }).ClickAsync();

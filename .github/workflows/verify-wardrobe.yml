@@ -50,7 +50,10 @@ jobs:
         run: ./tests/Wardrobe.Web.Tests/bin/Release/net10.0/playwright.ps1 install chromium
 
       - name: Run all .NET tests including published browser fixtures
-        run: dotnet test Wardrobe.sln --configuration Release --no-build --logger trx --results-directory TestResults -- RunConfiguration.TestSessionTimeout=2700000
+        run: dotnet test Wardrobe.sln --configuration Release --no-build --filter "FullyQualifiedName!~Wardrobe.Domain.Tests.OutfitProposalSearchTests.ThousandGarmentsWithCoatAnchorRemainResponsive" --logger trx --results-directory TestResults -- RunConfiguration.TestSessionTimeout=2700000
+
+      - name: Measure large outfit search without competing browser processes
+        run: dotnet test tests/Wardrobe.Domain.Tests/Wardrobe.Domain.Tests.csproj --configuration Release --no-build --filter "FullyQualifiedName=Wardrobe.Domain.Tests.OutfitProposalSearchTests.ThousandGarmentsWithCoatAnchorRemainResponsive" --logger "trx;LogFileName=wardrobe-performance.trx" --results-directory TestResults
 
       - name: Check the desktop integration against a temporary inventory
         run: dotnet run --project tests/Wardrobe.App.Smoke/Wardrobe.App.Smoke.csproj --configuration Release --no-build -- "$env:RUNNER_TEMP" --style-check

@@ -112,8 +112,48 @@ public sealed partial class PublishedPwaOfflineTests
             await page.GetByRole(AriaRole.Button, new() { Name = "Guardar información", Exact = true }).ClickAsync();
             await Assertions.Expect(page.Locator(".garment-information")).ToContainTextAsync("Marca Nueva");
             await page.ReloadAsync();
-            var valid = await page.EvaluateAsync<bool>("async()=>{const e=JSON.parse(await(await import('/js/wardrobe-indexeddb.js')).read());const g=e.state.garments.W002;const b=e.state.brands[g.brandId];const ops=e.outbox.filter(o=>o.entityKind===5||o.entityId==='W002');return b.displayName==='Marca Nueva'&&g.brand==='Marca Nueva'&&g.brandSelectionProtocol===1&&ops.length===2&&ops[0].entityKind===5&&ops[1].entityKind===0;}");
-            Assert.True(valid);
+            var raw = await page.EvaluateAsync<string>("async()=>await(await import('/js/wardrobe-indexeddb.js')).read()");
+            using var stored = JsonDocument.Parse(raw);
+            var garment = stored.RootElement.GetProperty("state").GetProperty("garments").GetProperty("W002");
+            Assert.Equal("Marca Nueva", garment.GetProperty("brand").GetString());
+            Assert.Equal(1, garment.GetProperty("brandSelectionProtocol").GetInt32());
+            var brand = stored.RootElement.GetProperty("state").GetProperty("brands").GetProperty(garment.GetProperty("brandId").GetString()!);
+            Assert.Equal("Marca Nueva", brand.GetProperty("displayName").GetString());
+            // IndexedDB getAll() returns primary-key order, not causal delivery order.
+            var operations = JsonSerializer.Deserialize<SyncOperation[]>(stored.RootElement.GetProperty("outbox").GetRawText(), JsonSerializerOptions.Web)!
+                .Where(o => o.EntityKind == SyncEntityKind.Brand || o.EntityId == "W002").ToArray();
+            Assert.Equal(2, operations.Length);
+            var create = Assert.Single(operations, o => o.EntityKind == SyncEntityKind.Brand);
+            var save = Assert.Single(operations, o => o.EntityKind == SyncEntityKind.Garment);
+            Assert.True(create.ClientChangedAtUtc < save.ClientChangedAtUtc);
+        });
+    }
+
+    [Fact]
+    public async Task IndexedDbBrandOnlyChangeRejectsStaleSnapshotWithoutLosingCatalog()
+    {
+        await WithStylePage(new(), async (page, context, host) =>
+        {
+            var result = await page.EvaluateAsync<string>("""
+                async()=>{
+                    const m=await import('/js/wardrobe-indexeddb.js');
+                    const before=JSON.parse(await m.read());
+                    const actual=structuredClone(before);
+                    const id='ed901001-a714-4000-8000-000000000003';
+                    actual.state.brands={...(actual.state.brands??{}),[id]:{id,displayName:'Scalpers Original',normalizedKey:'scalpersoriginal',aliases:['Scalpers'],version:2,mergedIntoId:null}};
+                    actual.state.brandCatalogRevision=42; actual.state.brandCatalogInitialized=true;
+                    await m.saveSnapshot(JSON.stringify(actual.state),JSON.stringify(actual.outbox));
+                    const next=structuredClone(before); next.state.garments.W002.size='XL';
+                    const accepted=await m.trySaveSnapshot(JSON.stringify(before),JSON.stringify(next));
+                    const persisted=JSON.parse(await m.read());
+                    return JSON.stringify({accepted,brand:persisted.state.brands?.[id]?.displayName,revision:persisted.state.brandCatalogRevision,size:persisted.state.garments.W002.size,originalSize:before.state.garments.W002.size});
+                }
+                """);
+            using var doc = JsonDocument.Parse(result); var value = doc.RootElement;
+            Assert.False(value.GetProperty("accepted").GetBoolean());
+            Assert.Equal("Scalpers Original", value.GetProperty("brand").GetString());
+            Assert.Equal(42, value.GetProperty("revision").GetInt64());
+            Assert.Equal(value.GetProperty("originalSize").GetString(), value.GetProperty("size").GetString());
         });
     }
 

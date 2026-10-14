@@ -4,7 +4,7 @@
 <div class="brand-picker" @ref="_root">
     <label for="@_inputId">Marca <small class="brand-optional" aria-hidden="true">Opcional</small></label>
     <div class="brand-search-row">
-        <input id="@_inputId" role="combobox" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="128"
+        <input id="@_inputId" role="combobox" aria-label="Marca" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="128"
                value="@Session.SearchText" aria-autocomplete="list" aria-expanded="@(_open ? "true" : "false")"
                aria-controls="@_listId" aria-activedescendant="@ActiveId" aria-describedby="@(_inputId + "-hint")"
                @oninput="SearchAsync" @onfocus="Open" @onkeydown="KeyAsync" @onkeydown:stopPropagation="true" />

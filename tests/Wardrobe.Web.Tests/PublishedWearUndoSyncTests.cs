@@ -269,6 +269,7 @@ public sealed partial class PublishedPwaOfflineTests
             await page.ReloadAsync();
             await page.Locator("[data-today-outfit]").First.WaitForAsync();
             await page.GetByText("Al día", new() { Exact = true }).WaitForAsync();
+            await page.WaitForFunctionAsync("async()=>{const e=JSON.parse(await(await import('/js/wardrobe-indexeddb.js')).read());const o=e.state.outfits.O001;return o?.id==='O001'&&o.name==='Uso de prueba'&&o.version>0&&o.itemIds.length===3;}");
             await context.RouteAsync(WearSyncRoute, route => route.FulfillAsync(new() { Status = 503, Body = "Unavailable" }));
             await test(page, context, host);
         });

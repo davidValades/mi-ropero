@@ -79,6 +79,8 @@ public sealed partial class PublishedPwaOfflineTests
             await quality.ClickAsync();
             await Assertions.Expect(page.Locator(".garment-metadata-editor")).ToBeVisibleAsync();
             await page.GetByLabel("Marca", new() { Exact = true }).FillAsync("Editada desde Inicio");
+            await page.GetByRole(AriaRole.Button, new() { Name = "+ Añadir nueva marca", Exact = true }).ClickAsync();
+            await page.GetByRole(AriaRole.Button, new() { Name = "Confirmar nueva marca", Exact = true }).ClickAsync();
             await page.GetByRole(AriaRole.Button, new() { Name = "Guardar información", Exact = true }).ClickAsync();
             await Assertions.Expect(page.Locator(".garment-information")).ToContainTextAsync("Editada desde Inicio");
             await Assertions.Expect(page.GetByText("Pasará 4 días en lavado.", new() { Exact = true })).ToBeVisibleAsync();

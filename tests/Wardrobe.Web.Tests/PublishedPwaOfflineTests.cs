@@ -676,7 +676,9 @@ public sealed partial class PublishedPwaOfflineTests
         await using var context = await browser.NewContextAsync(new() { ViewportSize = new() { Width = 390, Height = 844 } });
         await context.AddCookiesAsync([new Cookie { Name = "mi_ropero_session", Value = host.SessionToken, Url = host.Url }]);
         var page = await context.NewPageAsync(); page.SetDefaultTimeout(10_000);
-        await page.GotoAsync(host.Url); await SeedTrustedDeviceAsync(page, host.DeviceId);
+        await page.GotoAsync(host.Url);
+        await page.GetByRole(AriaRole.Heading, new() { Name = "Tu armario, también fuera de casa.", Exact = true }).WaitForAsync();
+        await SeedTrustedDeviceAsync(page, host.DeviceId);
         try { await test(page, context, host); }
         catch (Exception error) { throw new Xunit.Sdk.XunitException($"{error}\nUI: {await page.Locator("body").InnerTextAsync()}\nServer: {host.ServerDiagnostics}"); }
     }
