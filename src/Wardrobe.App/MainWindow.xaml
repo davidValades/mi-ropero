@@ -122,6 +122,7 @@
                     <RadioButton x:Name="ManageModeButton" Content="Gestionar" GroupName="AppMode" Checked="AppMode_Changed" Style="{StaticResource ModeButton}" />
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button x:Name="CatalogFiltersButton" Content="Buscar y filtrar" Margin="0,0,10,0" Click="CatalogFilters_Click" />
                     <Button x:Name="CreateOutfitButton" Content="+ Crear outfit" Style="{StaticResource PrimaryButton}" Margin="0,0,10,0" Click="CreateOutfit_Click" />
                     <Button x:Name="MaintenanceButton" Content="Papelera y copias" Visibility="Collapsed" Margin="0,0,10,0" Click="Maintenance_Click" />
                     <Button x:Name="ReviewButton" Content="Revisar fotos" Visibility="Collapsed" Margin="0,0,10,0" Click="ReviewButton_Click" />
@@ -139,14 +140,23 @@
 
             <Border x:Name="SidebarPanel" Grid.Column="0" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="16" Padding="10">
                 <Grid>
-                <ScrollViewer x:Name="ExpandedSidebarContent" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <Grid x:Name="ExpandedSidebarContent">
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
                     <StackPanel>
-                        <TextBlock Text="TU ESPACIO" FontSize="11" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,12" />
-                        <Button x:Name="TodayButton" Content="☀  Hoy" Click="Today_Click" Style="{StaticResource QuietButton}" HorizontalContentAlignment="Left" Margin="0,0,0,4"/>
-                        <Button Content="⌂  Mi armario" Click="Home_Click" Style="{StaticResource QuietButton}" HorizontalContentAlignment="Left" Margin="0,0,0,4"/>
-                        <Button x:Name="FavoriteItemsButton" Content="☆  Mis favoritas" Click="FavoriteItems_Click" Style="{StaticResource QuietButton}" HorizontalContentAlignment="Left" Margin="0,0,0,4"/>
-                        <Button x:Name="DashboardButton" Content="Mis outfits" Click="Dashboard_Click" Style="{StaticResource QuietButton}" HorizontalContentAlignment="Left" Margin="0,0,0,20"/>
-                        <StackPanel x:Name="SyncManagementPanel" Visibility="Collapsed" Margin="0,0,0,20">
+                        <TextBlock Text="MI ROPERO" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}" Margin="6,2,0,18" />
+                        <TextBlock Text="NAVEGAR" FontSize="11" Foreground="{StaticResource MutedBrush}" Margin="6,0,0,9" />
+                        <Button x:Name="TodayButton" Content="Hoy" Click="Today_Click" Style="{StaticResource QuietButton}" HorizontalContentAlignment="Left" Margin="0,0,0,4"/>
+                        <Button x:Name="SideNavArmarioButton" Content="Armario" Click="Home_Click" Style="{StaticResource QuietButton}" HorizontalContentAlignment="Left" Margin="0,0,0,4"/>
+                        <Button x:Name="DashboardButton" Content="Outfits" Click="Dashboard_Click" Style="{StaticResource QuietButton}" HorizontalContentAlignment="Left" Margin="0,0,0,4"/>
+                        <Button x:Name="SideNavStatisticsButton" Content="Estadísticas" Click="StatisticsNavigation_Click" Style="{StaticResource QuietButton}" HorizontalContentAlignment="Left" Margin="0,0,0,4"/>
+                        <Button x:Name="FavoriteItemsButton" Content="Favoritas" Click="FavoriteItems_Click" Style="{StaticResource QuietButton}" HorizontalContentAlignment="Left" Margin="0,0,0,4"/>
+                    </StackPanel>
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" VerticalContentAlignment="Bottom">
+                        <StackPanel VerticalAlignment="Bottom">
+                            <Border Height="1" Background="{StaticResource LineBrush}" Margin="2,12,2,12"/>
+                            <TextBlock Text="GESTIÓN" FontSize="11" Foreground="{StaticResource MutedBrush}" Margin="6,0,0,8" />
+                            <Button Content="Añadir y revisar" Click="ManageNavigation_Click" Style="{StaticResource QuietButton}" HorizontalContentAlignment="Left" Margin="0,0,0,8"/>
+                            <StackPanel x:Name="SyncManagementPanel" Visibility="Collapsed" Margin="0,0,0,4">
                             <TextBlock Text="SINCRONIZACIÓN" FontSize="11" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,8" />
                             <TextBlock x:Name="SyncStatusText" Text="Sin configurar · tu armario sigue siendo local." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" FontSize="12" />
                             <TextBlock x:Name="SyncPendingText" Text="0 cambios pendientes" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" FontSize="12" Margin="0,5,0,9" />
@@ -165,37 +175,10 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
+                            </StackPanel>
                         </StackPanel>
-                        <TextBlock Text="Buscar prendas" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,8" />
-                        <TextBox x:Name="SearchBox" Height="38" ToolTip="Busca por marca, modelo o color dentro de la familia elegida" TextChanged="SearchBox_TextChanged" />
-                        <TextBlock Text="EXPLORAR" FontSize="11" Foreground="{StaticResource MutedBrush}" Margin="0,24,0,12" />
-                        <ItemsControl x:Name="FamilyNav">
-                            <ItemsControl.ItemTemplate><DataTemplate>
-                                <Button Tag="{Binding Group}" Click="Family_Click" Style="{StaticResource FamilyButton}" Margin="0,0,0,4" Padding="10,8">
-                                    <DockPanel><TextBlock Text="{Binding Count}" DockPanel.Dock="Right" Foreground="{StaticResource MutedBrush}" Margin="8,0,0,0" FontWeight="Normal"/><TextBlock Text="{Binding Label}" TextWrapping="Wrap" /></DockPanel>
-                                </Button>
-                            </DataTemplate></ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                        <Button x:Name="AllGarmentsButton" Content="Ver todas las prendas →" Style="{StaticResource QuietButton}" Click="AllGarments_Click" Padding="8" Margin="0,4,0,12" />
-                        <Expander Header="Más filtros" Margin="0,10,0,0">
-                            <ScrollViewer MaxHeight="245" VerticalScrollBarVisibility="Auto">
-                                <StackPanel>
-                                    <ComboBox x:Name="ConditionFilter" ToolTip="Estado de la prenda" Margin="0,8,0,0" DisplayMemberPath="Label" SelectedValuePath="Value" SelectionChanged="ConditionFilter_SelectionChanged" />
-                                    <ComboBox x:Name="ColorFilter" ToolTip="Color principal" Margin="0,8,0,0" DisplayMemberPath="Label" SelectedValuePath="Value" SelectionChanged="ExtraFilter_Changed" />
-                                    <ComboBox x:Name="AvailabilityFilter" ToolTip="Disponibilidad" Margin="0,8,0,0" DisplayMemberPath="Label" SelectedValuePath="Value" SelectionChanged="ExtraFilter_Changed" />
-                                    <ComboBox x:Name="SleeveFilter" ToolTip="Largo de manga" Margin="0,8,0,0" DisplayMemberPath="Label" SelectedValuePath="Value" SelectionChanged="ExtraFilter_Changed" />
-                                    <TextBlock Text="Temporada" Margin="0,8,0,3" />
-                                    <ComboBox x:Name="SeasonFilter" SelectionChanged="ExtraFilter_Changed" />
-                                    <TextBlock Text="Ocasión / uso" Margin="0,8,0,3" />
-                                    <TextBox x:Name="OccasionFilter" ToolTip="Ej.: oficina, diario, deporte" TextChanged="ExtraFilter_TextChanged" />
-                                </StackPanel>
-                            </ScrollViewer>
-                        </Expander>
-                        <Button x:Name="ClearFiltersButton" Content="Limpiar filtros" Style="{StaticResource QuietButton}" Click="ClearFilters_Click" Margin="0,8,0,0" Padding="8,5" />
-                        <TextBlock x:Name="FilterSummary" Foreground="{StaticResource MutedBrush}" Margin="0,8,0,0" TextWrapping="Wrap" />
-                        <TextBlock x:Name="NavigationStatus" Foreground="{StaticResource AccentBrush}" Margin="0,8,0,0" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
-                    </StackPanel>
-                </ScrollViewer>
+                    </ScrollViewer>
+                </Grid>
                 <StackPanel x:Name="CompactSidebarContent" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Top">
                     <Button x:Name="CompactTodayButton" Click="Today_Click" Style="{StaticResource DesktopIconButton}" ToolTip="Hoy" AutomationProperties.Name="Hoy">
                         <Path Data="M12,4 A8,8 0 1 1 11.99,4 M12,0 L12,2 M12,22 L12,24 M0,12 L2,12 M22,12 L24,12" Stroke="{StaticResource AccentBrush}" StrokeThickness="1.8" StrokeStartLineCap="Round" />
@@ -209,6 +192,9 @@
                     <Button x:Name="CompactOutfitsButton" Click="Dashboard_Click" Style="{StaticResource DesktopIconButton}" ToolTip="Mis outfits" AutomationProperties.Name="Mis outfits">
                         <Path Data="M5,4 L19,4 L19,20 L5,20 Z M8,8 L16,8 M8,12 L16,12 M8,16 L13,16" Stroke="{StaticResource InkBrush}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
                     </Button>
+                    <Button x:Name="CompactStatisticsButton" Click="StatisticsNavigation_Click" Style="{StaticResource DesktopIconButton}" ToolTip="Estadísticas" AutomationProperties.Name="Estadísticas">
+                        <Path Data="M4,20 L4,12 M10,20 L10,5 M16,20 L16,9 M22,20 L22,2" Stroke="{StaticResource InkBrush}" StrokeThickness="2" StrokeStartLineCap="Round" />
+                    </Button>
                 </StackPanel>
                 </Grid>
             </Border>
@@ -219,6 +205,42 @@
             <Button x:Name="SidebarToggleButton" Grid.Column="1" Panel.ZIndex="1" Content="‹" Width="32" Height="32" Padding="0"
                     HorizontalAlignment="Center" VerticalAlignment="Top" ToolTip="Contraer panel lateral"
                     AutomationProperties.Name="Contraer panel lateral" Click="SidebarToggle_Click" />
+
+            <Border x:Name="CatalogFilterPanel" Grid.Column="2" Panel.ZIndex="4" Width="368" MaxHeight="640" HorizontalAlignment="Left" VerticalAlignment="Top"
+                    Visibility="Collapsed" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="16" Padding="16" Margin="18">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,14">
+                            <Button Content="Cerrar" Click="CatalogFilters_Click" Style="{StaticResource QuietButton}" DockPanel.Dock="Right" Padding="6,2" />
+                            <StackPanel><TextBlock Text="Explora tu armario" FontSize="18" FontWeight="SemiBold" />
+                            <TextBlock Text="Busca o acota sin perder de vista tus prendas." Foreground="{StaticResource MutedBrush}" Margin="0,3,0,0" /></StackPanel>
+                        </DockPanel>
+                        <TextBox x:Name="SearchBox" Height="38" ToolTip="Busca por marca, modelo o color dentro de la familia elegida" TextChanged="SearchBox_TextChanged" />
+                        <TextBlock Text="CATEGORÍAS" FontSize="11" Foreground="{StaticResource MutedBrush}" Margin="0,18,0,8" />
+                        <ItemsControl x:Name="FamilyNav">
+                            <ItemsControl.ItemTemplate><DataTemplate>
+                                <Button Tag="{Binding Group}" Click="Family_Click" Style="{StaticResource FamilyButton}" Margin="0,0,0,4" Padding="10,8">
+                                    <DockPanel><TextBlock Text="{Binding Count}" DockPanel.Dock="Right" Foreground="{StaticResource MutedBrush}" Margin="8,0,0,0" FontWeight="Normal"/><TextBlock Text="{Binding Label}" TextWrapping="Wrap" /></DockPanel>
+                                </Button>
+                            </DataTemplate></ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <Button x:Name="AllGarmentsButton" Content="Ver todas las prendas" Style="{StaticResource QuietButton}" Click="AllGarments_Click" Padding="8" Margin="0,4,0,8" />
+                        <Expander Header="Filtros avanzados" Margin="0,8,0,0">
+                            <StackPanel>
+                                <ComboBox x:Name="ConditionFilter" ToolTip="Estado de la prenda" Margin="0,8,0,0" DisplayMemberPath="Label" SelectedValuePath="Value" SelectionChanged="ConditionFilter_SelectionChanged" />
+                                <ComboBox x:Name="ColorFilter" ToolTip="Color principal" Margin="0,8,0,0" DisplayMemberPath="Label" SelectedValuePath="Value" SelectionChanged="ExtraFilter_Changed" />
+                                <ComboBox x:Name="AvailabilityFilter" ToolTip="Disponibilidad" Margin="0,8,0,0" DisplayMemberPath="Label" SelectedValuePath="Value" SelectionChanged="ExtraFilter_Changed" />
+                                <ComboBox x:Name="SleeveFilter" ToolTip="Largo de manga" Margin="0,8,0,0" DisplayMemberPath="Label" SelectedValuePath="Value" SelectionChanged="ExtraFilter_Changed" />
+                                <TextBlock Text="Temporada" Margin="0,8,0,3" /><ComboBox x:Name="SeasonFilter" SelectionChanged="ExtraFilter_Changed" />
+                                <TextBlock Text="Ocasión / uso" Margin="0,8,0,3" /><TextBox x:Name="OccasionFilter" ToolTip="Ej.: oficina, diario, deporte" TextChanged="ExtraFilter_TextChanged" />
+                            </StackPanel>
+                        </Expander>
+                        <Button x:Name="ClearFiltersButton" Content="Limpiar filtros" Style="{StaticResource QuietButton}" Click="ClearFilters_Click" Margin="0,8,0,0" Padding="8,5" />
+                        <TextBlock x:Name="FilterSummary" Foreground="{StaticResource MutedBrush}" Margin="0,8,0,0" TextWrapping="Wrap" />
+                        <TextBlock x:Name="NavigationStatus" Foreground="{StaticResource AccentBrush}" Margin="0,8,0,0" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
 
             <ContentControl x:Name="TodayHost" Grid.Column="2" Visibility="Collapsed"/>
             <Border x:Name="FamilyHome" Grid.Column="2" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="16" Padding="20">
