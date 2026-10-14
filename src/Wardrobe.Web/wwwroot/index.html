@@ -15,14 +15,18 @@
 </head>
 <body>
     <div id="app">
-        <main class="startup loading-skeleton skeleton-today" aria-busy="true" aria-label="Cargando Mi Ropero">
+        <div class="app-shell">
+        <header class="app-header"><span class="brand"><span class="brand-mark" aria-hidden="true">MR</span><span class="brand-name">Mi Ropero</span></span></header>
+        <main class="app-main">
+        <section class="startup loading-skeleton" aria-busy="true" aria-label="Cargando Mi Ropero">
             <span class="skeleton-status" role="status">Cargando Mi Ropero…</span>
             <div aria-hidden="true">
                 <div class="skeleton-heading"><span class="skeleton-block skeleton-line short"></span><span class="skeleton-block skeleton-title"></span></div>
                 <div class="skeleton-block skeleton-toolbar"></div>
-                <div class="skeleton-card-grid"><div class="skeleton-card"><div class="skeleton-block skeleton-photo"></div><span class="skeleton-block skeleton-line"></span><span class="skeleton-block skeleton-line short"></span></div><div class="skeleton-card"><div class="skeleton-block skeleton-photo"></div><span class="skeleton-block skeleton-line"></span><span class="skeleton-block skeleton-line short"></span></div></div>
             </div>
+        </section>
         </main>
+        </div>
     </div>
     <div id="blazor-error-ui" role="alert">
         Ha ocurrido un error inesperado.

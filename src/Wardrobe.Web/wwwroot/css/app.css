@@ -14,8 +14,20 @@ body { background: radial-gradient(circle at 75% 0, rgba(218,229,218,.72), trans
 .action-button { display: inline-flex; align-items: center; justify-content: center; gap: .45rem; }
 .today-card-action { gap: .45rem !important; justify-content: flex-start !important; }
 /* Loading and reveal adapted from transitions.dev's skeleton-reveal pattern. */
-.loading-skeleton { padding: 1rem 0; min-width: 0; }
-.startup.loading-skeleton { display: block; max-width: 70rem; margin: 1rem auto; padding: 1.5rem; min-height: 70vh; }
+.loading-skeleton { min-width: 0; pointer-events: none; }
+.loading-skeleton .skeleton-text { color: transparent !important; width: fit-content; max-width: 100%; }
+.loading-skeleton .skeleton-line { margin: 0; }
+.skeleton-sync { width: 6rem; height: 1.8rem; border-radius: 2rem; }
+.skeleton-action { width: 8rem; min-height: 44px; }
+.skeleton-chip { width: 5rem; min-height: 44px; }
+.skeleton-chips { display: flex; gap: .5rem; flex-wrap: wrap; }
+.skeleton-weather-icon { width: 36px; height: 36px; border-radius: 50%; flex: 0 0 36px; }
+.skeleton-weather-copy { display: grid; gap: .65rem; flex: 1; }
+.skeleton-search { min-height: 48px; width: 100%; border-radius: .85rem; }
+.skeleton-circle { border-radius: 50%; }
+.skeleton-chart-row { display: grid; gap: .4rem; margin: .85rem 0; }
+.skeleton-bar { height: .7rem; }
+.startup.loading-skeleton { display: block; min-height: 12rem; }
 .skeleton-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .skeleton-block { position: relative; display: block; overflow: hidden; background: #e7e9e2; border-radius: .65rem; }
 .skeleton-block::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 20%, rgba(255,253,249,.65) 48%, transparent 75%); transform: translateX(-100%); animation: wardrobe-skeleton-sweep 1.7s ease-in-out infinite; }

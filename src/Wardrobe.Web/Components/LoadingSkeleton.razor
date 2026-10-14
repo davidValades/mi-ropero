@@ -1,17 +1,49 @@
-<section class="loading-skeleton skeleton-@Layout" aria-busy="true" aria-label="@Label" data-loading-skeleton>
+<section class="loading-skeleton @SurfaceClass" aria-busy="true" aria-label="@Label" data-loading-skeleton data-skeleton-layout="@Layout">
     <span class="skeleton-status" role="status">@Label</span>
     <div aria-hidden="true">
-        <div class="skeleton-heading"><span class="skeleton-block skeleton-line short"></span><span class="skeleton-block skeleton-title"></span></div>
-        <div class="skeleton-block skeleton-toolbar"></div>
-        <div class="skeleton-card-grid">
-            @for (var i = 0; i < (Layout == "catalog" ? 6 : 3); i++)
+        @if (Layout == "home") { <span class="text-button statistics-link skeleton-block skeleton-action"></span> }
+        @if (ShowHeading)
+        {
+            <header class="page-heading @(IsToday ? "today-heading" : "")"><div><p class="eyebrow skeleton-block skeleton-text">@(IsToday ? "MIÉRCOLES, 14 OCTUBRE" : Layout == "statistics" ? "Tu armario" : Layout == "outfits" ? "Mis outfits" : Layout == "creator" ? "Crear outfit" : "Tu armario")</p><h1 class="skeleton-block skeleton-text">@Title</h1></div><span class="skeleton-block skeleton-sync"></span></header>
+        }
+        @if (IsToday)
+        {
+            <div class="today-weather"><div class="daily-weather-summary"><span class="skeleton-block skeleton-weather-icon"></span><div class="skeleton-weather-copy"><span class="skeleton-block skeleton-line"></span><span class="skeleton-block skeleton-line short"></span></div></div><span class="today-attribution skeleton-block skeleton-text">Tiempo: Open-Meteo</span></div>
+            <div class="today-section-heading"><h2 class="skeleton-block skeleton-text">Ideas para hoy</h2><span class="text-button skeleton-block skeleton-action"></span></div>
+            <div class="strategy-filters today-occasions skeleton-chips">@for (var i = 0; i < 3; i++) { <span class="filter-chip skeleton-block skeleton-chip"></span> }</div>
+            <div class="today-outfits">
+                @for (var i = 0; i < 3; i++)
+                {
+                    <div class="today-outfit-card"><div class="today-outfit-collage">@for (var j = 0; j < 3; j++) { <span class="garment-image-frame skeleton-block"></span> }</div><div class="today-outfit-caption"><span class="skeleton-block skeleton-line"></span><span class="skeleton-block skeleton-line short"></span><span class="skeleton-block skeleton-line short"></span><span class="today-card-action skeleton-block skeleton-action"></span></div></div>
+                }
+            </div>
+        }
+        else if (Layout == "statistics")
+        {
+            <div class="usage-overview"><div><p class="eyebrow skeleton-block skeleton-text">Tu colección</p><p class="usage-total"><strong class="skeleton-block skeleton-text">00 prendas</strong><span class="skeleton-text skeleton-block">en tu armario activo</span></p></div><div class="usage-ring skeleton-block skeleton-circle"></div></div>
+            <div class="usage-metrics">@for (var i = 0; i < 3; i++) { <div><strong class="skeleton-text skeleton-block">00</strong><span class="skeleton-text skeleton-block">Colores</span><small class="skeleton-text skeleton-block">Datos de tu armario</small></div> }</div>
+            <div class="usage-distributions">@foreach (var name in new[] { "Categorías", "Colores", "Marcas" }) { <div class="usage-distribution"><h2 class="skeleton-text skeleton-block">@name</h2>@for (var i = 0; i < 3; i++) { <div class="skeleton-chart-row"><span class="skeleton-block skeleton-line short"></span><span class="skeleton-block skeleton-bar"></span></div> }</div> }</div>
+        }
+        else
+        {
+            @if (Layout == "outfits") { <div class="outfits-tabs skeleton-chips"><span class="skeleton-block skeleton-chip"></span><span class="skeleton-block skeleton-chip"></span></div> }
+            @if (Layout == "catalog") { <span class="text-button statistics-link skeleton-block skeleton-action"></span> }
+            <div class="search-field"><span class="skeleton-text skeleton-block">@(Layout == "outfits" ? "Buscar outfits" : "Buscar prendas")</span><span class="skeleton-block skeleton-search"></span></div>
+            <div class="@(Layout == "outfits" ? "outfit-gallery" : "family-grid")">
+            @for (var i = 0; i < 6; i++)
             {
-                <div class="skeleton-card"><div class="skeleton-block skeleton-photo"></div><span class="skeleton-block skeleton-line"></span><span class="skeleton-block skeleton-line short"></span></div>
+                @if (Layout == "outfits") { <div class="outfit-card"><div class="outfit-card-photos">@for (var j = 0; j < 4; j++) { <span class="garment-image-frame skeleton-block"></span> }</div><span class="skeleton-block skeleton-line"></span></div> }
+                else { <div class="family-tile"><span class="garment-image-frame skeleton-block"></span><span><strong class="skeleton-block skeleton-text">Pantalones</strong><small class="skeleton-block skeleton-text">00 prendas</small></span></div> }
             }
-        </div>
+            </div>
+        }
     </div>
 </section>
 @code {
     [Parameter] public string Layout { get; set; } = "today";
     [Parameter] public string Label { get; set; } = "Cargando tu armario…";
+    [Parameter] public bool ShowHeading { get; set; } = true;
+    private bool IsToday => Layout is "today" or "home";
+    private string SurfaceClass => Layout switch { "home" => "page-surface home-surface", "catalog" => "page-surface wardrobe-surface", "outfits" => "page-surface outfits-surface", "statistics" => "page-surface statistics-surface", _ => "" };
+    private string Title => Layout switch { "catalog" => "Elige con calma.", "creator" => "Empieza por una prenda.", "outfits" => "Listos para llevar.", "statistics" => "Estadísticas", _ => "¿Qué te pones hoy?" };
 }

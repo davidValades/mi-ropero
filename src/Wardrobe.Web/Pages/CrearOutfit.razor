@@ -5,7 +5,7 @@
 @inject TimeProvider Clock
 @implements IDisposable
 <PageTitle>Crear outfit · Mi Ropero</PageTitle>
-@if (_loading) { <LoadingSkeleton Layout="catalog" Label="Preparando tus prendas…" /> }
+@if (_loading) { <LoadingSkeleton Layout="creator" Label="Preparando tus prendas…" /> }
 else if (_availability != AuthenticationAvailability.Authenticated) { <section class="empty-state"><h1>Inicia sesión antes de crear un outfit.</h1><a class="button button-primary" href="/signin">Entrar con passkey</a></section> }
 else
 {
