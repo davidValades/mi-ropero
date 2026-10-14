@@ -160,7 +160,25 @@ public sealed partial class PublishedPwaOfflineTests
         });
         await context.AddInitScriptAsync("navigator.geolocation.getCurrentPosition = success => { window.hoyPositionCalls=(window.hoyPositionCalls||0)+1; success({coords:{latitude:40.4168,longitude:-3.7038}}); }");
         var page = await context.NewPageAsync(); page.SetDefaultTimeout(6000);
-        await page.GotoAsync(host.Url); await page.GetByRole(AriaRole.Heading, new() { Name = "Tu armario, también fuera de casa." }).WaitForAsync();
+        var startupDiagnostics = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        var healthStatus = "not completed";
+        page.Console += (_, message) => { if (message.Type == "error") startupDiagnostics.Enqueue("console: " + message.Text); };
+        page.PageError += (_, message) => startupDiagnostics.Enqueue("page: " + message);
+        page.RequestFailed += (_, request) => startupDiagnostics.Enqueue("request: " + request.Url + " " + request.Failure);
+        page.Response += (_, response) => { if (response.Url == host.Url + "/health") healthStatus = response.Status.ToString(); };
+        try
+        {
+            await page.GotoAsync(host.Url);
+            await page.GetByRole(AriaRole.Heading, new() { Name = "Tu armario, también fuera de casa." }).WaitForAsync();
+        }
+        catch (Exception error)
+        {
+            var body = "unavailable";
+            try { body = await page.Locator("body").InnerTextAsync(new() { Timeout = 1000 }); }
+            catch (PlaywrightException) { }
+            release.TrySetResult();
+            throw new Xunit.Sdk.XunitException($"{error}\nStartup URL: {page.Url}\nHealth: {healthStatus}\nBrowser: {string.Join("\n", startupDiagnostics)}\nUI: {body}\nServer: {host.ServerDiagnostics}");
+        }
         if (trusted)
         {
             var catalog = WebFixtures.EditingWardrobe() with { DeviceId = host.DeviceId };

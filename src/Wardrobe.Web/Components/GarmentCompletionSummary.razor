@@ -24,7 +24,7 @@
         var color = GarmentColor.For(WebCatalogMapper.ToDomain(Session.Colors.ApplyTo(Session.Source)));
         return new (string, bool, bool)[] {
             ("Tipo de prenda", !string.IsNullOrWhiteSpace(v.Category), true),
-            ("Marca", !string.IsNullOrWhiteSpace(v.Brand), false),
+            ("Marca", !string.IsNullOrWhiteSpace(Session.Brands?.Selected?.DisplayName ?? (Session.Brands is null ? v.Brand : null)), false),
             ("Talla", !string.IsNullOrWhiteSpace(v.Size), false),
             ("Color", color != ColorFamily.Unknown, false),
             ("Tejido", !string.IsNullOrWhiteSpace(v.Materials), false),

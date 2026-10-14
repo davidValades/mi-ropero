@@ -210,7 +210,7 @@ public sealed partial class PwaWardrobeState(ILocalWardrobeStore local, WebSyncC
     {
         if (Local.DeviceId != localState.DeviceId) _observedSyncReceipts.Clear();
         Local = localState.Normalize();
-        VisibleGarments = WebCatalogMapper.ToDomain(Local.Garments.Values.Select(g => g with
+        VisibleGarments = WebCatalogMapper.ToDomain(DisplayGarments.Select(g => g with
             { Availability = LaundryPolicy.EffectiveAvailability(g.Availability, g.Laundry, _timeProvider.GetUtcNow()) }));
         Changed?.Invoke();
 

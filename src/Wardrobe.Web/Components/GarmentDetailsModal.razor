@@ -26,7 +26,7 @@
                 else if (_editing is not null)
                 { <GarmentMetadataEditor @ref="_metadataEditor" Session="_editing" IsBusy="_busy" OnSave="SaveAsync" OnCancel="CancelEditing" /> }
                 else
-                { <GarmentInformation @key="Current.Id" Garment="Current" Stats="@(GarmentUsage.For(Current, Wardrobe.Local.WearHistory))" Today="_today" IsBusy="_busy" OnEdit="EditAsync" OnWearChanged="WearAsync" /> }
+                { <GarmentInformation @key="Current.Id" Garment="@(BrandDisplayResolver.Resolve(Current, Wardrobe.Local.Brands))" Stats="@(GarmentUsage.For(Current, Wardrobe.Local.WearHistory))" Today="_today" IsBusy="_busy" OnEdit="EditAsync" OnWearChanged="WearAsync" /> }
             </div>
             <div id="garment-outfit-panel" role="tabpanel" aria-labelledby="garment-tab-outfit" hidden="@(_tab != DetailTab.Outfit)">
                 @if (_outfitOpened) { <GarmentOutfitPanel @ref="_panel" @key="(Current.Id, _outfitEpoch)" Garment="Current" OnSaved="OnOutfitSaved" OnLeavePrompted="RevealOutfit" /> }
@@ -56,7 +56,7 @@
     private DateOnly _today;
     private DotNetObjectReference<GarmentDetailsModal>? _dateReference;
     private GarmentSnapshot Current => Wardrobe.Local.Garments.GetValueOrDefault(Garment!.Id) ?? Garment!;
-    private string Title => string.Join(" ", new[] { Current.Brand, Current.Model }.Where(s => !string.IsNullOrWhiteSpace(s))) is { Length: > 0 } title ? title : Current.Category;
+    private string Title => string.Join(" ", new[] { BrandDisplayResolver.Resolve(Current, Wardrobe.Local.Brands).Brand, Current.Model }.Where(s => !string.IsNullOrWhiteSpace(s))) is { Length: > 0 } title ? title : Current.Category;
     private IReadOnlyList<LocalChangeReview> Reviews => Wardrobe.Local.ChangeReviews.Where(r =>
         r.Attempted.EntityKind == SyncEntityKind.Garment && r.Attempted.EntityId == Current.Id ||
         r.Attempted.EntityKind == SyncEntityKind.Wear && r.Attempted.EntityId.StartsWith(Current.Id + "|", StringComparison.Ordinal) &&

@@ -12,23 +12,28 @@ public sealed partial class PwaWardrobeState
     {
         var submitted = session.CaptureForSave(_timeProvider.GetLocalNow().Year);
         var operationId = Guid.NewGuid();
+        var brandOperationId = Guid.NewGuid();
         var availabilityOperationId = Guid.NewGuid();
         for (var attempt = 0; attempt < 5; attempt++)
         {
             var current = await local.ReadAsync(cancellationToken);
-            if (!current.Garments.TryGetValue(submitted.Id, out var existing) || existing.IsDeleted || !session.MatchesSource(existing))
+            if (!current.Garments.TryGetValue(submitted.Id, out var existing) || existing.IsDeleted ||
+                !session.MatchesSource(existing) && !session.RebaseBrandProjection(existing, CatalogFor(current)))
             { Replace(current); throw new GarmentChangedException(); }
+            submitted = session.CaptureForSave(_timeProvider.GetLocalNow().Year);
             if (current.ChangeReviews.Any(r => r.Attempted.EntityKind == SyncEntityKind.Garment && r.Attempted.EntityId == submitted.Id))
                 throw new InvalidOperationException("Revisa primero el cambio pendiente de esta prenda.");
             var device = RequireDevice(current);
             if (!session.IsDirty) { Replace(current); return existing; }
+            var resolved = ResolveSelection(current, submitted, session.Brands);
+            var queued = QueueNewBrand(current, resolved, session.Brands, brandOperationId, device);
             var explicitTransition = existing.Laundry is not null && submitted.Availability != existing.Availability;
-            var metadata = explicitTransition ? submitted with { Availability = existing.Availability, Laundry = existing.Laundry } : submitted;
-            var op = NewOperation(current, operationId, device, SyncEntityKind.Garment, submitted.Id,
+            var metadata = explicitTransition ? resolved with { Availability = existing.Availability, Laundry = existing.Laundry } : resolved;
+            var op = NewOperation(queued, operationId, device, SyncEntityKind.Garment, submitted.Id,
                 SyncOperationKind.Upsert, PlannedGarmentVersion(current, submitted.Id, _timeProvider.GetUtcNow()), metadata);
-            var queued = current with
+            queued = queued with
             {
-                Outbox = [.. current.Outbox, op], PendingBasePayloads = BasesWith(current, op, existing)
+                Outbox = [.. queued.Outbox, op], PendingBasePayloads = BasesWith(queued, op, existing)
             };
             if (explicitTransition)
             {

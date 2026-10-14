@@ -5,13 +5,13 @@ namespace Wardrobe.Web.State;
 
 public static class WebCatalogMapper
 {
-    public static IReadOnlyCollection<ClothingItem> ToDomain(IEnumerable<GarmentSnapshot> snapshots)
+    public static IReadOnlyCollection<ClothingItem> ToDomain(IEnumerable<GarmentSnapshot> snapshots, IReadOnlyDictionary<Guid, BrandSnapshot>? brands = null)
     {
         ArgumentNullException.ThrowIfNull(snapshots);
 
         return snapshots
             .Where(snapshot => !snapshot.IsDeleted)
-            .Select(ToDomain)
+            .Select(snapshot => ToDomain(brands is null ? snapshot : BrandDisplayResolver.Resolve(snapshot, brands)))
             .ToArray();
     }
 

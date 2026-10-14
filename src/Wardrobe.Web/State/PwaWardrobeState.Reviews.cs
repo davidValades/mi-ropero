@@ -54,6 +54,7 @@ public sealed partial class PwaWardrobeState
     public async Task ResendReviewAsync(Guid operationId, GarmentEditorSession? reviewedGarment, CancellationToken cancellationToken)
     {
         var newId = Guid.NewGuid();
+        var brandOperationId = Guid.NewGuid();
         var today = await GetTodayAsync(cancellationToken);
         for (var attempt = 0; attempt < 5; attempt++)
         {
@@ -69,12 +70,16 @@ public sealed partial class PwaWardrobeState
             if (current.Outbox.Any(o => o.EntityKind == review.Attempted.EntityKind && o.EntityId == review.Attempted.EntityId))
                 throw new InvalidOperationException("Hay otro cambio de esta prenda pendiente de sincronizar.");
             object payload;
+            var queued = current;
             if (review.Attempted.EntityKind == SyncEntityKind.Garment)
             {
                 var remote = JsonSerializer.Deserialize<GarmentSnapshot>(remoteJson!, Json)! with { Version = review.RemoteVersion };
                 if (remote.IsDeleted || reviewedGarment is null || !reviewedGarment.MatchesSource(remote) ||
                     !current.Garments.TryGetValue(remote.Id, out var actual) || !reviewedGarment.MatchesSource(actual)) throw new GarmentChangedException();
-                payload = reviewedGarment.CaptureForSave(today.Year) with { Photos = remote.Photos };
+                var submitted = reviewedGarment.CaptureForSave(today.Year) with { Photos = remote.Photos };
+                var resolved = ResolveSelection(current, submitted, reviewedGarment.Brands);
+                queued = QueueNewBrand(current, resolved, reviewedGarment.Brands, brandOperationId, device);
+                payload = resolved;
             }
             else if (review.Attempted.EntityKind == SyncEntityKind.Wear)
             {
@@ -91,12 +96,12 @@ public sealed partial class PwaWardrobeState
                 remoteJson ??= JsonSerializer.Serialize(wear with { IsDeleted = true, Version = 0 }, Json);
             }
             else throw new InvalidOperationException("Este tipo de cambio necesita revisión fuera de esta ficha.");
-            var op = NewOperation(current, newId, device, review.Attempted.EntityKind, review.Attempted.EntityId,
+            var op = NewOperation(queued, newId, device, review.Attempted.EntityKind, review.Attempted.EntityId,
                 review.Attempted.Kind, review.RemoteVersion, payload);
-            var next = LocalWardrobeState.ApplyRemote(current with
+            var next = LocalWardrobeState.ApplyRemote(queued with
             {
                 ChangeReviews = current.ChangeReviews.Where(r => r.OperationId != operationId).ToArray(),
-                Outbox = [.. current.Outbox, op],
+                Outbox = [.. queued.Outbox, op],
                 PendingBasePayloads = new Dictionary<Guid, string>(current.PendingBasePayloads) { [newId] = remoteJson! }
             }, [], new(current.Cursor, []));
             if (!await local.TrySaveSnapshotAsync(current, next, cancellationToken)) continue;

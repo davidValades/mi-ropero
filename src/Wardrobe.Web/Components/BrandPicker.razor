@@ -1,0 +1,53 @@
+@implements IAsyncDisposable
+@inject Microsoft.JSInterop.IJSRuntime Javascript
+
+<div class="brand-picker" @ref="_root">
+    <label for="@_inputId">Marca <small class="brand-optional" aria-hidden="true">Opcional</small></label>
+    <div class="brand-search-row">
+        <input id="@_inputId" role="combobox" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="128"
+               value="@Session.SearchText" aria-autocomplete="list" aria-expanded="@(_open ? "true" : "false")"
+               aria-controls="@_listId" aria-activedescendant="@ActiveId" aria-describedby="@(_inputId + "-hint")"
+               @oninput="SearchAsync" @onfocus="Open" @onkeydown="KeyAsync" @onkeydown:stopPropagation="true" />
+        <button type="button" class="brand-clear" aria-label="Sin marca" title="Sin marca" @onclick="ClearAsync">×</button>
+    </div>
+    @if (_open)
+    {
+        <div class="brand-results">
+            <div id="@_listId" role="listbox" aria-label="Marcas">
+                @for (var i = 0; i < Results.Count; i++)
+                {
+                    var brand = Results[i]; var index = i;
+                    <button @key="brand.Id" id="@OptionId(index)" type="button" role="option" aria-selected="@(index == _active ? "true" : "false")"
+                            class="brand-option" @onclick="() => SelectAsync(brand)"><span>@brand.DisplayName</span>
+                        @if (Usage.GetValueOrDefault(brand.Id) > 0) { <small>En tu armario</small> }
+                    </button>
+                }
+            </div>
+            @if (Results.Count == 0) { <p class="brand-no-results">Sin coincidencias exactas.</p> }
+            @if (Session.Suggestions.Count > 0)
+            {
+                <p class="brand-suggestion-label">¿Querías decir…?</p>
+                @foreach (var brand in Session.Suggestions)
+                { <button @key="brand.Id" type="button" class="brand-option brand-suggestion" @onclick="() => SelectAsync(brand)">@brand.DisplayName</button> }
+            }
+            @if (CanCreate)
+            {
+                @if (!_confirmNew)
+                { <button type="button" class="brand-add" @onclick="() => _confirmNew = true">+ Añadir nueva marca</button> }
+                else
+                {
+                    <div class="brand-confirm" role="group" aria-label="Confirmar nueva marca">
+                        <p>Añadir «@Session.SearchText.Trim()» como marca diferente.</p>
+                        <button type="button" class="button button-primary" @onclick="CreateAsync">Confirmar nueva marca</button>
+                        <button type="button" class="button button-quiet" @onclick="() => _confirmNew = false">Volver</button>
+                    </div>
+                }
+            }
+            <button type="button" class="brand-add" @onclick="ClearAsync">Sin marca</button>
+            <span class="brand-announcement" aria-live="polite">@Results.Count resultados. @Session.Suggestions.Count sugerencias.</span>
+        </div>
+    }
+    <small id="@(_inputId + "-hint")" class="brand-selection-hint">
+        @(Session.HasUnresolvedSearch ? "Elige un resultado, confirma una marca nueva o déjala sin marca." : Session.PendingNewBrand is not null ? "Se añadirá al guardar la prenda." : "Busca una marca de tu catálogo.")
+    </small>
+</div>

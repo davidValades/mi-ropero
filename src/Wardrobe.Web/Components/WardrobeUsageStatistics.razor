@@ -35,7 +35,7 @@
     private IReadOnlyList<ItemUsageEntry> _unused = [], _cost = [];
     protected override void OnParametersSet()
     {
-        var items = WebCatalogMapper.ToDomain(Catalog.Garments.Values).ToArray();
+        var items = WebCatalogMapper.ToDomain(Catalog.Garments.Values, Catalog.Brands).ToArray();
         _summary = WardrobeUsageInsights.ComputeUsageSummary(items, Catalog.WearHistory.Where(w => !w.IsDeleted).Select(w => new WearEntry(w.ItemId, w.Date)));
         _quality = WardrobeUsageInsights.GetDataQualityQueue(items);
         _colors = _summary.Visual.Colors.Select(c => new KeyValuePair<string, int>(GarmentLabels.Family(c.Key), c.Value))

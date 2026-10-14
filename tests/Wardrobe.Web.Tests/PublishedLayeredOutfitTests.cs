@@ -51,7 +51,8 @@ public sealed partial class PublishedPwaOfflineTests
         await WithEditorPage(async (page, context, host) =>
         {
             await page.GotoAsync(host.Url + "/armario");
-            await Assertions.Expect(page.GetByRole(AriaRole.Button, new() { Name = "Ver todo", Exact = true })).ToBeVisibleAsync();
+            await page.GetByRole(AriaRole.Button, new() { Name = "Ver todo", Exact = true }).ClickAsync();
+            await page.Locator("#garment-W005").WaitForAsync();
             await page.EvaluateAsync("""
                 async () => {
                     const module = await import('/js/wardrobe-indexeddb.js');

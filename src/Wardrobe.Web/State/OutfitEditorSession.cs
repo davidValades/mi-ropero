@@ -27,7 +27,7 @@ public sealed class OutfitEditorSession
     private readonly HashSet<OutfitSlot> _changeSlots = [];
     private VariationUndo? _variationUndo;
     private sealed record VariationUndo(string[] BeforeIds, string[] AfterIds, IReadOnlyDictionary<OutfitSlot, string> BeforePieces, PaletteIntent? Style);
-    private IReadOnlyCollection<ClothingItem> Wardrobe => _wardrobe ??= WebCatalogMapper.ToDomain(_catalog.Garments.Values);
+    private IReadOnlyCollection<ClothingItem> Wardrobe => _wardrobe ??= WebCatalogMapper.ToDomain(_catalog.Garments.Values, _catalog.Brands);
     private static readonly OutfitSlot[] BasePriority = [OutfitSlot.Swimwear, OutfitSlot.Base, OutfitSlot.MidLayer, OutfitSlot.Bottoms, OutfitSlot.Footwear, OutfitSlot.Outerwear];
 
     private OutfitEditorSession(LocalWardrobeState catalog, TimeProvider? clock = null) { _catalog = catalog; _clock = clock ?? TimeProvider.System; }

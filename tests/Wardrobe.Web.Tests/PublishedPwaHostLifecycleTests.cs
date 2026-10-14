@@ -286,7 +286,8 @@ public sealed class PublishedPwaHostLifecycleTests
         Assert.Equal(Path.GetFullPath(Path.GetTempPath()).TrimEnd(Path.DirectorySeparatorChar),
             Path.GetDirectoryName(root));
         Assert.StartsWith("wardrobe-pwa-test-", Path.GetFileName(root));
-        if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        await (Task)typeof(PublishedPwaHost).GetMethod("DeleteTemporaryRootAsync", BindingFlags.Static | BindingFlags.NonPublic)!.Invoke(null, [root])!;
+        Assert.False(Directory.Exists(root));
     }
 }
 

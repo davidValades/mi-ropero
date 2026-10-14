@@ -16,13 +16,35 @@ public sealed class GarmentEditorSession
     public GarmentSnapshot Source { get; private set; }
     public GarmentEditValues Values { get; private set; }
     public GarmentColorSelection Colors { get; private set; }
-    public bool IsDirty => Values != _original || Colors.HasChanges;
+    public BrandSelectionSession? Brands { get; private set; }
+    public bool IsDirty => Values != _original || Colors.HasChanges || Brands is { HasChanges: true } or { HasUnresolvedSearch: true };
+    public void EnableBrandSelection(IReadOnlyList<BrandSnapshot> catalog)
+    {
+        if (Brands is null) Brands = BrandSelectionSession.Open(Source, catalog);
+        else Brands.Refresh(catalog);
+    }
     public void Update(GarmentEditValues values) => Values = values;
     internal void MarkSaved(GarmentSnapshot saved)
     {
         Source = saved; Values = _original = GarmentEditValues.From(saved); Colors = GarmentColorSelection.From(saved);
+        Brands = null;
     }
     public bool MatchesSource(GarmentSnapshot current) => Source with { Photos = current.Photos } == current && Source.Photos.SequenceEqual(current.Photos);
+
+    internal bool RebaseBrandProjection(GarmentSnapshot current, IReadOnlyList<BrandSnapshot> catalog)
+    {
+        if (Source.BrandId is not { } id || current.BrandId != id || current.Version <= Source.Version ||
+            BrandDisplayResolver.ResolveId(id, catalog.ToDictionary(b => b.Id)) is not { } brand || current.Brand != brand.DisplayName ||
+            Source with { Brand = current.Brand, Version = current.Version, Photos = current.Photos } != current || !Source.Photos.SequenceEqual(current.Photos))
+            return false;
+        // Only the server's proven canonical name/version projection may move the baseline.
+        // Any other metadata, laundry or photo change still requires explicit conflict review.
+        if (Values.Brand == _original.Brand) Values = Values with { Brand = current.Brand };
+        _original = _original with { Brand = current.Brand };
+        Source = current;
+        Brands?.Refresh(catalog);
+        return true;
+    }
 
     public GarmentSnapshot CaptureForSave(int currentYear)
     {
@@ -50,12 +72,15 @@ public sealed class GarmentEditorSession
         }
         var brand = Changed(Values.Brand, _original.Brand);
         var brandChanged = brand != Source.Brand;
+        var selection = Brands?.Capture();
+        var selected = Brands?.HasChanges == true;
+        if (selected) brand = selection!.DisplayName;
         return Colors.ApplyTo(Source with
         {
             Category = Values.Category == _original.Category ? Source.Category : Values.Category.Trim(),
             Subcategory = Changed(Values.Subcategory, _original.Subcategory), Brand = brand,
-            BrandId = brandChanged ? null : Source.BrandId,
-            BrandSelectionProtocol = brandChanged ? brand is null ? 1 : 0 : Source.BrandSelectionProtocol,
+            BrandId = selected ? selection!.BrandId : brandChanged ? null : Source.BrandId,
+            BrandSelectionProtocol = selected ? 1 : brandChanged ? brand is null ? 1 : 0 : Source.BrandSelectionProtocol,
             Model = Changed(Values.Model, _original.Model), Size = Changed(Values.Size, _original.Size),
             Materials = Changed(Values.Materials, _original.Materials), Fit = Changed(Values.Fit, _original.Fit),
             Season = Changed(Values.Season, _original.Season), Uses = Changed(Values.Uses, _original.Uses), Notes = Changed(Values.Notes, _original.Notes),

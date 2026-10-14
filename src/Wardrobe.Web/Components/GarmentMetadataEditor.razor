@@ -9,7 +9,7 @@
         <div class="metadata-fields">
             <label><span>Tipo de prenda <small class="metadata-required-badge" aria-hidden="true">Obligatorio</small></span><input value="@Session.Values.Category" @oninput="e => Set(Session.Values with { Category = Text(e) })" aria-describedby="category-error" required /><span id="category-error" class="field-error">@ErrorFor("Category")</span></label>
             <label>Subcategoría<input value="@Session.Values.Subcategory" @oninput="e => Set(Session.Values with { Subcategory = Text(e) })" /></label>
-            <label>Marca<input value="@Session.Values.Brand" @oninput="e => Set(Session.Values with { Brand = Text(e) })" /></label>
+            <div><BrandPicker Session="Session.Brands!" Usage="Wardrobe.BrandUsage" OnChanged="Changed" /><span class="field-error" role="alert">@ErrorFor("Brand")</span></div>
             <label>Modelo<input value="@Session.Values.Model" @oninput="e => Set(Session.Values with { Model = Text(e) })" /></label>
             <label>Talla<input value="@Session.Values.Size" @oninput="e => Set(Session.Values with { Size = Text(e) })" /></label>
         </div>
@@ -65,6 +65,7 @@
     private string? _error, _field;
     protected override void OnParametersSet()
     {
+        Session.EnableBrandSelection(Wardrobe.BrandCatalog);
         if (ReferenceEquals(Session, _initialized)) return;
         _initialized = Session; _seasons = GarmentTagSelection.From(Session.Values.Season, GarmentEditValues.SeasonOptions);
         _occasions = GarmentTagSelection.From(Session.Values.Uses, GarmentEditValues.OccasionOptions); _error = _field = null;
