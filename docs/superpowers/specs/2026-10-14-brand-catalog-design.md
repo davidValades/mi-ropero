@@ -1,6 +1,6 @@
 # Catálogo de marcas reutilizables
 
-Estado: diseño técnico pendiente de revisión. La experiencia solicitada está aprobada; este documento define la migración y la compatibilidad antes de modificar los datos.
+Estado: diseño técnico aprobado por el usuario el 14 de octubre de 2026. Implementación pendiente de revisión del plan; este documento define la migración y la compatibilidad antes de modificar los datos.
 
 ## Objetivo y alcance
 
