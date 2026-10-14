@@ -13,6 +13,12 @@ public sealed partial class PublishedPwaOfflineTests
             Assert.Equal(1, await navigation.Locator("[aria-current=page]").CountAsync());
             Assert.True(await navigation.GetByRole(AriaRole.Link).EvaluateAllAsync<bool>("els=>els.every(e=>e.getBoundingClientRect().height>=44)"));
             Assert.True(await navigation.EvaluateAsync<bool>("e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.bottom<innerHeight-6&&parseFloat(s.borderTopLeftRadius)>=16;}"));
+            var css = await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "src", "Wardrobe.Web", "wwwroot", "css", "app.css"));
+            Assert.Contains("@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)))", css);
+            Assert.Contains(".app-navigation { background: #fffdf9; }", css);
+            await CaptureToday(page, "mobile-shell-390");
+            await page.SetViewportSizeAsync(844, 390);
+            await CaptureToday(page, "mobile-shell-landscape");
         });
     }
 
