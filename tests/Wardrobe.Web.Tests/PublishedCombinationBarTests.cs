@@ -154,8 +154,9 @@ public sealed partial class PublishedPwaOfflineTests
             await page.GetByLabel("Nombre del outfit").FillAsync("Editar con barra flotante");
             await page.GetByRole(AriaRole.Button, new() { Name = "Guardar outfit", Exact = true }).ClickAsync();
             await page.GetByRole(AriaRole.Status).GetByText("Outfit guardado", new() { Exact = false }).WaitForAsync();
+            var savedOutfit = Assert.Single(await ReadOutfits(page));
             await page.GetByRole(AriaRole.Link, new() { Name = "Ver mis outfits", Exact = true }).ClickAsync();
-            await page.Locator(".outfit-card").ClickAsync();
+            await page.Locator("#outfit-" + savedOutfit.Id).ClickAsync();
             await page.SetViewportSizeAsync(844, 390);
             var dialog = page.GetByRole(AriaRole.Dialog);
             await dialog.GetByRole(AriaRole.Button, new() { Name = "Editar", Exact = true }).ClickAsync();

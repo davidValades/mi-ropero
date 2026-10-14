@@ -30,6 +30,7 @@ public partial class TodayDashboard
     private GarmentSnapshot? _garment;
     private string? _returnFocusId, _notice;
     private string _garmentReturnFocusId = "gap-heading";
+    private string _garmentFallbackFocusId = "today-title";
     private string DayLabel => _day == default ? "Hoy" : _day.ToString("dddd, d MMMM", CultureInfo.GetCultureInfo("es-ES"));
     protected override async Task OnInitializedAsync()
     {
@@ -159,10 +160,10 @@ public partial class TodayDashboard
         _garment = Wardrobe.FindGarmentSnapshot(garmentId);
     }
     private Task OpenGapGarmentAsync(GapGarmentNavigation request)
-    { _garmentReturnFocusId = request.ReturnFocusId; return OpenGarmentAsync(request.GarmentId); }
+    { _garmentReturnFocusId = request.ReturnFocusId; _garmentFallbackFocusId = "gap-heading"; return OpenGarmentAsync(request.GarmentId); }
     private async Task OpenQualityGarmentAsync(string id)
-    { _garmentReturnFocusId = "quality-next"; await OpenGarmentAsync(id); _editGarment = _garment is not null; }
-    private void CloseGarment() { _garment = null; _editGarment = false; Recompute(); }
+    { _garmentReturnFocusId = "quality-next"; _garmentFallbackFocusId = "today-title"; await OpenGarmentAsync(id); _editGarment = _garment is not null; }
+    private void CloseGarment() { _garment = null; _editGarment = false; _garmentFallbackFocusId = "today-title"; Recompute(); }
     private void GarmentSaved(GarmentSnapshot garment) { _garment = garment; Recompute(); }
     public void Dispose()
     {

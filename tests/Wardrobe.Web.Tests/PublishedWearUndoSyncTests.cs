@@ -213,12 +213,13 @@ public sealed partial class PublishedPwaOfflineTests
             var reviewPage = await context.NewPageAsync();
             try
             {
-                await OpenProtectedWearReview(reviewPage, host);
-                await reviewPage.GetByRole(AriaRole.Button, new() { Name = "Descartar mi intento", Exact = true }).ClickAsync();
-                await reviewPage.GetByText("Intento descartado", new() { Exact = false }).WaitForAsync();
+                await reviewPage.GotoAsync(host.Url + "/ajustes");
+                await reviewPage.GetByRole(AriaRole.Button, new() { Name = "Descartar grupo rechazado", Exact = true }).ClickAsync();
+                await reviewPage.GetByRole(AriaRole.Button, new() { Name = "Sí, descartar grupo", Exact = true }).ClickAsync();
+                await reviewPage.GetByText("Grupo rechazado descartado; se conservan los usos posteriores.", new() { Exact = true }).WaitForAsync();
             }
             finally { await reviewPage.CloseAsync(); }
-            Assert.Equal(2, (await ReadWearFlowCatalog(page)).ChangeReviews.Count);
+            Assert.Empty((await ReadWearFlowCatalog(page)).ChangeReviews);
             await page.EvaluateAsync("window.dispatchEvent(new Event('focus'))");
             await dialog.GetByRole(AriaRole.Button, new() { Name = "Deshacer uso del outfit", Exact = true }).ClickAsync();
             await dialog.GetByText("Solicitud de Deshacer guardada", new() { Exact = false }).WaitForAsync();

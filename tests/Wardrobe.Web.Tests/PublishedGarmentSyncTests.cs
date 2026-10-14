@@ -51,7 +51,12 @@ public sealed partial class PublishedPwaOfflineTests
             await other.Locator("#garment-W002").ClickAsync(); await other.GetByRole(AriaRole.Button,new() {Name="La he usado hoy",Exact=true}).ClickAsync();
             await other.GetByRole(AriaRole.Button,new() {Name="Confirmar uso",Exact=true}).ClickAsync();
             await first.SetOfflineAsync(false); await page.ReloadAsync(); await page.GetByText("Al día",new() {Exact=true}).WaitForAsync();
-            await second.SetOfflineAsync(false); await other.ReloadAsync(); await other.GetByText("Al día",new() {Exact=true}).WaitForAsync();
+            // The first device changed metadata before recording the same use.
+            // The stale protected group must be retained for review, not silently acknowledged.
+            await second.SetOfflineAsync(false); await other.ReloadAsync(); await other.GetByText("1 cambio pendiente",new() {Exact=true}).WaitForAsync();
+            var rejected = await ReadWearFlowCatalog(other);
+            Assert.Empty(rejected.Outbox);
+            Assert.Equal("laundry_target_changed", Assert.Single(rejected.ChangeReviews).Detail);
             await page.ReloadAsync(); await page.GetByText("Al día",new() {Exact=true}).WaitForAsync();
             foreach (var current in new[] {page,other})
             {

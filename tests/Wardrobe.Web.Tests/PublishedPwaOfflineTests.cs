@@ -355,13 +355,13 @@ public sealed partial class PublishedPwaOfflineTests
             await page.GetByRole(AriaRole.Button, new() { Name = "Ver todo", Exact = true }).WaitForAsync();
             await SeedOutfits(page);
             await page.GotoAsync(host.Url + "/outfits");
-            await page.Locator(".outfit-card").First.WaitForAsync();
-            Assert.Equal(3, await page.Locator(".outfit-card").CountAsync());
+            var cards = page.Locator("button.outfit-card[id]");
+            await Assertions.Expect(cards).ToHaveCountAsync(3);
             Assert.Equal(0, await page.Locator("button button").CountAsync());
             await page.GetByLabel("Buscar outfits").FillAsync("Ausente");
-            Assert.Equal(1, await page.Locator(".outfit-card").CountAsync());
+            await Assertions.Expect(cards).ToHaveCountAsync(1);
             await page.GetByLabel("Buscar outfits").FillAsync("no-existe");
-            Assert.Equal(0, await page.Locator(".outfit-card").CountAsync());
+            await Assertions.Expect(cards).ToHaveCountAsync(0);
             Assert.Equal(1, await page.GetByRole(AriaRole.Link, new() { Name = "Crear outfit", Exact = true }).CountAsync());
         });
     }

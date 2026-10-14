@@ -46,4 +46,4 @@
     }
 </section>
 @if (_session is not null && _hasAccess) { <TodayOutfitModal Session="_session" ReturnFocusId="@_returnFocusId" OnSaved="Saved" OnClosed="CloseOutfit" OnWearChanged="Recompute" /> }
-@if (_garment is not null && _hasAccess) { <GarmentDetailsModal Garment="_garment" IsOpen="true" StartEditing="_editGarment" ReturnFocusId="@_garmentReturnFocusId" FallbackFocusId="today-title" OnClose="CloseGarment" OnGarmentSaved="GarmentSaved" /> }
+@if (_garment is not null && _hasAccess) { <GarmentDetailsModal Garment="_garment" IsOpen="true" StartEditing="_editGarment" ReturnFocusId="@_garmentReturnFocusId" FallbackFocusId="@_garmentFallbackFocusId" OnClose="CloseGarment" OnGarmentSaved="GarmentSaved" /> }

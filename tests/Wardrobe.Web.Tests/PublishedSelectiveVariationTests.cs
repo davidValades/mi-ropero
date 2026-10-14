@@ -62,8 +62,17 @@ public sealed partial class PublishedPwaOfflineTests
             await page.GetByRole(AriaRole.Button, new() { Name = "Cambiar pantalón en la combinación", Exact = true }).ClickAsync();
             await Assertions.Expect(VariationAction(page)).ToHaveTextAsync("Cambiar solo pantalón");
             await page.EmulateMediaAsync(new() { ReducedMotion = ReducedMotion.Reduce });
+            // Observe the real animation, but pause it before transport latency can
+            // consume the entire highlight on a busy test runner.
+            await page.Locator("[data-slot='Bottoms']").EvaluateAsync("""
+                element => element.addEventListener('animationstart', () => {
+                    for (const animation of element.getAnimations()) animation.pause();
+                }, { once: true })
+                """);
             await VariationAction(page).ClickAsync();
+            await page.WaitForFunctionAsync("document.querySelector('[data-slot=Bottoms]').getAnimations().some(a => a.playState === 'paused')");
             Assert.NotEqual("none", await page.Locator("[data-slot='Bottoms']").EvaluateAsync<string>("e => getComputedStyle(e).boxShadow"));
+            await page.Locator("[data-slot='Bottoms']").EvaluateAsync("e => e.getAnimations().forEach(a => a.play())");
             await page.WaitForFunctionAsync("getComputedStyle(document.querySelector('[data-slot=Bottoms]')).boxShadow === 'none'", null, new() { Timeout = 4000 });
             await Assertions.Expect(page.Locator("[data-slot='Bottoms']")).ToHaveAttributeAsync("data-garment-id", "W009");
             await Assertions.Expect(page.Locator("[data-slot='Footwear']")).ToHaveAttributeAsync("data-garment-id", "W003");
