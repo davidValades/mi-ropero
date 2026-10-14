@@ -50,6 +50,8 @@ builder.Services.AddScoped<IdentityApplicationService>(sp => new IdentityApplica
     sp.GetRequiredService<ITokenGenerator>(),
     RequireConfiguration(builder.Configuration, "Security:BootstrapTokenHash")));
 builder.Services.AddScoped<SyncApplicationService>();
+builder.Services.AddScoped<IBrandCatalogService, BrandCatalogService>();
+builder.Services.AddScoped<IBrandMigrationService, BrandMigrationService>();
 builder.Services.AddSingleton(new WardrobeCalendarSettings(builder.Configuration["Wardrobe:TimeZoneId"] ?? "Europe/Madrid"));
 builder.Services.AddScoped<DeviceSessionService>();
 builder.Services.AddScoped<IDeviceSessionReader>(sp => sp.GetRequiredService<DeviceSessionService>());
@@ -67,9 +69,10 @@ if (builder.Configuration.GetValue<bool>("Database:ApplyMigrationsOnStart"))
 app.UseApiExceptionResponses();
 app.UseStaticFiles();
 app.MapStaticAssets();
-app.MapGet("/health", () => Results.Ok(new { status = "ok", wearUndoProtocol = 1, outfitLaundryProtocol = 2, wearLookProtocol = 1 }));
+app.MapGet("/health", () => Results.Ok(new { status = "ok", wearUndoProtocol = 1, outfitLaundryProtocol = 2, wearLookProtocol = 1, brandCatalogProtocol = 1 }));
 app.MapIdentityEndpoints();
 app.MapSyncEndpoints();
+app.MapBrandEndpoints();
 app.MapMediaEndpoints();
 app.MapFallback("/api/{**path}", () => ApiResults.NotFound("endpoint_not_found", "El endpoint solicitado no existe."));
 app.MapFallbackToFile("index.html");

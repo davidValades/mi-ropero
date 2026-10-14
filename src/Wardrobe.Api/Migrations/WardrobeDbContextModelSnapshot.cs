@@ -22,6 +22,86 @@ namespace Wardrobe.Api.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Wardrobe.Api.Storage.BrandEntity", b =>
+                {
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AliasesJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid?>("MergedIntoId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("NormalizedKey")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<long>("Version")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("OwnerId", "Id");
+
+                    b.ToTable("Brands");
+                });
+
+            modelBuilder.Entity("Wardrobe.Api.Storage.BrandKeyEntity", b =>
+                {
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("NormalizedKey")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<Guid>("BrandId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("OwnerId", "NormalizedKey");
+
+                    b.HasIndex("OwnerId", "BrandId");
+
+                    b.ToTable("BrandKeys");
+                });
+
+            modelBuilder.Entity("Wardrobe.Api.Storage.BrandMigrationEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("Applied")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("BackupJson")
+                        .HasColumnType("text");
+
+                    b.Property<string>("BackupSha256")
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ReportJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<long>("SourceRevision")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("BrandMigrations");
+                });
+
             modelBuilder.Entity("Wardrobe.Api.Storage.DeviceEntity", b =>
                 {
                     b.Property<Guid>("Id")
@@ -328,6 +408,9 @@ namespace Wardrobe.Api.Migrations
                     b.Property<long>("BaseVersion")
                         .HasColumnType("bigint");
 
+                    b.Property<string>("BrandResolutionJson")
+                        .HasColumnType("text");
+
                     b.Property<DateTimeOffset>("ClientChangedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -406,6 +489,15 @@ namespace Wardrobe.Api.Migrations
                     b.HasIndex("OwnerId", "Revision");
 
                     b.ToTable("SyncRevisions");
+                });
+
+            modelBuilder.Entity("Wardrobe.Api.Storage.BrandKeyEntity", b =>
+                {
+                    b.HasOne("Wardrobe.Api.Storage.BrandEntity", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerId", "BrandId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Wardrobe.Api.Storage.DeviceEntity", b =>

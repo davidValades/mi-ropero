@@ -1,0 +1,19 @@
+@baseUrl = https://localhost:7168
+@sessionToken = paste-local-test-session-token
+@reportId = 00000000-0000-0000-0000-000000000000
+
+### Catálogo del dispositivo autenticado
+GET {{baseUrl}}/api/brands
+Authorization: Bearer {{sessionToken}}
+
+### Vista previa, sin modificar prendas
+POST {{baseUrl}}/api/brands/migration/preview
+Authorization: Bearer {{sessionToken}}
+
+### Revisar el informe devuelto por la vista previa
+GET {{baseUrl}}/api/brands/migration/{{reportId}}
+Authorization: Bearer {{sessionToken}}
+
+### Solo tras revisar: respaldo y aplicación de coincidencias seguras
+POST {{baseUrl}}/api/brands/migration/{{reportId}}/apply
+Authorization: Bearer {{sessionToken}}

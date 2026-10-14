@@ -20,13 +20,13 @@ public static class SyncEndpoints
             return Results.Ok(await sync.PushAsync(principal.OwnerId, principal.DeviceId, request, cancellationToken));
         }).RequireDeviceSession();
 
-        group.MapGet("/pull", async (long after, HttpContext context, SyncApplicationService sync, CancellationToken cancellationToken) =>
+        group.MapGet("/pull", async (long after, int? brandCatalogProtocol, HttpContext context, SyncApplicationService sync, CancellationToken cancellationToken) =>
         {
             if (after < 0)
                 return ApiResults.BadRequest("invalid_cursor", "El cursor de sincronización no es válido.");
 
             var principal = context.GetDevicePrincipal();
-            return Results.Ok(await sync.PullAsync(principal.OwnerId, after, cancellationToken));
+            return Results.Ok(await sync.PullAsync(principal.OwnerId, after, cancellationToken, brandCatalogProtocol ?? 0));
         }).RequireDeviceSession();
     }
 }

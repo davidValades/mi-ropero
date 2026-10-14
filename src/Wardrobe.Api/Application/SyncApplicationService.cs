@@ -100,12 +100,17 @@ public sealed partial class SyncApplicationService(WardrobeDbContext db, IClock 
                 continue;
             }
 
+            await transaction.CreateSavepointAsync("single_operation", cancellationToken);
             try
             {
+                if (operation.EntityKind == SyncEntityKind.Brand && request.BrandCatalogProtocol != 1)
+                    throw new OperationRejectedException("brand_protocol_required");
                 receipts.Add(await ApplyNewOperationAsync(ownerId, deviceId, operation, cancellationToken));
             }
             catch (OperationRejectedException rejection)
             {
+                await transaction.RollbackToSavepointAsync("single_operation", cancellationToken);
+                db.ChangeTracker.Clear();
                 receipts.Add(RecordRejectedOperation(ownerId, deviceId, operation, rejection.Code));
             }
 
@@ -113,13 +118,14 @@ public sealed partial class SyncApplicationService(WardrobeDbContext db, IClock 
             // newly allocated revision and entity state visible to the next operation in the
             // same ordered batch, while preserving all-or-nothing transaction semantics.
             await db.SaveChangesAsync(cancellationToken);
+            await transaction.ReleaseSavepointAsync("single_operation", cancellationToken);
         }
 
         await transaction.CommitAsync(cancellationToken);
         return receipts;
     }
 
-    public async Task<SyncPullResponse> PullAsync(Guid ownerId, long cursor, CancellationToken cancellationToken)
+    public async Task<SyncPullResponse> PullAsync(Guid ownerId, long cursor, CancellationToken cancellationToken, int brandCatalogProtocol = 0)
     {
         if (cursor < 0) throw new ArgumentOutOfRangeException(nameof(cursor));
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
@@ -139,7 +145,8 @@ public sealed partial class SyncApplicationService(WardrobeDbContext db, IClock 
             .ToListAsync(cancellationToken);
 
         await transaction.CommitAsync(cancellationToken);
-        return new SyncPullResponse(changes.Count == 0 ? cursor : changes[^1].ServerRevision, changes);
+        var nextCursor = changes.Count == 0 ? cursor : changes[^1].ServerRevision;
+        return new SyncPullResponse(nextCursor, brandCatalogProtocol >= 1 ? changes : changes.Where(c => c.EntityKind != SyncEntityKind.Brand).ToArray());
     }
 
     private async Task EnsureAuthorizedDeviceAsync(Guid ownerId, Guid deviceId, CancellationToken cancellationToken)
@@ -157,6 +164,8 @@ public sealed partial class SyncApplicationService(WardrobeDbContext db, IClock 
         CancellationToken cancellationToken)
     {
         ValidateOperationIdentity(deviceId, operation);
+        if (operation.EntityKind == SyncEntityKind.Brand)
+            return await ApplyBrandOperationAsync(ownerId, deviceId, operation, cancellationToken);
         if (operation.EntityKind == SyncEntityKind.WearLook)
             throw new OperationRejectedException("invalid_operation");
         if (operation.Kind == SyncOperationKind.SetLaundryAvailability)
@@ -209,6 +218,9 @@ public sealed partial class SyncApplicationService(WardrobeDbContext db, IClock 
         {
             throw new OperationRejectedException("invalid_payload");
         }
+
+        if (operation.EntityKind == SyncEntityKind.Garment)
+            effectivePayload = await ResolveGarmentBrandAsync(ownerId, effectivePayload, state?.PayloadJson, cancellationToken);
 
         if (hasConflict && state is not null)
         {
@@ -434,5 +446,6 @@ public sealed partial class SyncApplicationService(WardrobeDbContext db, IClock 
 internal static class SyncOperationEntityExtensions
 {
     public static SyncOperationReceipt ToReceipt(this SyncOperationEntity operation) =>
-        new(operation.OperationId, operation.Status, operation.ServerRevision, operation.Detail);
+        new(operation.OperationId, operation.Status, operation.ServerRevision, operation.Detail,
+            operation.BrandResolutionJson is null ? null : JsonSerializer.Deserialize<BrandSelectionSnapshot>(operation.BrandResolutionJson, JsonSerializerOptions.Web));
 }

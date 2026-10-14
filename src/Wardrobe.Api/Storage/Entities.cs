@@ -92,6 +92,7 @@ public sealed class SyncOperationEntity
     public DateTimeOffset AcceptedAtUtc { get; set; }
     public SyncApplyStatus Status { get; set; }
     public string? Detail { get; set; }
+    public string? BrandResolutionJson { get; set; }
 }
 
 public sealed class EntityStateEntity

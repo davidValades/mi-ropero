@@ -16,9 +16,21 @@ public sealed class WardrobeDbContext(DbContextOptions<WardrobeDbContext> option
     public DbSet<EntityHistoryEntity> EntityHistory => Set<EntityHistoryEntity>();
     public DbSet<SyncRevisionEntity> SyncRevisions => Set<SyncRevisionEntity>();
     public DbSet<MediaObjectEntity> MediaObjects => Set<MediaObjectEntity>();
+    public DbSet<BrandEntity> Brands => Set<BrandEntity>();
+    public DbSet<BrandKeyEntity> BrandKeys => Set<BrandKeyEntity>();
+    public DbSet<BrandMigrationEntity> BrandMigrations => Set<BrandMigrationEntity>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<BrandEntity>().HasKey(b => new { b.OwnerId, b.Id });
+        modelBuilder.Entity<BrandKeyEntity>(entity =>
+        {
+            entity.HasKey(b => new { b.OwnerId, b.NormalizedKey });
+            entity.Property(b => b.NormalizedKey).HasMaxLength(128);
+            entity.HasOne<BrandEntity>().WithMany().HasForeignKey(b => new { b.OwnerId, Id = b.BrandId })
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<BrandMigrationEntity>().HasKey(m => m.Id);
         modelBuilder.Entity<OwnerEntity>(entity =>
         {
             entity.HasKey(owner => owner.Id);
