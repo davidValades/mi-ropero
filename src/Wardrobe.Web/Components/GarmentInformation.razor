@@ -3,7 +3,7 @@
 @inject PwaWardrobeState Wardrobe
 @implements IDisposable
 <div class="garment-information">
-    <div class="detail-studio"><StudioPhoto Photo="@(Garment.Photos.FirstOrDefault(p => p.Role == PhotoRole.Front))" Alt="@($"Foto de estudio de {Title}")" /></div>
+    <GarmentEditPhoto @key="Garment.Id" Garment="Garment" />
     <div class="information-heading"><span class="eyebrow">@Garment.Id</span><button class="text-button" type="button" disabled="@(IsBusy || Garment.IsDeleted)" @onclick="OnEdit">@(MissingData ? "Completar datos" : "Editar información")</button></div>
     @if (Garment.IsDeleted) { <p class="notice">Esta prenda se ha eliminado. Puedes revisar los cambios que quedaron pendientes.</p> }
     <section class="information-group"><h3>Tu prenda</h3><dl class="garment-details">

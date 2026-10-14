@@ -86,9 +86,9 @@ public sealed partial class PublishedPwaOfflineTests
             await page.ReloadAsync(); await EnsureGarmentCardsAsync(page); await page.Locator("#garment-W002").ClickAsync();
             await Assertions.Expect(page.Locator("[data-wear-count]")).ToHaveTextAsync("3");
             await Assertions.Expect(page.Locator("[data-cost-per-wear]")).ToHaveTextAsync("9,98 €");
-            await Assertions.Expect(page.Locator(".detail-studio .garment-image-frame")).ToHaveAttributeAsync("aria-busy", "false");
-            await Assertions.Expect(page.Locator(".detail-studio .garment-image-placeholder")).ToBeVisibleAsync();
-            Assert.Equal(0, await page.Locator(".detail-studio img").CountAsync());
+            await Assertions.Expect(page.Locator(".garment-information .edit-photo-image .garment-image-frame")).ToHaveAttributeAsync("aria-busy", "false");
+            await Assertions.Expect(page.Locator(".garment-information .edit-photo-image .garment-image-placeholder")).ToBeVisibleAsync();
+            Assert.Equal(0, await page.Locator(".garment-information .edit-photo-image img").CountAsync());
         });
     }
 

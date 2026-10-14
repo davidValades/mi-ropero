@@ -2,7 +2,8 @@ const instances = new WeakMap();
 
 export function initialize(element) {
     dispose(element);
-    const form = element.closest('form');
+    const form = element.closest('form, .garment-information');
+    if (!form) return;
     const header = element.querySelector('.edit-photo-context');
     const scroller = element.closest('.garment-modal');
     const modalHeading = scroller?.querySelector('.garment-modal-head');

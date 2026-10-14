@@ -7,6 +7,39 @@ namespace Wardrobe.Web.Tests;
 public sealed partial class PublishedPwaOfflineTests
 {
     [Fact]
+    public async Task InformationPhotoShrinksRestoresAndSurvivesTabSwitch()
+    {
+        await WithStylePage(new(), async (page, context, host) =>
+        {
+            await page.SetViewportSizeAsync(390, 844);
+            await EnsureGarmentCardsAsync(page);
+            await page.Locator("#garment-W002").ClickAsync();
+            var photo = page.Locator(".garment-information [data-edit-photo]");
+            await Assertions.Expect(photo).ToBeVisibleAsync();
+            await page.WaitForFunctionAsync("document.querySelector('.garment-information [data-edit-photo]')?.style.getPropertyValue('--edit-photo-width')");
+            var image = photo.Locator(".edit-photo-image");
+            Assert.True((await image.BoundingBoxAsync())!.Width >= 150);
+            await page.Locator("#garment-dialog").EvaluateAsync("e => e.scrollTop = 450");
+            await page.WaitForFunctionAsync("Number(document.querySelector('.garment-information [data-edit-photo]').style.getPropertyValue('--edit-photo-progress')) === 1");
+            await page.WaitForFunctionAsync("document.querySelector('.garment-information .edit-photo-image').getBoundingClientRect().width <= 49");
+            Assert.InRange((await image.BoundingBoxAsync())!.Width, 47, 49);
+            Assert.Equal("1", await photo.Locator(".edit-photo-context").EvaluateAsync<string>("e => getComputedStyle(e, '::before').opacity"));
+            await page.Locator("#garment-dialog").EvaluateAsync("e => e.scrollTop = 0");
+            await page.WaitForFunctionAsync("Number(document.querySelector('.garment-information [data-edit-photo]').style.getPropertyValue('--edit-photo-progress')) === 0");
+            Assert.True((await image.BoundingBoxAsync())!.Width >= 150);
+            await page.Locator("#garment-tab-outfit").ClickAsync();
+            await Assertions.Expect(photo).Not.ToBeVisibleAsync();
+            await Assertions.Expect(page.GetByLabel("Nombre del outfit")).ToBeVisibleAsync();
+            await page.Locator("#garment-tab-information").ClickAsync();
+            await Assertions.Expect(photo).ToBeVisibleAsync();
+            await page.Locator("#garment-dialog").EvaluateAsync("e => e.scrollTop = 450");
+            await page.WaitForFunctionAsync("document.querySelector('.garment-information .edit-photo-image').getBoundingClientRect().width <= 49");
+            Assert.Equal("1", await photo.Locator(".edit-photo-context").EvaluateAsync<string>("e => getComputedStyle(e, '::before').opacity"));
+            await CaptureToday(page, "information-photo-compact");
+        });
+    }
+
+    [Fact]
     public async Task EditPhotoShrinksWithScrollAndReturnsWithoutLosingDraft()
     {
         await WithStylePage(new(), async (page, context, host) =>
