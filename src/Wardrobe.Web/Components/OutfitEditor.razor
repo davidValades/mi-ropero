@@ -6,7 +6,7 @@
 <div class="outfit-editor" id="@(IdPrefix + "-editor")" tabindex="-1">
     <DiscardChangesGuard @ref="_guard" HasChanges="@_session.IsDirty" />
     @if (AllowWearToday)
-    { <OutfitWearAction ItemIds="_session.IntendedIds" IdPrefix="@(IdPrefix + "-wear")" Disabled="_saving" OnBusyChanged="WearBusyChanged" OnChanged="OnWearChanged" /> }
+    { <OutfitWearAction ItemIds="_session.IntendedIds" IdPrefix="@(IdPrefix + "-wear")" QuickRecord="true" Disabled="_saving" OnBusyChanged="WearBusyChanged" OnRecorded="Recorded" OnChanged="OnWearChanged" /> }
     @if (!_session.CanEdit) { <p class="notice notice-error">@string.Join(" ", _session.Issues)</p><a class="button button-primary" href="/crear-outfit">Crear otro conjunto</a> }
     else if (_session.RequiresBaseRepair)
     {
@@ -108,7 +108,7 @@
     [Parameter] public EventCallback<OutfitSnapshot> OnSaved { get; set; }
     [Parameter] public EventCallback OnCancel { get; set; }
     [Parameter] public EventCallback OnLeavePrompted { get; set; }
-    [Parameter] public bool AllowWearToday { get; set; }
+    [Parameter] public bool AllowWearToday { get; set; } = true;
     [Parameter] public EventCallback OnWearChanged { get; set; }
     [Parameter] public EventCallback<bool> OnBusyChanged { get; set; }
     private OutfitEditorSession _session = default!;
@@ -224,4 +224,5 @@
         if (!value) OnParametersSet();
         await OnBusyChanged.InvokeAsync(Busy);
     }
+    private void Recorded(IReadOnlyList<string> ids) => _session.AcknowledgeWornDraft(ids);
 }

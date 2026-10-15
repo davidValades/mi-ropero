@@ -40,6 +40,13 @@ public sealed class OutfitEditorSession
     public bool CanEdit => !_blocked;
     public bool AllowsPieceLocks => !_fixedBase;
     public bool IsDirty => Fingerprint() != _baseline;
+    // Consuming an unnamed draft does not save it or change a saved outfit's baseline.
+    public void AcknowledgeWornDraft(IReadOnlyList<string> wornIds)
+    {
+        if (Mode != OutfitEditMode.Edit && string.IsNullOrWhiteSpace(Name) &&
+            _intendedIds.Order(StringComparer.Ordinal).SequenceEqual(wornIds.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)))
+            _baseline = Fingerprint();
+    }
     public bool RequiresBaseRepair => Composer is null && !_blocked;
     public OutfitSlot? RequiredRepairGroup { get; private set; }
     public PaletteIntent? ActiveStyle { get; private set; }

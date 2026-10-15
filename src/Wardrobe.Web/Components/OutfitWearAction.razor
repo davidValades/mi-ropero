@@ -3,12 +3,13 @@
 @inject Microsoft.JSInterop.IJSRuntime Javascript
 @implements IDisposable
 <section class="outfit-wear-action" aria-label="Registrar uso del outfit" aria-busy="@(_busy ? "true" : "false")">
-    <button type="button" id="@(IdPrefix + "-start")" class="button button-primary" disabled="@(_busy || Disabled || ItemIds.Count == 0 || _undo is not null && !_undoRequested)" aria-expanded="@(_confirming ? "true" : "false")" @onclick="ToggleConfirmationAsync">Me lo he puesto hoy</button>
+    <button type="button" id="@(IdPrefix + "-start")" class="button button-primary" disabled="@(_busy || Disabled || ItemIds.Count == 0 || _undo is not null && !_undoRequested)" aria-expanded="@(_confirming ? "true" : "false")" @onclick="ToggleConfirmationAsync">@(QuickRecord ? "Me lo pongo hoy" : "Me lo he puesto hoy")</button>
+    @if (QuickRecord && _undo is null) { <p class="field-help">Registra el uso sin guardar el outfit ni ponerle nombre.</p> }
     @if (_confirming)
     {
         <div class="outfit-wear-confirmation" data-outfit-wear-confirmation @onkeydown="ConfirmationKey" @onkeydown:stopPropagation="true">
             <h3 id="@(IdPrefix + "-question")" tabindex="-1">¿Qué prendas llevaste?</h3>
-            <p class="field-help">Registrar uso y enviar a lavado durante 4 días. Desmarca las que no usaste; las ya registradas hoy no se cuentan otra vez.</p>
+            <p class="field-help">Solo las prendas de lavado frecuente pasan 4 días a la cesta. Revisa la selección; las ya registradas hoy no se cuentan otra vez.</p>
             <div class="outfit-wear-pieces">
                 @foreach (var id in _submittedIds)
                 {
@@ -38,6 +39,8 @@
     [Parameter] public OutfitSnapshot? ExpectedOutfit { get; set; }
     [Parameter] public string IdPrefix { get; set; } = "outfit-wear";
     [Parameter] public bool Disabled { get; set; }
+    [Parameter] public bool QuickRecord { get; set; }
+    [Parameter] public EventCallback<IReadOnlyList<string>> OnRecorded { get; set; }
     [Parameter] public EventCallback<bool> OnBusyChanged { get; set; }
     [Parameter] public EventCallback OnChanged { get; set; }
     private readonly HashSet<string> _selected = new(StringComparer.Ordinal);
@@ -69,6 +72,7 @@
     {
         if (_busy || Disabled || _undo is not null && !_undoRequested) return;
         var ids = ItemIds.Distinct(StringComparer.Ordinal).ToArray();
+        if (ids.Length == 0) return;
         var expected = ExpectedOutfit is null ? null : ExpectedOutfit with { ItemIds = ExpectedOutfit.ItemIds.ToArray() };
         await SetBusyAsync(true);
         _message = null; _error = false;
@@ -79,7 +83,9 @@
             _submittedDay = await Wardrobe.GetTodayAsync(CancellationToken.None);
             _submittedIds = ids; _submittedOutfit = expected; _selected.Clear();
             foreach (var id in ids) if (Wardrobe.CanRecordWear(id, _submittedDay)) _selected.Add(id);
-            _confirming = true; _pendingFocus = IdPrefix + "-question";
+            _confirming = true;
+            if (QuickRecord && _selected.Count == ids.Length) await CommitPreparedAsync();
+            else _pendingFocus = IdPrefix + "-question";
         }
         catch { if (!_disposed) { _error = true; _message = "No se pudo abrir tu ropa guardada. Vuelve a intentarlo."; } }
         finally { await SetBusyAsync(false); }
@@ -90,8 +96,13 @@
     private async Task ConfirmAsync()
     {
         if (_busy || !_confirming || _selected.Count == 0) return;
-        var ids = _submittedIds.Where(_selected.Contains).ToArray();
         await SetBusyAsync(true); _error = false; _message = null;
+        try { await CommitPreparedAsync(); }
+        finally { await SetBusyAsync(false); }
+    }
+    private async Task CommitPreparedAsync()
+    {
+        var ids = _submittedIds.Where(_selected.Contains).ToArray();
         try
         {
             var result = await Wardrobe.RecordOutfitWearTodayAsync(ids, _submittedOutfit, CancellationToken.None);
@@ -100,13 +111,13 @@
             _confirming = false;
             _pendingFocus = IdPrefix + (_undo is { Changes.Count: > 0 } ? "-undo" : "-start");
             _message = result.Changes.Count == 0 ? "Estas prendas ya estaban registradas hoy. No se ha sumado otro uso."
-                : $"Uso guardado · {result.Date:dd/MM/yyyy}. {result.Changes.Count} {(result.Changes.Count == 1 ? "prenda actualizada" : "prendas actualizadas")} en este dispositivo. Pendiente de sincronización.";
+                : $"{(QuickRecord ? "Uso registrado" : "Uso guardado")} · {result.Date:dd/MM/yyyy}. {result.Changes.Count} {(result.Changes.Count == 1 ? "prenda actualizada" : "prendas actualizadas")} en este dispositivo. Pendiente de sincronización.";
+            await OnRecorded.InvokeAsync(ids);
             await OnChanged.InvokeAsync();
         }
         catch (OutfitChangedException) { if (!_disposed) { _error = true; _message = "Este outfit ha cambiado. Ciérralo y vuelve a abrirlo antes de registrar el uso."; } }
         catch (InvalidOperationException error) { if (!_disposed) { _error = true; _message = error.Message; } }
         catch { if (!_disposed) { _error = true; _message = "No se ha podido guardar el uso. No se ha registrado ninguna prenda nueva; vuelve a intentarlo."; } }
-        finally { await SetBusyAsync(false); }
     }
     private async Task UndoAsync()
     {
