@@ -3,14 +3,14 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              StartupUri="MainWindow.xaml">
     <Application.Resources>
-        <SolidColorBrush x:Key="CanvasBrush" Color="#F6F7F3" />
-        <SolidColorBrush x:Key="PanelBrush" Color="#FFFFFF" />
-        <SolidColorBrush x:Key="InkBrush" Color="#242C28" />
-        <SolidColorBrush x:Key="MutedBrush" Color="#626E66" />
-        <SolidColorBrush x:Key="AccentBrush" Color="#456653" />
-        <SolidColorBrush x:Key="SoftAccentBrush" Color="#E7EEE7" />
-        <SolidColorBrush x:Key="SurfaceBrush" Color="#F2F4EF" />
-        <SolidColorBrush x:Key="LineBrush" Color="#DEE4DC" />
+        <SolidColorBrush x:Key="CanvasBrush" Color="#F7F4EE" />
+        <SolidColorBrush x:Key="PanelBrush" Color="#FFFDF9" />
+        <SolidColorBrush x:Key="InkBrush" Color="#17221E" />
+        <SolidColorBrush x:Key="MutedBrush" Color="#617269" />
+        <SolidColorBrush x:Key="AccentBrush" Color="#21483D" />
+        <SolidColorBrush x:Key="SoftAccentBrush" Color="#E4EEE5" />
+        <SolidColorBrush x:Key="SurfaceBrush" Color="#F0F5F0" />
+        <SolidColorBrush x:Key="LineBrush" Color="#E8E1D5" />
         <Style TargetType="Window">
             <Setter Property="FontFamily" Value="Segoe UI"/><Setter Property="FontSize" Value="13"/>
             <Setter Property="TextOptions.TextFormattingMode" Value="Display"/>

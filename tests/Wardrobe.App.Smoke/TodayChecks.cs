@@ -42,14 +42,19 @@ internal static partial class Program
         Require(weather.Display.Forecast?.TemperatureC == 21 && weather.Display.Climate.Band == ThermalBand.Mild && controller.Proposals.Count == 3,
             "ManualCityShowsWeatherAndThreeExactIdeas: fixture temperature and three complete saved ideas");
         var expected = new[] { "B,F,T1", "B,F,T2", "B,F,T3" };
-        Require(controller.Proposals.Select(p => string.Join(',', p.ItemIds)).SequenceEqual(expected), "Today preserves three literal complete selections");
+        // Saved outfit IDs are random; tie-breaking by those IDs does not promise creation order.
+        Require(controller.Proposals.Select(p => string.Join(',', p.ItemIds)).Order(StringComparer.Ordinal).SequenceEqual(expected),
+            "TodayPreservesExactSelectionsRegardlessOfSavedIdOrder");
         var viewType = typeof(MainWindow).Assembly.GetType("Wardrobe.App.TodayView");
         Require(viewType is not null, "Native Today route provides a visual view");
         var nativeEnvironment = new DesktopWeatherEnvironment(new FakeDesktopLocation(), clock);
         using var viewController = new DesktopTodayController(catalog, weather, clock); AwaitToday(viewController.RefreshAsync(OutfitOccasion.Smart, default));
         var view = (UserControl)Activator.CreateInstance(viewType!, viewController, weather, nativeEnvironment, store, photos, clock)!;
         var window = new Window { Content = view, Width = 760, Height = 600, Left = -10000, Top = -10000 }; window.Show(); Pump();
-        Require(Descendants<TextBlock>(view).Any(t => t.Text.Contains("cada vez que abras Hoy") && t.Text.Contains("segundo plano")), "Native location consent discloses reuse before activation without background tracking");
+        var zoneOptions = Descendants<Expander>(view).Single(e => e.Header as string == "Cambiar zona");
+        zoneOptions.IsExpanded = true; Pump();
+        Require(Descendants<TextBlock>(view).Any(t => t.Text.Contains("solo al abrir Hoy") && t.Text.Contains("no hay seguimiento en segundo plano")), "Native location consent discloses reuse before activation without background tracking");
+        zoneOptions.IsExpanded = false; Pump();
         var photo = Descendants<System.Windows.Controls.Image>(view).FirstOrDefault(i => i.Tag is ItemRow r && r.Item.Id == "T1");
         Require(photo?.Source is BitmapSource bitmap && IsPrimaryRed(bitmap), "PhotoChoiceUsedOnTodayCards");
         var target = Path.Combine(outputRoot, "artifacts", "desktop-today", "native"); Directory.CreateDirectory(target);
@@ -61,14 +66,15 @@ internal static partial class Program
         Require(((TextBlock)view.FindName("TodayDate")).Text.Contains("8") && weather.Display.Climate.Band == ThermalBand.None, "Foreground cache revalidation updates the native date without HTTP or GPS");
         clock.Now = DateTimeOffset.Parse("2026-10-07T10:00:00Z"); cache.Revalidate(); Pump();
         client.Pending = new TaskCompletionSource<ForecastSnapshot>();
-        Descendants<Button>(view).Single(b => b.Content as string == "Actualizar tiempo").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        zoneOptions.IsExpanded = true; Pump();
+        Descendants<Button>(view).Single(b => b.Content as string == "Actualizar").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         var changedCatalog = viewType!.GetMethod("CatalogChangedAsync"); Require(changedCatalog is not null, "Native catalog refresh cancels pending weather without starting another query");
         AwaitToday((Task)changedCatalog!.Invoke(view, null)!);
         Require(!weather.Display.IsBusy, "Catalog cancellation works during the actual native weather button action");
         client.Pending.SetResult(new(new(new(40.4, -3.7), "Madrid · España"), new(2026, 10, 7), "Europe/Madrid", clock.Now, 26, 26, 18, 26, 1, 5, 0)); Pump();
         Require(weather.Display.Forecast?.TemperatureC == 21, "A late forecast cannot replace weather after the catalog boundary"); client.Pending = null;
         window.Close(); ((IDisposable)view).Dispose();
-        var proposal = controller.TryOpenProposal(controller.Proposals[0].Key)!;
+        var proposal = controller.TryOpenProposal(controller.Proposals.Single(p => p.ItemIds.SequenceEqual(new[] { "B", "F", "T1" })).Key)!;
         var dashboard = new WardrobeDashboard(store, photos, null, 0);
         var load = typeof(WardrobeDashboard).GetMethod("OpenTodayProposal", BindingFlags.Instance | BindingFlags.Public);
         Require(load is not null, "Today can open an exact proposal as a native draft");
@@ -103,8 +109,8 @@ internal static partial class Program
         AwaitToday(emptyController.RefreshAsync(OutfitOccasion.Daily, default));
         var emptyView = (UserControl)Activator.CreateInstance(viewType!, emptyController, weather, nativeEnvironment, emptyStore, photos, clock)!;
         var emptyWindow = new Window { Content = emptyView, Width = 760, Height = 600, Left = -10000, Top = -10000 }; emptyWindow.Show(); Pump();
-        var labels = Descendants<Button>(emptyView).Select(b => b.Content as string).ToArray();
-        Require(emptyController.Proposals.Count == 0 && labels.Contains("Añadir prenda") && labels.Contains("Crear outfit") && labels.Contains("Armario"), "EmptyWardrobeHasUsefulActions");
+        var actions = Descendants<Button>(emptyView).Where(b => b.IsVisible).Select(b => b.Tag as string).ToArray();
+        Require(emptyController.Proposals.Count == 0 && actions.Contains("add") && actions.Contains("create") && actions.Contains("statistics"), "EmptyWardrobeHasUsefulActions");
         Render(emptyWindow, Path.Combine(target, "today-empty.png")); emptyWindow.Close(); ((IDisposable)emptyView).Dispose();
         AwaitToday(weather.DisposeAsync().AsTask());
         var nativeRoot = Path.Combine(root, "native"); Directory.CreateDirectory(Path.Combine(nativeRoot, "data", "wardrobe", "photos"));
@@ -117,7 +123,7 @@ internal static partial class Program
             todayButton!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
             var todayHost = main.FindName("TodayHost") as ContentControl;
             Require(todayHost?.Content is UserControl && todayHost.Visibility == Visibility.Visible, "Today route hosts the native view inside the current window");
-            var wardrobeAction = Descendants<Button>((UserControl)todayHost!.Content).Single(b => b.Content as string == "Armario");
+            var wardrobeAction = (Button)main.FindName("SideNavArmarioButton");
             wardrobeAction.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
             Require(todayHost.Visibility == Visibility.Collapsed && ((FrameworkElement)main.FindName("FamilyHome")).Visibility == Visibility.Visible,
                 "Native Today returns to wardrobe families");

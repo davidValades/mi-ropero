@@ -6,6 +6,17 @@
         Background="{StaticResource CanvasBrush}" WindowStartupLocation="CenterScreen" Loaded="Window_Loaded" PreviewKeyDown="Window_PreviewKeyDown" Closing="Window_Closing">
     <Window.Resources>
         <local:PhotoPathConverter x:Key="PhotoPathConverter" />
+        <Style x:Key="DesktopNavigationButton" TargetType="Button" BasedOn="{StaticResource QuietButton}">
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="Padding" Value="14,12" />
+            <Setter Property="Margin" Value="0,0,0,6" />
+            <Setter Property="MinHeight" Value="46" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="Background" Value="Transparent" />
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{StaticResource SurfaceBrush}" /></Trigger>
+            </Style.Triggers>
+        </Style>
         <Style x:Key="ModeButton" TargetType="RadioButton">
             <Setter Property="Padding" Value="18,9" /><Setter Property="Margin" Value="3,0" />
             <Setter Property="FontSize" Value="15" /><Setter Property="Cursor" Value="Hand" />
@@ -145,16 +156,32 @@
                     <StackPanel>
                         <TextBlock Text="MI ROPERO" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}" Margin="6,2,0,18" />
                         <TextBlock Text="NAVEGAR" FontSize="11" Foreground="{StaticResource MutedBrush}" Margin="6,0,0,9" />
-                        <Button x:Name="TodayButton" Content="Hoy" Click="Today_Click" Style="{StaticResource QuietButton}" HorizontalContentAlignment="Left" Margin="0,0,0,4"/>
-                        <Button x:Name="SideNavArmarioButton" Content="Armario" Click="Home_Click" Style="{StaticResource QuietButton}" HorizontalContentAlignment="Left" Margin="0,0,0,4"/>
-                        <Button x:Name="DashboardButton" Content="Outfits" Click="Dashboard_Click" Style="{StaticResource QuietButton}" HorizontalContentAlignment="Left" Margin="0,0,0,4"/>
-                        <Button x:Name="SideNavStatisticsButton" Content="Estadísticas" Click="StatisticsNavigation_Click" Style="{StaticResource QuietButton}" HorizontalContentAlignment="Left" Margin="0,0,0,4"/>
-                        <Button x:Name="FavoriteItemsButton" Content="Favoritas" Click="FavoriteItems_Click" Style="{StaticResource QuietButton}" HorizontalContentAlignment="Left" Margin="0,0,0,4"/>
+                        <Button x:Name="TodayButton" Click="Today_Click" AutomationProperties.Name="Hoy">
+                            <Button.Style><Style TargetType="Button" BasedOn="{StaticResource DesktopNavigationButton}"><Style.Triggers>
+                                <DataTrigger Binding="{Binding Visibility, ElementName=TodayHost}" Value="Visible"><Setter Property="Background" Value="{StaticResource SoftAccentBrush}"/><Setter Property="Foreground" Value="{StaticResource AccentBrush}"/></DataTrigger>
+                            </Style.Triggers></Style></Button.Style>
+                            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE706;" FontFamily="Segoe MDL2 Assets" Width="30" VerticalAlignment="Center"/><TextBlock Text="Hoy"/></StackPanel>
+                        </Button>
+                        <Button x:Name="SideNavArmarioButton" Click="Home_Click" AutomationProperties.Name="Armario">
+                            <Button.Style><Style TargetType="Button" BasedOn="{StaticResource DesktopNavigationButton}"><Style.Triggers>
+                                <MultiDataTrigger><MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding Visibility, ElementName=TodayHost}" Value="Collapsed"/>
+                                    <Condition Binding="{Binding Background, ElementName=FavoriteItemsButton}" Value="{StaticResource PanelBrush}"/>
+                                </MultiDataTrigger.Conditions><Setter Property="Background" Value="{StaticResource SoftAccentBrush}"/></MultiDataTrigger>
+                            </Style.Triggers></Style></Button.Style>
+                            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE80F;" FontFamily="Segoe MDL2 Assets" Width="30" VerticalAlignment="Center"/><TextBlock Text="Armario"/></StackPanel>
+                        </Button>
+                        <Button x:Name="DashboardButton" Click="Dashboard_Click" Style="{StaticResource DesktopNavigationButton}" AutomationProperties.Name="Mis outfits"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8A5;" FontFamily="Segoe MDL2 Assets" Width="30" VerticalAlignment="Center"/><TextBlock Text="Mis outfits"/></StackPanel></Button>
+                        <Border Height="1" Background="{StaticResource LineBrush}" Margin="10,10,10,16"/>
+                        <TextBlock Text="TU COLECCIÓN" FontSize="11" Foreground="{StaticResource MutedBrush}" Margin="14,0,0,9"/>
+                        <Button x:Name="SideNavStatisticsButton" Click="StatisticsNavigation_Click" Style="{StaticResource DesktopNavigationButton}" AutomationProperties.Name="Estadísticas"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE9D9;" FontFamily="Segoe MDL2 Assets" Width="30" VerticalAlignment="Center"/><TextBlock Text="Estadísticas"/></StackPanel></Button>
+                        <Button x:Name="FavoriteItemsButton" Content="☆ Mis favoritas" Click="FavoriteItems_Click" Style="{StaticResource DesktopNavigationButton}" AutomationProperties.Name="Favoritas"/>
                     </StackPanel>
                     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" VerticalContentAlignment="Bottom">
                         <StackPanel VerticalAlignment="Bottom">
                             <Border Height="1" Background="{StaticResource LineBrush}" Margin="2,12,2,12"/>
-                            <TextBlock Text="GESTIÓN" FontSize="11" Foreground="{StaticResource MutedBrush}" Margin="6,0,0,8" />
+                            <Expander Header="Ajustes y gestión" IsExpanded="True" Margin="6,0,0,8">
+                            <StackPanel Margin="0,10,0,0">
                             <Button Content="Añadir y revisar" Click="ManageNavigation_Click" Style="{StaticResource QuietButton}" HorizontalContentAlignment="Left" Margin="0,0,0,8"/>
                             <StackPanel x:Name="SyncManagementPanel" Visibility="Collapsed" Margin="0,0,0,4">
                             <TextBlock Text="SINCRONIZACIÓN" FontSize="11" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,8" />
@@ -176,6 +203,8 @@
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
                             </StackPanel>
+                            </StackPanel>
+                            </Expander>
                         </StackPanel>
                     </ScrollViewer>
                 </Grid>
@@ -246,17 +275,16 @@
             <Border x:Name="FamilyHome" Grid.Column="2" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="16" Padding="20">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel>
-                        <TextBlock Text="¿Qué te apetece ponerte?" FontSize="27" FontWeight="SemiBold" Margin="8,4,0,6" />
-                        <TextBlock Text="Elige una familia y encuentra tu ropa por sus fotografías." Foreground="{StaticResource MutedBrush}" Margin="8,0,0,18" />
+                        <TextBlock Text="Tu armario" FontSize="28" FontWeight="SemiBold" Margin="8,4,0,6" />
+                        <TextBlock Text="Explora por categoría" Foreground="{StaticResource MutedBrush}" Margin="8,0,0,18" />
                         <ItemsControl x:Name="FamilyCards">
                             <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="2" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate><DataTemplate>
-                                <Button Tag="{Binding Group}" Click="Family_Click" Style="{StaticResource FamilyButton}" Margin="8" Padding="18" IsEnabled="{Binding HasItems}">
+                                <Button Tag="{Binding Group}" Click="Family_Click" Style="{StaticResource FamilyButton}" Margin="8" Padding="14" IsEnabled="{Binding HasItems}">
                                     <StackPanel>
-                                        <Image Source="{Binding PreviewPath, Converter={StaticResource PhotoPathConverter}}" Height="160" Stretch="Uniform" Margin="0,0,0,16" />
+                                        <Border Background="{StaticResource CanvasBrush}" CornerRadius="14" Padding="16" Margin="0,0,0,16"><Image Source="{Binding PreviewPath, Converter={StaticResource PhotoPathConverter}}" Height="180" Stretch="Uniform" /></Border>
                                         <TextBlock Text="{Binding Label}" FontSize="19" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                        <TextBlock Text="{Binding Description}" FontSize="12" FontWeight="Normal" Margin="0,5,0,0" TextWrapping="Wrap" />
-                                        <TextBlock Text="{Binding CountLabel}" FontSize="12" FontWeight="Normal" Margin="0,8,0,0" />
+                                        <TextBlock Text="{Binding CountLabel}" Foreground="{StaticResource MutedBrush}" FontSize="13" FontWeight="Normal" Margin="0,5,0,0" />
                                     </StackPanel>
                                 </Button>
                             </DataTemplate></ItemsControl.ItemTemplate>
