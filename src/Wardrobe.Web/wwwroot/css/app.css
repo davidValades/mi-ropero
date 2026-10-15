@@ -20,11 +20,11 @@ body { background: radial-gradient(circle at 75% 0, rgba(218,229,218,.72), trans
 .icon-wardrobe, .icon-statistics { --icon-peak: none; }
 .icon-chart-bars { --part-peak: scaleY(1.15); transform-origin: center bottom; transform-box: fill-box; }
 .icon-door-left { --part-peak: scaleX(.7); transform-origin: left center; transform-box: fill-box; }
-:is(a:not([aria-disabled=true]), button:enabled, summary):is(:focus-visible, :active, .is-icon-pressed) .motion-icon { animation: icon-motion .3s ease-in-out 1; }
-:is(a:not([aria-disabled=true]), button:enabled, summary):is(:focus-visible, :active, .is-icon-pressed) :is(.icon-chart-bars,.icon-door-left) { animation: icon-part .3s ease-in-out 1; }
+:is(a:not([aria-disabled=true]), button:enabled, summary):is(:active, .is-icon-pressed) .motion-icon { animation: icon-motion .3s ease-in-out 1; }
+:is(a:not([aria-disabled=true]), button:enabled, summary):is(:active, .is-icon-pressed) :is(.icon-chart-bars,.icon-door-left) { animation: icon-part .3s ease-in-out 1; }
 @media (hover: hover) and (pointer: fine) {
-    :is(a:not([aria-disabled=true]), button:enabled, summary):hover .motion-icon { animation: icon-motion .3s ease-in-out 1; }
-    :is(a:not([aria-disabled=true]), button:enabled, summary):hover :is(.icon-chart-bars,.icon-door-left) { animation: icon-part .3s ease-in-out 1; }
+    :is(a:not([aria-disabled=true]), button:enabled, summary):is(:hover, :focus-visible) .motion-icon { animation: icon-motion .3s ease-in-out 1; }
+    :is(a:not([aria-disabled=true]), button:enabled, summary):is(:hover, :focus-visible) :is(.icon-chart-bars,.icon-door-left) { animation: icon-part .3s ease-in-out 1; }
 }
 :is(a:not([aria-disabled=true]), button:enabled, summary):is(:active, .is-icon-pressed) .motion-icon { animation-name: icon-motion-press; }
 :is(a:not([aria-disabled=true]), button:enabled, summary):is(:active, .is-icon-pressed) :is(.icon-chart-bars,.icon-door-left) { animation-name: icon-part-press; }
@@ -80,10 +80,12 @@ body { background: radial-gradient(circle at 75% 0, rgba(218,229,218,.72), trans
 .navigation-bubble { display: none; }
 @media (max-width: 47.999rem) {
     .app-navigation { touch-action: pan-y; user-select: none; -webkit-user-select: none; }
-    .app-navigation.has-gesture .navigation-bubble { display: block; position: absolute; pointer-events: none; left: 0; top: 0; width: var(--bubble-width, 0px); height: var(--bubble-height, 0px); transform: translate(var(--bubble-x, 0px), var(--bubble-y, 0px)); border-radius: .95rem; background: rgba(33,72,61,.13); border: 1px solid rgba(33,72,61,.12); box-shadow: inset 0 1px 0 rgba(255,255,255,.8), 0 2px 5px rgba(33,72,61,.08); transition: transform .24s ease, width .24s ease; }
-    .app-navigation.has-gesture a { position: relative; z-index: 1; -webkit-user-drag: none; }
+    .app-navigation.has-gesture .navigation-bubble { display: block; position: absolute; pointer-events: none; left: 0; top: 0; width: var(--bubble-width, 0px); height: var(--bubble-height, 0px); transform: translate(var(--bubble-x, 0px), var(--bubble-y, 0px)); border-radius: 1.05rem; background: linear-gradient(145deg,rgba(255,255,255,.7),rgba(224,237,228,.4)); border: 1px solid rgba(255,255,255,.8); box-shadow: inset 0 1px 1px #ffffffeb, inset 0 -1px 2px #21483d18, 0 3px 10px #17221e16; backdrop-filter: blur(8px) saturate(1.35); -webkit-backdrop-filter: blur(8px) saturate(1.35); transition: transform .32s cubic-bezier(.22,.8,.25,1), width .32s ease, box-shadow .2s ease; }
+    .app-navigation.has-gesture a { position: relative; z-index: 1; -webkit-user-drag: none; -webkit-touch-callout: none; }
     .app-navigation.has-gesture a[aria-current=page] { background: transparent; box-shadow: none; }
-    .app-navigation.is-dragging .navigation-bubble { transition: none; background: rgba(33,72,61,.2); }
+    .app-navigation.is-dragging .navigation-bubble { transition: none; background: linear-gradient(145deg,rgba(255,255,255,.8),rgba(224,237,228,.5)); box-shadow: inset 0 1px 2px #fff, inset 0 -1px 2px #21483d20, 0 4px 14px #17221e25, 0 0 0 2px #ffffff35; }
+    .app-navigation.is-dragging a { color: #617269; }
+    .app-navigation.is-dragging a.is-gesture-target { color: #21483d; }
 }
 @media (prefers-reduced-motion: reduce) { .navigation-bubble, .text-button { transition: none !important; } }
 .browse-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
