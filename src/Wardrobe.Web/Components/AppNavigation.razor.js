@@ -10,8 +10,10 @@ export function initialize(nav, callback) {
     // Delegate icon feedback only; do not prevent events or invoke any action.
     let pressed = null;
     let pressedPointer = null;
+    let pressGeneration = 0;
     const clearPress = event => {
         if (event && event.pointerId !== pressedPointer) return;
+        pressGeneration++;
         pressed?.classList.remove('is-icon-pressed');
         pressed = null;
         pressedPointer = null;
@@ -23,9 +25,22 @@ export function initialize(nav, callback) {
         if (!target?.querySelector('.motion-icon')) return;
         pressed = target;
         pressedPointer = event.pointerId;
+        // Commit removal before re-adding so repeated quick taps replay cleanly.
+        void pressed.offsetWidth;
         pressed.classList.add('is-icon-pressed');
     }, options);
-    document.addEventListener('pointerup', clearPress, options);
+    document.addEventListener('pointerup', event => {
+        if (event.pointerId !== pressedPointer || !pressed) return;
+        const generation = pressGeneration;
+        const icon = pressed.querySelector('.motion-icon');
+        pressedPointer = null;
+        const finish = async () => {
+            try { await Promise.all(icon.getAnimations({ subtree: true }).map(animation => animation.finished)); }
+            catch { /* Cancellation/disposal is expected; never hold navigation. */ }
+            finally { if (generation === pressGeneration && pressedPointer === null) clearPress(); }
+        };
+        void finish();
+    }, options);
     document.addEventListener('pointercancel', clearPress, options);
     window.addEventListener('blur', () => clearPress(), options);
     controller.signal.addEventListener('abort', () => clearPress(), { once: true });
