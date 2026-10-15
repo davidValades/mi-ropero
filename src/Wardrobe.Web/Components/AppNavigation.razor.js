@@ -6,6 +6,29 @@ export function initialize(nav, callback) {
     dispose(nav);
     const controller = new AbortController();
     const options = { signal: controller.signal };
+    // Touch browsers do not consistently expose :active while a finger is down.
+    // Delegate icon feedback only; do not prevent events or invoke any action.
+    let pressed = null;
+    let pressedPointer = null;
+    const clearPress = event => {
+        if (event && event.pointerId !== pressedPointer) return;
+        pressed?.classList.remove('is-icon-pressed');
+        pressed = null;
+        pressedPointer = null;
+    };
+    document.addEventListener('pointerdown', event => {
+        if (!event.isPrimary || event.button !== 0) return;
+        clearPress();
+        const target = event.target instanceof Element ? event.target.closest('a:not([aria-disabled=true]),button:enabled,summary') : null;
+        if (!target?.querySelector('.motion-icon')) return;
+        pressed = target;
+        pressedPointer = event.pointerId;
+        pressed.classList.add('is-icon-pressed');
+    }, options);
+    document.addEventListener('pointerup', clearPress, options);
+    document.addEventListener('pointercancel', clearPress, options);
+    window.addEventListener('blur', () => clearPress(), options);
+    controller.signal.addEventListener('abort', () => clearPress(), { once: true });
     const links = [...nav.querySelectorAll('a')];
     let pointer = null;
     let candidate = null;

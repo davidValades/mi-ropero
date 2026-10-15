@@ -11,6 +11,30 @@ body { background: radial-gradient(circle at 75% 0, rgba(218,229,218,.72), trans
 .text-button:focus-visible { outline: 3px solid #588c77; outline-offset: 3px; }
 .action-icon { width: 20px; height: 20px; flex: 0 0 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .action-icon circle { fill: #f0f5f0; }
+/* One-shot, icon-only feedback; no layout changes or animation library. */
+.motion-icon { --icon-peak: scale(1.12); transform-origin: center; transform-box: fill-box; pointer-events: none; }
+.icon-today { --icon-peak: rotate(18deg); }
+.icon-settings { --icon-peak: rotate(14deg); }
+.icon-refresh { --icon-peak: rotate(180deg); }
+.icon-outfits, .icon-adjust { --icon-peak: translateX(2px); }
+.icon-wardrobe, .icon-statistics { --icon-peak: none; }
+.icon-chart-bars { --part-peak: scaleY(1.15); transform-origin: center bottom; transform-box: fill-box; }
+.icon-door-left { --part-peak: scaleX(.7); transform-origin: left center; transform-box: fill-box; }
+:is(a:not([aria-disabled=true]), button:enabled, summary):is(:focus-visible, :active, .is-icon-pressed) .motion-icon { animation: icon-motion .3s ease-in-out 1; }
+:is(a:not([aria-disabled=true]), button:enabled, summary):is(:focus-visible, :active, .is-icon-pressed) :is(.icon-chart-bars,.icon-door-left) { animation: icon-part .3s ease-in-out 1; }
+@media (hover: hover) and (pointer: fine) {
+    :is(a:not([aria-disabled=true]), button:enabled, summary):hover .motion-icon { animation: icon-motion .3s ease-in-out 1; }
+    :is(a:not([aria-disabled=true]), button:enabled, summary):hover :is(.icon-chart-bars,.icon-door-left) { animation: icon-part .3s ease-in-out 1; }
+}
+:is(a:not([aria-disabled=true]), button:enabled, summary):is(:active, .is-icon-pressed) .motion-icon { animation-name: icon-motion-press; }
+:is(a:not([aria-disabled=true]), button:enabled, summary):is(:active, .is-icon-pressed) :is(.icon-chart-bars,.icon-door-left) { animation-name: icon-part-press; }
+@keyframes icon-motion { 0%,100% { transform: none; } 50% { transform: var(--icon-peak); } }
+@keyframes icon-motion-press { 0%,100% { transform: none; } 50% { transform: var(--icon-peak); } }
+@keyframes icon-part { 0%,100% { transform: none; } 50% { transform: var(--part-peak); } }
+@keyframes icon-part-press { 0%,100% { transform: none; } 50% { transform: var(--part-peak); } }
+@media (prefers-reduced-motion: reduce) {
+    .motion-icon, .motion-icon * { animation: none !important; transition: none !important; }
+}
 .action-button { display: inline-flex; align-items: center; justify-content: center; gap: .45rem; }
 .today-card-action { gap: .45rem !important; justify-content: flex-start !important; }
 /* Loading and reveal adapted from transitions.dev's skeleton-reveal pattern. */

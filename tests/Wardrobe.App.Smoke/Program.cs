@@ -14,6 +14,12 @@ internal static partial class Program
     [STAThread]
     private static void Main(string[] args)
     {
+        if (args.Contains("--icon-motion-check", StringComparer.Ordinal))
+        {
+            if (args.Length != 1) throw new ArgumentException("Uso aislado: --icon-motion-check");
+            RunIconMotionChecks();
+            return;
+        }
         if (args.Length == 1 && args[0] == "--motion-check")
         {
             RunUiMotionChecks();

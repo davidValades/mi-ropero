@@ -134,7 +134,7 @@
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                     <Button x:Name="CatalogFiltersButton" Content="Buscar y filtrar" Margin="0,0,10,0" Click="CatalogFilters_Click" />
-                    <Button x:Name="CreateOutfitButton" Content="+ Crear outfit" Style="{StaticResource PrimaryButton}" Margin="0,0,10,0" Click="CreateOutfit_Click" />
+                    <Button x:Name="CreateOutfitButton" Style="{StaticResource PrimaryButton}" Margin="0,0,10,0" Click="CreateOutfit_Click" AutomationProperties.Name="Crear outfit"><StackPanel Orientation="Horizontal"><local:AnimatedIcon Kind="Outfits" Width="18" Height="18" Margin="0,0,6,0"/><TextBlock Text="Crear outfit" VerticalAlignment="Center"/></StackPanel></Button>
                     <Button x:Name="MaintenanceButton" Content="Papelera y copias" Visibility="Collapsed" Margin="0,0,10,0" Click="Maintenance_Click" />
                     <Button x:Name="ReviewButton" Content="Revisar fotos" Visibility="Collapsed" Margin="0,0,10,0" Click="ReviewButton_Click" />
                     <Button x:Name="NewItemButton" Content="Añadir prenda" Visibility="Collapsed" Click="NewItem_Click" />
@@ -160,7 +160,7 @@
                             <Button.Style><Style TargetType="Button" BasedOn="{StaticResource DesktopNavigationButton}"><Style.Triggers>
                                 <DataTrigger Binding="{Binding Visibility, ElementName=TodayHost}" Value="Visible"><Setter Property="Background" Value="{StaticResource SoftAccentBrush}"/><Setter Property="Foreground" Value="{StaticResource AccentBrush}"/></DataTrigger>
                             </Style.Triggers></Style></Button.Style>
-                            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE706;" FontFamily="Segoe MDL2 Assets" Width="30" VerticalAlignment="Center"/><TextBlock Text="Hoy"/></StackPanel>
+                            <StackPanel Orientation="Horizontal"><local:AnimatedIcon Kind="Today" Margin="0,0,6,0"/><TextBlock Text="Hoy"/></StackPanel>
                         </Button>
                         <Button x:Name="SideNavArmarioButton" Click="Home_Click" AutomationProperties.Name="Armario">
                             <Button.Style><Style TargetType="Button" BasedOn="{StaticResource DesktopNavigationButton}"><Style.Triggers>
@@ -169,18 +169,19 @@
                                     <Condition Binding="{Binding Background, ElementName=FavoriteItemsButton}" Value="{StaticResource PanelBrush}"/>
                                 </MultiDataTrigger.Conditions><Setter Property="Background" Value="{StaticResource SoftAccentBrush}"/></MultiDataTrigger>
                             </Style.Triggers></Style></Button.Style>
-                            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE80F;" FontFamily="Segoe MDL2 Assets" Width="30" VerticalAlignment="Center"/><TextBlock Text="Armario"/></StackPanel>
+                            <StackPanel Orientation="Horizontal"><local:AnimatedIcon Kind="Wardrobe" Margin="0,0,6,0"/><TextBlock Text="Armario"/></StackPanel>
                         </Button>
-                        <Button x:Name="DashboardButton" Click="Dashboard_Click" Style="{StaticResource DesktopNavigationButton}" AutomationProperties.Name="Mis outfits"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8A5;" FontFamily="Segoe MDL2 Assets" Width="30" VerticalAlignment="Center"/><TextBlock Text="Mis outfits"/></StackPanel></Button>
+                        <Button x:Name="DashboardButton" Click="Dashboard_Click" Style="{StaticResource DesktopNavigationButton}" AutomationProperties.Name="Mis outfits"><StackPanel Orientation="Horizontal"><local:AnimatedIcon Kind="Outfits" Margin="0,0,6,0"/><TextBlock Text="Mis outfits"/></StackPanel></Button>
                         <Border Height="1" Background="{StaticResource LineBrush}" Margin="10,10,10,16"/>
                         <TextBlock Text="TU COLECCIÓN" FontSize="11" Foreground="{StaticResource MutedBrush}" Margin="14,0,0,9"/>
-                        <Button x:Name="SideNavStatisticsButton" Click="StatisticsNavigation_Click" Style="{StaticResource DesktopNavigationButton}" AutomationProperties.Name="Estadísticas"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE9D9;" FontFamily="Segoe MDL2 Assets" Width="30" VerticalAlignment="Center"/><TextBlock Text="Estadísticas"/></StackPanel></Button>
+                        <Button x:Name="SideNavStatisticsButton" Click="StatisticsNavigation_Click" Style="{StaticResource DesktopNavigationButton}" AutomationProperties.Name="Estadísticas"><StackPanel Orientation="Horizontal"><local:AnimatedIcon Kind="Statistics" Margin="0,0,6,0"/><TextBlock Text="Estadísticas"/></StackPanel></Button>
                         <Button x:Name="FavoriteItemsButton" Content="☆ Mis favoritas" Click="FavoriteItems_Click" Style="{StaticResource DesktopNavigationButton}" AutomationProperties.Name="Favoritas"/>
                     </StackPanel>
                     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" VerticalContentAlignment="Bottom">
                         <StackPanel VerticalAlignment="Bottom">
                             <Border Height="1" Background="{StaticResource LineBrush}" Margin="2,12,2,12"/>
-                            <Expander Header="Ajustes y gestión" IsExpanded="True" Margin="6,0,0,8">
+                            <Expander IsExpanded="True" Margin="6,0,0,8">
+                            <Expander.Header><StackPanel Orientation="Horizontal"><local:AnimatedIcon Kind="Settings" Margin="0,0,6,0"/><TextBlock Text="Ajustes y gestión" VerticalAlignment="Center"/></StackPanel></Expander.Header>
                             <StackPanel Margin="0,10,0,0">
                             <Button Content="Añadir y revisar" Click="ManageNavigation_Click" Style="{StaticResource QuietButton}" HorizontalContentAlignment="Left" Margin="0,0,0,8"/>
                             <StackPanel x:Name="SyncManagementPanel" Visibility="Collapsed" Margin="0,0,0,4">
@@ -210,19 +211,19 @@
                 </Grid>
                 <StackPanel x:Name="CompactSidebarContent" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Top">
                     <Button x:Name="CompactTodayButton" Click="Today_Click" Style="{StaticResource DesktopIconButton}" ToolTip="Hoy" AutomationProperties.Name="Hoy">
-                        <Path Data="M12,4 A8,8 0 1 1 11.99,4 M12,0 L12,2 M12,22 L12,24 M0,12 L2,12 M22,12 L24,12" Stroke="{StaticResource AccentBrush}" StrokeThickness="1.8" StrokeStartLineCap="Round" />
+                        <local:AnimatedIcon Kind="Today" Foreground="{StaticResource AccentBrush}" />
                     </Button>
                     <Button Click="Home_Click" Style="{StaticResource DesktopIconButton}" ToolTip="Mi armario" AutomationProperties.Name="Mi armario">
-                        <Path Data="M3,11 L12,3 L21,11 L21,21 L15,21 L15,14 L9,14 L9,21 L3,21 Z" Stroke="{StaticResource InkBrush}" StrokeThickness="1.8" StrokeLineJoin="Round" />
+                        <local:AnimatedIcon Kind="Wardrobe" />
                     </Button>
                     <Button x:Name="CompactFavoritesButton" Click="FavoriteItems_Click" Style="{StaticResource DesktopIconButton}" ToolTip="Favoritas" AutomationProperties.Name="Favoritas">
                         <Path Data="M12,3 L14.8,8.7 L21,9.6 L16.5,14 L17.6,20.2 L12,17.3 L6.4,20.2 L7.5,14 L3,9.6 L9.2,8.7 Z" Stroke="{StaticResource InkBrush}" StrokeThickness="1.8" StrokeLineJoin="Round" />
                     </Button>
                     <Button x:Name="CompactOutfitsButton" Click="Dashboard_Click" Style="{StaticResource DesktopIconButton}" ToolTip="Mis outfits" AutomationProperties.Name="Mis outfits">
-                        <Path Data="M5,4 L19,4 L19,20 L5,20 Z M8,8 L16,8 M8,12 L16,12 M8,16 L13,16" Stroke="{StaticResource InkBrush}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+                        <local:AnimatedIcon Kind="Outfits" />
                     </Button>
                     <Button x:Name="CompactStatisticsButton" Click="StatisticsNavigation_Click" Style="{StaticResource DesktopIconButton}" ToolTip="Estadísticas" AutomationProperties.Name="Estadísticas">
-                        <Path Data="M4,20 L4,12 M10,20 L10,5 M16,20 L16,9 M22,20 L22,2" Stroke="{StaticResource InkBrush}" StrokeThickness="2" StrokeStartLineCap="Round" />
+                        <local:AnimatedIcon Kind="Statistics" />
                     </Button>
                 </StackPanel>
                 </Grid>

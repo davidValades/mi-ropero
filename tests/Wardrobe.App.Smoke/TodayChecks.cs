@@ -67,7 +67,7 @@ internal static partial class Program
         clock.Now = DateTimeOffset.Parse("2026-10-07T10:00:00Z"); cache.Revalidate(); Pump();
         client.Pending = new TaskCompletionSource<ForecastSnapshot>();
         zoneOptions.IsExpanded = true; Pump();
-        Descendants<Button>(view).Single(b => b.Content as string == "Actualizar").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Descendants<Button>(view).Single(b => System.Windows.Automation.AutomationProperties.GetName(b) == "Actualizar").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         var changedCatalog = viewType!.GetMethod("CatalogChangedAsync"); Require(changedCatalog is not null, "Native catalog refresh cancels pending weather without starting another query");
         AwaitToday((Task)changedCatalog!.Invoke(view, null)!);
         Require(!weather.Display.IsBusy, "Catalog cancellation works during the actual native weather button action");

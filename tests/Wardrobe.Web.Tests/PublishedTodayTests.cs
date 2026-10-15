@@ -142,11 +142,11 @@ public sealed partial class PublishedPwaOfflineTests
         });
     }
     private static Task<string> ReadHoyCatalog(IPage page) => page.EvaluateAsync<string>("async()=> (await import('/js/wardrobe-indexeddb.js')).read()");
-    private static async Task WithHoyPage(Func<IPage, IBrowserContext, PublishedPwaHost, List<IRequest>, Task> test, bool trusted = true, bool slowSync = false)
+    private static async Task WithHoyPage(Func<IPage, IBrowserContext, PublishedPwaHost, List<IRequest>, Task> test, bool trusted = true, bool slowSync = false, bool touch = false)
     {
         await using var host = await PublishedPwaHost.StartAsync();
         using var playwright = await Playwright.CreateAsync(); await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
-        await using var context = await browser.NewContextAsync(new() { ServiceWorkers = ServiceWorkerPolicy.Block, ViewportSize = new() { Width = 390, Height = 844 } });
+        await using var context = await browser.NewContextAsync(new() { ServiceWorkers = ServiceWorkerPolicy.Block, ViewportSize = new() { Width = 390, Height = 844 }, HasTouch = touch, IsMobile = touch });
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var requests = new List<IRequest>();
         await context.RouteAsync("**/api/sync/**", async route => { if (slowSync) await release.Task; await route.FulfillAsync(new() { Status = 503, Body = "Unavailable" }); });
