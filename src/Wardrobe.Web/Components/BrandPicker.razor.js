@@ -15,7 +15,7 @@ export function initialize(root, reference) {
     document.addEventListener('pointerdown', async e => {
         if (!root.contains(e.target)) await dismiss();
     }, { signal: abort.signal });
-    return DotNet.createJSObjectReference({ dispose() { abort.abort(); } });
+    return { dispose() { abort.abort(); } };
 }
 
 export function reveal(root) {
