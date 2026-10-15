@@ -1,0 +1,30 @@
+<section class="usage-distribution usage-palette-panel" aria-label="Colores">
+    <header class="usage-chart-heading"><div><p class="eyebrow">Tu identidad</p><h2>Tu paleta</h2></div><small>@Entries.Count grupos</small></header>
+    @if (Entries.Count == 0) { <p class="usage-empty">Añade prendas para descubrir tu paleta.</p> }
+    else
+    {
+        <div class="usage-palette" aria-label="Proporción de colores en tu armario">
+            @foreach (var entry in _ordered)
+            {
+                <span @key="entry.Key" data-palette-count="@entry.Value" data-palette-label="@entry.Key" style="--palette-weight:@entry.Value;--chart-color:@Color(entry.Key)" title="@($"{entry.Key}: {entry.Value} prendas")" aria-hidden="true"></span>
+            }
+        </div>
+        <div class="usage-palette-legend">
+            @foreach (var entry in _ordered)
+            {
+                <details class="usage-palette-color" @key="entry.Key">
+                    <summary><i class="usage-color-dot" style="--chart-color:@Color(entry.Key)" aria-hidden="true"></i><span>@entry.Key</span><strong>@entry.Value</strong></summary>
+                    <p>@entry.Key · @entry.Value — @(Total == 0 ? 0 : (int)Math.Round(100d * entry.Value / Total))% de tu armario</p>
+                </details>
+            }
+        </div>
+    }
+</section>
+@code {
+    [Parameter] public int Total { get; set; }
+    [Parameter] public IReadOnlyList<KeyValuePair<string, int>> Entries { get; set; } = [];
+    [Parameter] public IReadOnlyDictionary<string, string> Swatches { get; set; } = new Dictionary<string, string>();
+    private IReadOnlyList<KeyValuePair<string, int>> _ordered = [];
+    protected override void OnParametersSet() => _ordered = Entries.OrderByDescending(e => e.Value).ThenBy(e => e.Key, StringComparer.CurrentCulture).ToArray();
+    private string Color(string name) => Swatches.TryGetValue(name, out var hex) ? hex : "#d1d2d0";
+}

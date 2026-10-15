@@ -1,0 +1,10 @@
+<div class="usage-distribution-row">
+    <div class="usage-chart-label"><span>@if (Swatches.ContainsKey(Entry.Key)) { <i class="usage-color-dot" style="--chart-color:@Color" aria-hidden="true"></i> }@Entry.Key · @Entry.Value</span><strong>@(Total == 0 ? 0 : (int)Math.Round(100d * Entry.Value / Total))%</strong></div>
+    <meter style="--chart-color:@Color" min="0" max="@Math.Max(1, Total)" value="@Entry.Value" aria-label="@($"{Entry.Key}: {Entry.Value} de {Total} prendas")">@Entry.Value de @Total</meter>
+</div>
+@code {
+    [Parameter] public KeyValuePair<string, int> Entry { get; set; }
+    [Parameter] public int Total { get; set; }
+    [Parameter] public IReadOnlyDictionary<string, string> Swatches { get; set; } = new Dictionary<string, string>();
+    private string Color => Swatches.TryGetValue(Entry.Key, out var hex) ? hex : "#427764";
+}

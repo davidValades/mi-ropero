@@ -1,13 +1,16 @@
 <section class="usage-distribution" aria-label="@Title">
     <header class="usage-chart-heading"><h2>@Title</h2><small>@Entries.Count @(Entries.Count == 1 ? "grupo" : "grupos")</small></header>
     @if (Entries.Count == 0) { <p class="usage-empty">Aún no hay datos.</p> }
-    @foreach (var entry in Entries.OrderByDescending(e => e.Value).ThenBy(e => e.Key, StringComparer.CurrentCulture))
+    @foreach (var entry in _ordered.Take(5))
     {
-        var color = Swatches.TryGetValue(entry.Key, out var hex) ? hex : "#427764";
-        <div class="usage-distribution-row" @key="entry.Key">
-            <div class="usage-chart-label"><span>@if (Swatches.ContainsKey(entry.Key)) { <i class="usage-color-dot" style="--chart-color:@color" aria-hidden="true"></i> }@entry.Key · @entry.Value</span><strong>@(Total == 0 ? 0 : (int)Math.Round(100d * entry.Value / Total))%</strong></div>
-            <meter style="--chart-color:@color" min="0" max="@Math.Max(1, Total)" value="@entry.Value" aria-label="@($"{entry.Key}: {entry.Value} de {Total} prendas")">@entry.Value de @Total</meter>
-        </div>
+        <UsageDistributionRow @key="entry.Key" Entry="entry" Total="Total" Swatches="Swatches" />
+    }
+    @if (_ordered.Count > 5)
+    {
+        <details class="usage-distribution-more"><summary>Ver @(_ordered.Count - 5) más</summary>
+            @foreach (var entry in _ordered.Skip(5))
+            { <UsageDistributionRow @key="entry.Key" Entry="entry" Total="Total" Swatches="Swatches" /> }
+        </details>
     }
 </section>
 @code {
@@ -15,4 +18,6 @@
     [Parameter] public int Total { get; set; }
     [Parameter] public IReadOnlyList<KeyValuePair<string, int>> Entries { get; set; } = [];
     [Parameter] public IReadOnlyDictionary<string, string> Swatches { get; set; } = new Dictionary<string, string>();
+    private IReadOnlyList<KeyValuePair<string, int>> _ordered = [];
+    protected override void OnParametersSet() => _ordered = Entries.OrderByDescending(e => e.Value).ThenBy(e => e.Key, StringComparer.CurrentCulture).ToArray();
 }

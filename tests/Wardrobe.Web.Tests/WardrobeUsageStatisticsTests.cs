@@ -74,7 +74,7 @@ public sealed class WardrobeUsageStatisticsTests
         Assert.Contains(expected, html);
         Assert.DoesNotContain(absent, html);
         Assert.DoesNotContain("skeleton-card-grid", html);
-        if (layout == "statistics") Assert.Equal(3, Regex.Matches(html, "class=\"usage-distribution\"").Count);
+        if (layout == "statistics") Assert.Equal(3, Regex.Matches(html, "class=\"usage-distribution(?: [^\"]*)?\"").Count);
         if (layout == "today") Assert.Equal(9, Regex.Matches(html, "class=\"garment-image-frame skeleton-block\"").Count);
     }
 
@@ -256,10 +256,97 @@ public sealed class WardrobeUsageStatisticsTests
             var more = page.Locator("[data-usage-section='unused'] summary");
             Assert.True(await more.EvaluateAsync<bool>("e=>e.getBoundingClientRect().height>=44"));
             await more.ClickAsync(); Assert.Equal(5, await page.Locator("[data-usage-section='unused'] .usage-row:visible").CountAsync());
-            Assert.True(await page.Locator(".usage-photo .garment-image-frame").First.EvaluateAsync<bool>("e=>e.getBoundingClientRect().width<=49"));
+            Assert.True(await page.Locator(".usage-photo .garment-image-frame").First.EvaluateAsync<bool>("e=>e.getBoundingClientRect().width>=65 && Math.abs(e.getBoundingClientRect().height/e.getBoundingClientRect().width-1.25)<.05"));
             Assert.Equal(4, await page.Locator(".app-navigation a").CountAsync());
             await page.ScreenshotAsync(new() { Path = Path.Combine(screenshots, $"task7-statistics-{width}-{(large ? "large" : "normal")}.png"), FullPage = true });
         }
+    }
+
+    [Fact]
+    public async Task PaletteAccountsForUnknownColorsAndQualityStartsCollapsed()
+    {
+        var html = await Render("Components.WardrobeUsageStatistics", Catalog());
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
+        var page = await browser.NewPageAsync();
+        await page.SetContentAsync(html);
+        var palette = page.Locator(".usage-palette");
+        Assert.Equal(1, await palette.CountAsync());
+        Assert.Equal(4, await palette.Locator("[data-palette-count]").EvaluateAllAsync<int>("es=>es.reduce((n,e)=>n+Number(e.dataset.paletteCount),0)"));
+        Assert.Equal("1", await palette.Locator("[data-palette-label='Sin color']").GetAttributeAsync("data-palette-count"));
+        Assert.False(await page.Locator(".usage-quality-details").EvaluateAsync<bool>("e=>e.open"));
+        Assert.False(await page.Locator("#quality-next").IsVisibleAsync());
+        await page.Locator(".usage-quality-details > summary").ClickAsync();
+        Assert.True(await page.Locator("#quality-next").IsVisibleAsync());
+    }
+
+    [Fact]
+    public async Task DistributionShowsLargestFiveAndExpandsRemainingWithoutLosingCounts()
+    {
+        var entries = Enumerable.Range(1, 7).Select(n => new KeyValuePair<string, int>($"Marca {n}", n)).ToArray();
+        var html = await Render("Components.UsageDistribution", Catalog(), parameters: new() { ["Title"] = "Marcas", ["Total"] = 28, ["Entries"] = entries });
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
+        var page = await browser.NewPageAsync(); await page.SetContentAsync(html);
+        Assert.Equal(5, await page.Locator("meter:visible").CountAsync());
+        Assert.Equal("7", await page.Locator("meter").First.GetAttributeAsync("value"));
+        await page.Locator("details > summary").ClickAsync();
+        Assert.Equal(7, await page.Locator("meter:visible").CountAsync());
+        Assert.Equal(28, await page.Locator("meter").EvaluateAllAsync<int>("es=>es.reduce((n,e)=>n+Number(e.value),0)"));
+    }
+
+    [Fact]
+    public async Task CostExplainsMissingPriceSeparatelyFromMissingUsage()
+    {
+        var html = await Render("Components.WardrobeUsageStatistics", Catalog());
+        Assert.Contains(Rows(html, "unused"), row => row.Contains("Registra un uso para calcularlo"));
+        Assert.Contains(Rows(html, "missing-price"), row => row.Contains("Añade el precio para calcularlo"));
+        Assert.Contains(Rows(html, "W001"), row => row.Contains("20,00 € por uso"));
+        Assert.DoesNotContain(">0,00 € por uso", html);
+    }
+
+    [Fact]
+    public async Task StatisticsSkeletonMatchesSummaryAndCardGeometry()
+    {
+        var catalog = Catalog();
+        var content = await Render("Components.WardrobeUsageStatistics", catalog);
+        var skeleton = await Render("Components.LoadingSkeleton", catalog, parameters: new() { ["Layout"] = "statistics", ["ShowHeading"] = false });
+        var css = await File.ReadAllTextAsync(Path.Combine(Root(), "src/Wardrobe.Web/wwwroot/css/app.css"));
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
+        var page = await browser.NewPageAsync();
+        foreach (var width in new[] { 320, 390, 1100 })
+        {
+            await page.SetViewportSizeAsync(width, 844);
+            await page.SetContentAsync($"<style>{css}</style><main class='app-main'><div id='pending'>{skeleton}</div><section id='ready' class='page-surface statistics-surface'>{content}</section></main>");
+            foreach (var selector in new[] { ".usage-overview", ".usage-metrics", ".usage-photo .garment-image-frame" })
+            {
+                var pending = await page.Locator("#pending " + selector).First.BoundingBoxAsync();
+                var ready = await page.Locator("#ready " + selector).First.BoundingBoxAsync();
+                Assert.NotNull(pending); Assert.NotNull(ready);
+                Assert.True(Math.Abs(pending.Width - ready.Width) <= 1, $"{width}px {selector} width: {pending.Width} / {ready.Width}");
+                Assert.True(Math.Abs(pending.Height - ready.Height) <= 1, $"{width}px {selector} height: {pending.Height} / {ready.Height}");
+            }
+        }
+    }
+
+    [Fact]
+    public async Task PaletteSegmentsUseProportionalWidthsAndRevealCountsOnKeyboard()
+    {
+        var html = await Render("Components.UsageColorPalette", Catalog(), parameters: new() {
+            ["Total"] = 4, ["Entries"] = new KeyValuePair<string,int>[] { new("Azul", 3), new("Sin color", 1) },
+            ["Swatches"] = new Dictionary<string,string> { ["Azul"] = "#123456" } });
+        var css = await File.ReadAllTextAsync(Path.Combine(Root(), "src/Wardrobe.Web/wwwroot/css/app.css"));
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
+        var page = await browser.NewPageAsync(); await page.SetContentAsync($"<style>{css}</style>{html}");
+        var blue = await page.Locator("[data-palette-label='Azul']").BoundingBoxAsync();
+        var unknown = await page.Locator("[data-palette-label='Sin color']").BoundingBoxAsync();
+        Assert.NotNull(blue); Assert.NotNull(unknown);
+        Assert.InRange(blue.Width / unknown.Width, 2.95f, 3.05f);
+        await page.Keyboard.PressAsync("Tab"); await page.Keyboard.PressAsync("Enter");
+        Assert.True(await page.Locator(".usage-palette-color p").First.IsVisibleAsync());
+        Assert.Contains("75%", await page.Locator(".usage-palette-color p").First.InnerTextAsync());
     }
 
     private static string[] Rows(string html, string id) => Regex.Matches(html, $"<li[^>]*data-usage-item=\"{id}\".*?</li>", RegexOptions.Singleline).Select(m => m.Value).ToArray();

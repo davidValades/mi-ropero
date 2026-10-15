@@ -5,6 +5,7 @@
         @if (ShowCost)
         {
             <small>@(Stats.CostPerWear is { } cost ? $"{cost.ToString("N2", Spanish)} € por uso" : "Coste por uso desconocido")</small>
+            @if (Stats.CostPerWear is null) { <small>@(Garment.Price is null ? "Añade el precio para calcularlo" : "Registra un uso para calcularlo")</small> }
         }
     </span>
 </li>

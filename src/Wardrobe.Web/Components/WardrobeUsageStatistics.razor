@@ -1,28 +1,33 @@
 <section class="wardrobe-usage-statistics" data-usage-statistics aria-label="Estadísticas de tu armario">
     <div class="usage-overview">
-        <div><p class="eyebrow">Tu colección</p><p class="usage-total"><strong>@_summary.Visual.Total prendas</strong> en tu armario activo</p></div>
+        <div><p class="eyebrow">Tu colección, de un vistazo</p><p class="usage-total"><strong>@_summary.Visual.Total prendas</strong> en tu armario activo</p></div>
         <div class="usage-ring" aria-label="@($"{UsedPercent}% de prendas con uso registrado")">
             <svg viewBox="0 0 100 100" aria-hidden="true"><circle class="usage-ring-track" cx="50" cy="50" r="40" /><circle class="usage-ring-value" cx="50" cy="50" r="40" pathLength="100" stroke-dasharray="@(UsedPercent + " 100")" /></svg>
             <span><strong>@UsedPercent%</strong><small>con uso</small></span>
         </div>
     </div>
     <div class="usage-metrics" aria-label="Resumen del armario">
-        <div><strong>@_summary.UnusedItemIds.Count</strong><span>Sin uso</span><small>Sin usos registrados</small></div>
+        <div><strong>@_summary.UnusedItemIds.Count</strong><span>Por redescubrir</span><small>Sin usos registrados</small></div>
         <div><strong>@_summary.Visual.Colors.Count</strong><span>Colores</span><small>Familias de color</small></div>
         <div><strong>@_summary.Visual.Brands.Keys.Count(k => k != "Sin marca")</strong><span>Marcas</span><small>Con marca registrada</small></div>
     </div>
     @if (_summary.Visual.Total == 0) { <p class="usage-empty">Aún no hay prendas en tu armario activo.</p> }
     <div class="usage-distributions">
+        <UsageColorPalette Total="_summary.Visual.Total" Entries="_colors" Swatches="_swatches" />
         <UsageDistribution Title="Categorías" Total="_summary.Visual.Total" Entries="@_summary.Visual.Categories.ToArray()" />
-        <UsageDistribution Title="Colores" Total="_summary.Visual.Total" Entries="_colors" Swatches="_swatches" />
         <UsageDistribution Title="Marcas" Total="_summary.Visual.Total" Entries="@_summary.Visual.Brands.ToArray()" />
     </div>
     <div class="usage-lists">
-        <UsageGarmentList Title="Prendas sin uso" Section="unused" EmptyText="@(_summary.Visual.Total == 0 ? "Aún no hay prendas." : "Todas tienen algún uso registrado.")" Entries="_unused" Garments="Catalog.Garments" />
         <UsageGarmentList Title="Más usadas" Section="most-used" EmptyText="Sin usos registrados." Entries="_summary.MostUsed" Garments="Catalog.Garments" />
+        <UsageGarmentList Title="Prendas sin uso" Subtitle="Por redescubrir, según tu historial" Section="unused" EmptyText="@(_summary.Visual.Total == 0 ? "Aún no hay prendas." : "Todas tienen algún uso registrado.")" Entries="_unused" Garments="Catalog.Garments" />
         <UsageGarmentList Title="Coste por uso" Section="cost" EmptyText="Aún no hay prendas." Entries="_cost" Garments="Catalog.Garments" ShowCost="true" />
     </div>
-    <DataQualityQueue Queue="_quality" Garments="Catalog.Garments" OnEdit="OnEdit" />
+    @if (_quality.Count > 0)
+    {
+        <details class="usage-quality-details"><summary><span>Mejora tus estadísticas<small>Completa los datos de tus prendas</small></span><strong>@_quality.Count pendientes</strong></summary>
+            <DataQualityQueue Queue="_quality" Garments="Catalog.Garments" OnEdit="OnEdit" />
+        </details>
+    }
 </section>
 @code {
     [Parameter, EditorRequired] public LocalWardrobeState Catalog { get; set; } = LocalWardrobeState.Empty;

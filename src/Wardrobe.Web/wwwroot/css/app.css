@@ -758,6 +758,50 @@ button.color-chip { cursor: pointer; }
 .gap-impact-chip { justify-self: start; border-radius: 1rem; padding: .3rem .65rem; background: var(--forest-soft); color: var(--forest); }
 .gap-impact p { font-size: .85rem; color: var(--muted); margin: 0; }
 @media (min-width: 60rem) { .usage-distributions, .usage-lists { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+/* Statistics: editorial cards, a proportional palette and progressive detail. */
+.wardrobe-usage-statistics { --statistics-radius: 1.35rem; }
+.wardrobe-usage-statistics .usage-overview { padding: 1.15rem 1.35rem; border-radius: var(--statistics-radius); background: var(--forest-soft); color: var(--ink); border: 1px solid var(--line); }
+.wardrobe-usage-statistics .usage-overview .eyebrow { color: var(--forest); margin-bottom: .5rem; font-size: .65rem; }
+.wardrobe-usage-statistics .usage-total, .wardrobe-usage-statistics .usage-ring small { color: var(--muted); }
+.wardrobe-usage-statistics .usage-total strong { color: var(--forest); font-size: clamp(1.65rem,5vw,2.2rem); }
+.wardrobe-usage-statistics .usage-ring { width: 84px; flex-basis: 84px; }
+.wardrobe-usage-statistics .usage-ring-track { stroke: #21483d15; }
+.wardrobe-usage-statistics .usage-ring-value { stroke: var(--forest); }
+.usage-palette-panel .eyebrow { font-size: .6rem; color: var(--muted); margin: 0 0 .35rem; }
+.usage-palette-panel .usage-chart-heading h2 { margin: 0; }
+.usage-palette { display: flex; height: 3.5rem; overflow: hidden; border-radius: 1rem; border: 1px solid var(--line); margin: .5rem 0 1rem; }
+.usage-palette > span { flex: var(--palette-weight) 1 0; min-width: 0; background: var(--chart-color); }
+.usage-palette-legend { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .35rem; align-items: start; }
+.usage-palette-color { min-width: 0; border-radius: .75rem; background: var(--canvas,#f7f4ee); }
+.usage-palette-color summary { list-style: none; display: flex; align-items: center; gap: .4rem; min-height: 44px; padding: .45rem .6rem; cursor: pointer; font-size: .75rem; }
+.usage-palette-color summary::-webkit-details-marker { display: none; }
+.skeleton-palette-chip { display: block; min-height: 44px; border-radius: .75rem; }
+.usage-palette-color summary span { min-width: 0; overflow-wrap: anywhere; flex: 1; }
+.usage-palette-color summary strong { font-size: .7rem; color: var(--muted); }
+.usage-palette-color[open] { grid-column: 1 / -1; }
+.usage-palette-color p { margin: 0; padding: .2rem .6rem .75rem; color: var(--muted); font-size: .75rem; }
+.usage-distribution-more summary { min-height: 44px; padding: .85rem 0; cursor: pointer; font-size: .8rem; color: var(--forest); }
+.usage-garment-list .today-section-heading { margin-bottom: .75rem; }
+.usage-list-subtitle { font-size: .75rem; color: var(--muted); margin: -.4rem 0 .9rem; }
+.usage-garment-list > ul, .usage-list-more > ul { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .7rem; }
+.usage-garment-list .usage-row { display: grid; align-content: start; gap: .65rem; padding: 0; }
+.usage-garment-list .usage-photo { width: 100%; }
+.usage-garment-list .usage-photo .garment-image-frame { width: 100%; height: auto; aspect-ratio: 4 / 5; border-radius: .9rem; }
+.usage-garment-list .usage-row-copy strong { font-size: .8rem; line-height: 1.4; }
+.usage-garment-list .usage-row-copy span, .usage-garment-list .usage-row-copy small { font-size: .7rem; line-height: 1.5; }
+.usage-garment-list .usage-row-copy small:first-of-type { color: var(--forest); font-weight: 600; }
+.usage-list-more ul { margin-bottom: 1rem; }
+.usage-quality-details { margin-top: 1.5rem; border-block: 1px solid var(--line); }
+.usage-quality-details > summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .65rem; padding: 1rem .2rem; min-height: 44px; cursor: pointer; font-size: .85rem; }
+.usage-quality-details > summary span { display: grid; gap: .3rem; }
+.usage-quality-details > summary small, .usage-quality-details > summary strong { color: var(--muted); font-size: .7rem; font-weight: 400; }
+.usage-quality-details[open] > summary { margin-bottom: .5rem; }
+.usage-palette-color summary:focus-visible, .usage-distribution-more summary:focus-visible, .usage-quality-details > summary:focus-visible { outline: 2px solid var(--forest); outline-offset: 3px; border-radius: .75rem; }
+.usage-lists .usage-garment-list, .usage-distributions .usage-distribution { border-radius: var(--statistics-radius,1.35rem); padding: 1.2rem; }
+.statistics-surface .usage-lists { grid-template-columns: minmax(0,1fr); }
+@media (min-width: 60rem) { .statistics-surface .usage-lists { grid-template-columns: repeat(2,minmax(0,1fr)); } .statistics-surface .usage-lists > :last-child { grid-column: 1 / -1; } .statistics-surface .usage-lists > :last-child > ul { grid-template-columns: repeat(3,minmax(0,1fr)); } }
+@media (max-width: 24rem) { .usage-garment-list > ul, .usage-list-more > ul { grid-template-columns: repeat(2,minmax(0,1fr)); } .usage-palette-legend { grid-template-columns: minmax(0,1fr); } }
+@media (prefers-reduced-motion: no-preference) { .usage-ring-value { transition: stroke-dasharray .4s ease; } .usage-distribution-row meter { animation: statistics-reveal .35s ease both; } @keyframes statistics-reveal { from { opacity: .4; } to { opacity: 1; } } }
 .brand-picker { min-width: 0; }
 .brand-picker > label { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
 .brand-optional { font-size: .72rem; color: var(--muted, #69756f); font-weight: 400; }

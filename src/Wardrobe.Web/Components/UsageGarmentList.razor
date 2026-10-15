@@ -1,5 +1,6 @@
 <section class="usage-garment-list" data-usage-section="@Section" aria-label="@Title">
     <div class="today-section-heading"><h2>@Title</h2><small>@Entries.Count prendas</small></div>
+    @if (Subtitle is not null) { <p class="usage-list-subtitle">@Subtitle</p> }
     @if (Entries.Count == 0) { <p class="usage-empty">@EmptyText</p> }
     else
     {
@@ -16,6 +17,7 @@
 </section>
 @code {
     [Parameter] public string Title { get; set; } = "";
+    [Parameter] public string? Subtitle { get; set; }
     [Parameter] public string Section { get; set; } = "";
     [Parameter] public string EmptyText { get; set; } = "Sin prendas";
     [Parameter] public bool ShowCost { get; set; }
