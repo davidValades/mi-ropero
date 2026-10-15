@@ -45,9 +45,9 @@ jobs:
       - name: Build the real solution
         run: dotnet build Wardrobe.sln --configuration Release -m:1
 
-      - name: Install the test browser
+      - name: Install Chromium and WebKit test browsers
         shell: pwsh
-        run: ./tests/Wardrobe.Web.Tests/bin/Release/net10.0/playwright.ps1 install chromium
+        run: ./tests/Wardrobe.Web.Tests/bin/Release/net10.0/playwright.ps1 install chromium webkit
 
       - name: Run all .NET tests including published browser fixtures
         run: dotnet test Wardrobe.sln --configuration Release --no-build --filter "FullyQualifiedName!~Wardrobe.Domain.Tests.OutfitProposalSearchTests.ThousandGarmentsWithCoatAnchorRemainResponsive" --logger trx --results-directory TestResults -- RunConfiguration.TestSessionTimeout=2700000
