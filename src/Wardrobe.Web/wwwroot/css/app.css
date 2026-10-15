@@ -101,6 +101,10 @@ a { color: inherit; }
 .startup { align-items: center; display: flex; justify-content: center; min-height: 100vh; }
 #blazor-error-ui { background: #fff2da; bottom: 0; box-shadow: 0 -1px 4px rgba(0, 0, 0, .2); display: none; left: 0; padding: .8rem 1rem; position: fixed; right: 0; z-index: 1000; }
 #blazor-error-ui .dismiss { cursor: pointer; position: absolute; right: .75rem; top: .5rem; }
+#blazor-error-ui .error-diagnostic-details { margin-top: .5rem; }
+#blazor-error-ui .error-diagnostic-details summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; text-decoration: underline; }
+#blazor-error-ui .error-diagnostic-details p { font-size: .8rem; margin: .25rem 0; }
+#blazor-error-ui .error-diagnostic-details pre { max-height: 35dvh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; padding: .75rem; background: #fffaf0; border-radius: .5rem; font-size: .75rem; }
 
 /* Mobile-first wardrobe experience */
 .app-navigation { position: fixed; bottom: 0; left: 0; right: 0; z-index: 20; display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); background: #fffdf9; border-top: 1px solid #e8e1d5; padding: .4rem .5rem calc(.4rem + env(safe-area-inset-bottom)); }

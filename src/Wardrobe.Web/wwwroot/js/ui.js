@@ -168,15 +168,17 @@
             const inert = [];
             for (let node = dialog; node.parentElement; node = node.parentElement) {
                 for (const sibling of node.parentElement.children) {
-                    if (sibling !== node) { inert.push([sibling, sibling.inert]); sibling.inert = true; }
+                    // Fatal-error recovery controls must remain usable above an open modal.
+                    if (sibling !== node && sibling.id !== 'blazor-error-ui') { inert.push([sibling, sibling.inert]); sibling.inert = true; }
                 }
                 if (node.parentElement === document.body) break;
             }
             document.body.style.overflow = 'hidden';
             const controls = () => [...dialog.querySelectorAll('button,input,a[href],summary,select,textarea,[tabindex]')]
                 .filter(el => !el.disabled && el.tabIndex >= 0 && el.getClientRects().length && !el.closest('[hidden],[inert]'));
+            const fatalErrorVisible = () => (document.getElementById('blazor-error-ui')?.getClientRects().length ?? 0) > 0;
             const keydown = e => {
-                if (e.key !== 'Tab') return;
+                if (e.key !== 'Tab' || fatalErrorVisible()) return;
                 const all = controls(), first = all[0], last = all.at(-1);
                 if (!first) { e.preventDefault(); dialog.focus(); return; }
                 if (e.shiftKey && (document.activeElement === first || document.activeElement === dialog) ||
@@ -187,7 +189,7 @@
             dialog.addEventListener('keydown', keydown);
             // Removed candidate/guard controls otherwise leave focus on BODY, losing Escape.
             const observer = new MutationObserver(() => {
-                if (dialog.isConnected && !dialog.contains(document.activeElement)) (controls()[0] ?? dialog).focus();
+                if (dialog.isConnected && !dialog.contains(document.activeElement) && !fatalErrorVisible()) (controls()[0] ?? dialog).focus();
             });
             observer.observe(dialog, { childList: true, subtree: true });
             dialogs.set(id, () => {

@@ -31,8 +31,14 @@
     <div id="blazor-error-ui" role="alert">
         Ha ocurrido un error inesperado.
         <a href="." class="reload">Recargar</a>
+        <details class="error-diagnostic-details">
+            <summary>Ver detalle del error</summary>
+            <p>Solo en este dispositivo. No se envía automáticamente. Revisa el contenido antes de compartirlo.</p>
+            <pre id="error-diagnostic-text">Aún no se ha capturado el detalle. Si puedes, reproduce el error antes de recargar.</pre>
+        </details>
         <button type="button" class="dismiss" aria-label="Cerrar">×</button>
     </div>
+    <script src="js/error-diagnostics.js"></script>
     <script src="_framework/blazor.webassembly.js"></script>
     <script src="js/ui.js"></script>
     <script>
