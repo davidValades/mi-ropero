@@ -27,7 +27,7 @@ internal sealed class PostgresLaundryFixture : IAsyncDisposable
         ConnectionString = options.ConnectionString;
     }
 
-    public static async Task<PostgresLaundryFixture> CreateAsync()
+    public static async Task<PostgresLaundryFixture> CreateAsync(bool useMigrations = false)
     {
         var connection = Environment.GetEnvironmentVariable("WARDROBE_TEST_POSTGRES")
             ?? throw new InvalidOperationException("WARDROBE_TEST_POSTGRES must point to local ephemeral PostgreSQL; no production fallback.");
@@ -36,7 +36,8 @@ internal sealed class PostgresLaundryFixture : IAsyncDisposable
         try
         {
             await using var db = fixture.CreateContext();
-            await db.Database.EnsureCreatedAsync();
+            if (useMigrations) await db.Database.MigrateAsync();
+            else await db.Database.EnsureCreatedAsync();
             db.Owners.Add(new() { Id = fixture.OwnerId, CreatedAtUtc = Now });
             db.Devices.Add(new() { Id = fixture.DeviceId, OwnerId = fixture.OwnerId, Name = "Synthetic test", CreatedAtUtc = Now });
             await db.SaveChangesAsync();

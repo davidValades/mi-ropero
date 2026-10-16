@@ -19,9 +19,15 @@ public sealed class WardrobeDbContext(DbContextOptions<WardrobeDbContext> option
     public DbSet<BrandEntity> Brands => Set<BrandEntity>();
     public DbSet<BrandKeyEntity> BrandKeys => Set<BrandKeyEntity>();
     public DbSet<BrandMigrationEntity> BrandMigrations => Set<BrandMigrationEntity>();
+    public DbSet<OutfitPreferenceEntity> OutfitPreferences => Set<OutfitPreferenceEntity>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<OutfitPreferenceEntity>(entity =>
+        {
+            entity.HasKey(p => new { p.OwnerId, p.Key });
+            entity.Property(p => p.Key).HasMaxLength(64);
+        });
         modelBuilder.Entity<BrandEntity>().HasKey(b => new { b.OwnerId, b.Id });
         modelBuilder.Entity<BrandKeyEntity>(entity =>
         {

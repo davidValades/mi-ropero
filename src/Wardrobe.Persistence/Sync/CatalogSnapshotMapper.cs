@@ -58,7 +58,8 @@ public static class CatalogSnapshotMapper
             item.StyleProfile,
             item.Laundry,
             item.BrandId,
-            item.BrandSelectionProtocol);
+            item.BrandSelectionProtocol,
+            item.StyleAttributes == OutfitStyleAttributes.Unknown ? null : item.StyleAttributes);
     }
 
     public static OutfitSnapshot ToOutfit(SavedOutfit outfit, bool isDeleted, long version)
@@ -98,6 +99,8 @@ public static class CatalogSnapshotMapper
         item.Laundry = snapshot.Laundry;
         item.SleeveLength = snapshot.SleeveLength;
         item.SetStyleProfile(snapshot.StyleProfile);
+        item.StyleAttributes = snapshot.StyleAttributes ?? OutfitStyleAttributes.Unknown;
+        item.StyleAttributes.Validate();
         item.Notes = snapshot.Notes;
 
         foreach (var photo in snapshot.Photos.OrderBy(photo => photo.RelativePath, StringComparer.Ordinal))

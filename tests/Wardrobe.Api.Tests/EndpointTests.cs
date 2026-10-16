@@ -16,6 +16,40 @@ public sealed class EndpointTests(ApiFactory factory) : IClassFixture<ApiFactory
     public Task DisposeAsync() => Task.CompletedTask;
 
     [Fact]
+    public async Task OutfitPreferencesRequireDeviceSession()
+    {
+        using var client = factory.CreateClient();
+        var response = await client.GetAsync("/api/outfit-preferences");
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal("device_session_required", (await response.Content.ReadFromJsonAsync<EndpointError>())!.Code);
+    }
+
+    [Fact]
+    public async Task OutfitPreferencesHttpCatalogNeverReturnsAnotherOwnersReaction()
+    {
+        var owner = Guid.NewGuid(); var device = Guid.NewGuid();
+        await factory.SeedDeviceSessionAsync(owner, device, "preference-owner-token");
+        await factory.SeedDeviceSessionAsync(Guid.NewGuid(), Guid.NewGuid(), "preference-other-token", singletonKey: 2);
+        using var client = CreateAuthorizedClient("preference-owner-token");
+        var garment = SyncFixtures.GarmentOperation(device);
+        var created = await client.PostAsJsonAsync("/api/sync/push", new SyncPushRequest([garment]));
+        Assert.Equal(HttpStatusCode.OK, created.StatusCode);
+        var key = Wardrobe.Domain.OutfitPreferenceKey.Create([garment.EntityId]);
+        var value = new OutfitPreferenceSnapshot(key, [garment.EntityId], Wardrobe.Domain.OutfitPreferenceValue.Like, false, 0);
+        var operation = new SyncOperation(Guid.NewGuid(), device, SyncEntityKind.OutfitPreference, key,
+            SyncOperationKind.Upsert, 0, DateTimeOffset.UtcNow, System.Text.Json.JsonSerializer.Serialize(value));
+        var response = await client.PostAsJsonAsync("/api/sync/push", new SyncPushRequest([operation]) { RecommendationProtocol = 1 });
+        response.EnsureSuccessStatusCode();
+        Assert.Equal(SyncApplyStatus.Applied, (await response.Content.ReadFromJsonAsync<List<SyncOperationReceipt>>())!.Single().Status);
+        var mine = await client.GetFromJsonAsync<OutfitPreferenceCatalogSnapshot>("/api/outfit-preferences");
+        Assert.Equal(key, Assert.Single(mine!.Preferences).Key);
+        using var other = CreateAuthorizedClient("preference-other-token");
+        var foreign = await other.GetFromJsonAsync<OutfitPreferenceCatalogSnapshot>("/api/outfit-preferences");
+        Assert.Empty(foreign!.Preferences);
+        Assert.Equal(0, foreign.Revision);
+    }
+
+    [Fact]
     public async Task PushWithoutADeviceSessionReturnsAStableJson401()
     {
         using var client = factory.CreateClient();

@@ -279,8 +279,8 @@ public sealed partial class PublishedPwaOfflineTests
     {
         await page.Locator("[data-today-outfit]").First.ClickAsync();
         var dialog = page.Locator("#today-outfit-dialog");
-        await dialog.GetByRole(AriaRole.Button, new() { Name = "Me lo he puesto hoy", Exact = true }).ClickAsync();
-        await dialog.GetByRole(AriaRole.Button, new() { Name = "Confirmar uso", Exact = true }).ClickAsync();
+        // Today uses the one-tap draft flow, without saving an outfit or an extra confirmation.
+        await dialog.GetByRole(AriaRole.Button, new() { Name = "Me lo pongo hoy", Exact = true }).ClickAsync();
         await dialog.GetByRole(AriaRole.Button, new() { Name = "Deshacer uso del outfit", Exact = true }).WaitForAsync();
         return dialog;
     }

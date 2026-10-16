@@ -56,6 +56,8 @@ public sealed partial class WardrobeStore
         LocalSyncJournal.Initialize(connection);
         InitializeWearLooks(connection);
         InitializeBrands(connection);
+        InitializeStyleAttributes(connection);
+        InitializeOutfitPreferences(connection);
     }
 
     public void Save(ClothingItem item) => SaveCore(item, null, allowLegacyBrandEdit: true);
@@ -112,7 +114,8 @@ public sealed partial class WardrobeStore
 
     private static void WriteItem(SqliteConnection connection, SqliteTransaction transaction, ClothingItem item)
     {
-
+        ArgumentNullException.ThrowIfNull(item.StyleAttributes);
+        item.StyleAttributes.Validate();
         using (var command = connection.CreateCommand())
         {
             command.Transaction = transaction;
@@ -171,6 +174,7 @@ public sealed partial class WardrobeStore
             command.ExecuteNonQuery();
         }
 
+        WriteStyleAttributes(connection, transaction, item);
         using (var deletePhotos = connection.CreateCommand())
         {
             deletePhotos.Transaction = transaction;
@@ -346,6 +350,13 @@ public sealed partial class WardrobeStore
         foreach (var change in pull.Changes.OrderBy(change => change.ServerRevision))
         {
             if (change.ServerRevision <= appliedCursor) continue;
+            if (change.EntityKind == SyncEntityKind.OutfitPreference)
+            {
+                ApplyRemoteOutfitPreference(connection, transaction, change);
+                LocalSyncJournal.SetCursor(connection, transaction, change.ServerRevision);
+                appliedCursor = change.ServerRevision;
+                continue;
+            }
             UpdateUsageSourceFromRevision(connection, transaction, change);
             LocalSyncJournal.ResolveIncomingChange(connection, transaction, change);
             ApplyRemoteChange(connection, transaction, change);
@@ -404,6 +415,7 @@ public sealed partial class WardrobeStore
         item.Availability = (Availability)reader.GetInt32(reader.GetOrdinal("availability"));
         item.SleeveLength = (SleeveLength)reader.GetInt32(reader.GetOrdinal("sleeve_length"));
         item.SetStyleProfile((GarmentStyleProfile)reader.GetInt32(reader.GetOrdinal("style_profile")));
+        item.StyleAttributes = ReadStyleAttributes(reader);
         item.Laundry = ReadLaundry(reader);
         return item;
     }

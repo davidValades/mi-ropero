@@ -50,6 +50,7 @@ builder.Services.AddScoped<IdentityApplicationService>(sp => new IdentityApplica
     sp.GetRequiredService<ITokenGenerator>(),
     RequireConfiguration(builder.Configuration, "Security:BootstrapTokenHash")));
 builder.Services.AddScoped<SyncApplicationService>();
+builder.Services.AddScoped<IOutfitPreferenceCatalog>(sp => sp.GetRequiredService<SyncApplicationService>());
 builder.Services.AddScoped<IBrandCatalogService, BrandCatalogService>();
 builder.Services.AddScoped<IBrandMigrationService, BrandMigrationService>();
 builder.Services.AddSingleton(new WardrobeCalendarSettings(builder.Configuration["Wardrobe:TimeZoneId"] ?? "Europe/Madrid"));
@@ -73,6 +74,7 @@ app.MapGet("/health", () => Results.Ok(new { status = "ok", wearUndoProtocol = 1
 app.MapIdentityEndpoints();
 app.MapSyncEndpoints();
 app.MapBrandEndpoints();
+app.MapOutfitPreferenceEndpoints();
 app.MapMediaEndpoints();
 app.MapFallback("/api/{**path}", () => ApiResults.NotFound("endpoint_not_found", "El endpoint solicitado no existe."));
 app.MapFallbackToFile("index.html");

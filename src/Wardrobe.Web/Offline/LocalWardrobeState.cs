@@ -86,6 +86,8 @@ public sealed partial record LocalWardrobeState(
         {
             Garments = garments,
             Brands = new Dictionary<Guid, BrandSnapshot>(Brands ?? new Dictionary<Guid, BrandSnapshot>()),
+            OutfitPreferences = new System.Collections.ObjectModel.ReadOnlyDictionary<string, OutfitPreferenceSnapshot>(CopyPreferences(OutfitPreferences)),
+            CanonicalOutfitPreferences = new System.Collections.ObjectModel.ReadOnlyDictionary<string, OutfitPreferenceSnapshot>(CopyPreferences(CanonicalOutfitPreferences)),
             Outfits = outfits,
             FavoriteItemIds = favorites,
             WearHistory = WearHistory.ToArray(),
@@ -273,7 +275,7 @@ public sealed partial record LocalWardrobeState(
             PendingUndoLaundry = undoLaundry,
             ChangeReviews = reviews.Values.OrderBy(r => r.Attempted.ClientChangedAtUtc).ToArray(),
             PendingBasePayloads = normalized.PendingBasePayloads.Where(p => pending.Any(o => o.OperationId == p.Key)).ToDictionary(p => p.Key, p => p.Value)
-        }.ProjectWearLooks(normalized, receipts, pull).ProjectBrands(normalized, receipts, pull).Normalize();
+        }.ProjectWearLooks(normalized, receipts, pull).ProjectBrands(normalized, receipts, pull).ProjectOutfitPreferences(normalized, receipts, pull).Normalize();
     }
 
     private static string ReviewPayload(SyncChange change)
@@ -301,6 +303,8 @@ public sealed partial record LocalWardrobeState(
     {
         switch (change.EntityKind)
         {
+            case SyncEntityKind.OutfitPreference:
+                break; // Merged with version guards and pending reactions by ProjectOutfitPreferences.
             case SyncEntityKind.Brand:
                 break; // Owner-scoped brand catalog is projected with version guards by ProjectBrands.
             case SyncEntityKind.WearLook:

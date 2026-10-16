@@ -7,7 +7,8 @@ public enum SyncEntityKind
     Outfit = 2,
     Wear = 3,
     WearLook = 4,
-    Brand = 5
+    Brand = 5,
+    OutfitPreference = 6
 }
 
 public enum SyncOperationKind
@@ -47,6 +48,7 @@ public sealed record SyncPushRequest
 
     public IReadOnlyList<SyncOperation> Operations { get; }
     public int BrandCatalogProtocol { get; init; }
+    public int RecommendationProtocol { get; init; }
 }
 
 public enum SyncApplyStatus

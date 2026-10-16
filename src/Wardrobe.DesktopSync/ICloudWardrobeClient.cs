@@ -14,6 +14,7 @@ public interface ICloudWardrobeClient
 {
     Task<SyncCapabilities> GetCapabilitiesAsync(CancellationToken cancellationToken) => Task.FromResult(new SyncCapabilities(1, 0));
     Task<BrandCatalogSnapshot> GetBrandsAsync(CancellationToken cancellationToken) => Task.FromResult(new BrandCatalogSnapshot(0, []));
+    Task<OutfitPreferenceCatalogSnapshot> GetOutfitPreferencesAsync(CancellationToken cancellationToken) => throw new NotSupportedException("El servidor no admite preferencias.");
     Task UploadIfMissingAsync(DesktopMediaUpload upload, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<SyncOperationReceipt>> PushAsync(SyncPushRequest request, CancellationToken cancellationToken);

@@ -19,9 +19,8 @@ public sealed partial class PublishedPwaOfflineTests
             var originalIds = (await cards.First.GetAttributeAsync("data-item-ids"))!.Split('|').Order().ToArray();
             await cards.First.ClickAsync();
             var dialog = page.Locator("#today-outfit-dialog");
-            await dialog.GetByRole(AriaRole.Button, new() { Name = "Me lo he puesto hoy", Exact = true }).ClickAsync();
             await page.EvaluateAsync("window.__pauseWearWrite = true");
-            await dialog.GetByRole(AriaRole.Button, new() { Name = "Confirmar uso", Exact = true }).ClickAsync();
+            await dialog.GetByRole(AriaRole.Button, new() { Name = "Me lo pongo hoy", Exact = true }).ClickAsync();
             await page.WaitForFunctionAsync("window.__wearWriteEntered === true");
             // Simulate a parent replacing the input Session during the async write.
             await cards.Last.DispatchEventAsync("click");
@@ -47,9 +46,8 @@ public sealed partial class PublishedPwaOfflineTests
             await InstallWearWritePause(page);
             await page.Locator("[data-today-outfit]").First.ClickAsync();
             var dialog = page.Locator("#today-outfit-dialog");
-            await dialog.GetByRole(AriaRole.Button, new() { Name = "Me lo he puesto hoy", Exact = true }).ClickAsync();
             await page.EvaluateAsync("window.__pauseWearWrite = true");
-            await dialog.GetByRole(AriaRole.Button, new() { Name = "Confirmar uso", Exact = true }).ClickAsync();
+            await dialog.GetByRole(AriaRole.Button, new() { Name = "Me lo pongo hoy", Exact = true }).ClickAsync();
             await page.WaitForFunctionAsync("window.__wearWriteEntered === true");
             await page.EvaluateAsync("async () => { const m = await import('/js/wardrobe-indexeddb.js'); const e = JSON.parse(await m.read()); e.state.deviceId = 'dddddddd-dddd-dddd-dddd-dddddddddddd'; await m.saveSnapshot(JSON.stringify(e.state), JSON.stringify(e.outbox)); window.__releaseWearWrite(); }");
             await dialog.GetByText("El dispositivo ha cambiado", new() { Exact = false }).WaitForAsync();
@@ -71,9 +69,8 @@ public sealed partial class PublishedPwaOfflineTests
             var change = dialog.Locator("[data-select-change]").First;
             await change.ClickAsync();
             await dialog.GetByLabel("Nombre del outfit").FillAsync("No cambiar mientras se registra");
-            await dialog.GetByRole(AriaRole.Button, new() { Name = "Me lo he puesto hoy", Exact = true }).ClickAsync();
             await page.EvaluateAsync("window.__pauseWearWrite = true");
-            await dialog.GetByRole(AriaRole.Button, new() { Name = "Confirmar uso", Exact = true }).ClickAsync();
+            await dialog.GetByRole(AriaRole.Button, new() { Name = "Me lo pongo hoy", Exact = true }).ClickAsync();
             await page.WaitForFunctionAsync("window.__wearWriteEntered === true");
             try
             {

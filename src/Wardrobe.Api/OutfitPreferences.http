@@ -1,0 +1,10 @@
+@baseUrl = https://localhost:7168
+@session = local-test-session
+
+### Private bootstrap (requires a valid device session; otherwise 401)
+GET {{baseUrl}}/api/outfit-preferences
+Authorization: Bearer {{session}}
+
+### New-client pull
+GET {{baseUrl}}/api/sync/pull?after=0&recommendationProtocol=1&brandCatalogProtocol=1
+Authorization: Bearer {{session}}

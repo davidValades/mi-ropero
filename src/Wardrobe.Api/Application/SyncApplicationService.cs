@@ -6,7 +6,7 @@ using Wardrobe.Contracts;
 
 namespace Wardrobe.Api.Application;
 
-public sealed partial class SyncApplicationService(WardrobeDbContext db, IClock clock, IBlobStore blobs, WardrobeCalendarSettings? calendarSettings = null)
+public sealed partial class SyncApplicationService(WardrobeDbContext db, IClock clock, IBlobStore blobs, WardrobeCalendarSettings? calendarSettings = null) : IOutfitPreferenceCatalog
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private readonly WardrobeCalendarSettings _calendar = calendarSettings ?? new();
@@ -105,7 +105,9 @@ public sealed partial class SyncApplicationService(WardrobeDbContext db, IClock 
             {
                 if (operation.EntityKind == SyncEntityKind.Brand && request.BrandCatalogProtocol != 1)
                     throw new OperationRejectedException("brand_protocol_required");
-                receipts.Add(await ApplyNewOperationAsync(ownerId, deviceId, operation, cancellationToken));
+                if (operation.EntityKind == SyncEntityKind.OutfitPreference && request.RecommendationProtocol != 1)
+                    throw new OperationRejectedException("recommendation_protocol_required");
+                receipts.Add(await ApplyNewOperationAsync(ownerId, deviceId, operation, cancellationToken, request.RecommendationProtocol));
             }
             catch (OperationRejectedException rejection)
             {
@@ -125,7 +127,7 @@ public sealed partial class SyncApplicationService(WardrobeDbContext db, IClock 
         return receipts;
     }
 
-    public async Task<SyncPullResponse> PullAsync(Guid ownerId, long cursor, CancellationToken cancellationToken, int brandCatalogProtocol = 0)
+    public async Task<SyncPullResponse> PullAsync(Guid ownerId, long cursor, CancellationToken cancellationToken, int brandCatalogProtocol = 0, int recommendationProtocol = 0)
     {
         if (cursor < 0) throw new ArgumentOutOfRangeException(nameof(cursor));
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
@@ -146,7 +148,9 @@ public sealed partial class SyncApplicationService(WardrobeDbContext db, IClock 
 
         await transaction.CommitAsync(cancellationToken);
         var nextCursor = changes.Count == 0 ? cursor : changes[^1].ServerRevision;
-        return new SyncPullResponse(nextCursor, brandCatalogProtocol >= 1 ? changes : changes.Where(c => c.EntityKind != SyncEntityKind.Brand).ToArray());
+        return new SyncPullResponse(nextCursor, changes.Where(c =>
+            (brandCatalogProtocol >= 1 || c.EntityKind != SyncEntityKind.Brand) &&
+            (recommendationProtocol >= 1 || c.EntityKind != SyncEntityKind.OutfitPreference)).ToArray());
     }
 
     private async Task EnsureAuthorizedDeviceAsync(Guid ownerId, Guid deviceId, CancellationToken cancellationToken)
@@ -161,9 +165,12 @@ public sealed partial class SyncApplicationService(WardrobeDbContext db, IClock 
         Guid ownerId,
         Guid deviceId,
         SyncOperation operation,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        int recommendationProtocol)
     {
         ValidateOperationIdentity(deviceId, operation);
+        if (operation.EntityKind == SyncEntityKind.OutfitPreference)
+            return await ApplyOutfitPreferenceAsync(ownerId, deviceId, operation, cancellationToken);
         if (operation.EntityKind == SyncEntityKind.Brand)
             return await ApplyBrandOperationAsync(ownerId, deviceId, operation, cancellationToken);
         if (operation.EntityKind == SyncEntityKind.WearLook)
@@ -184,6 +191,8 @@ public sealed partial class SyncApplicationService(WardrobeDbContext db, IClock 
             throw new OperationRejectedException("entity_not_found");
 
         var hasConflict = state is not null && state.Version != operation.BaseVersion;
+        if (hasConflict && recommendationProtocol == 1 && operation.EntityKind == SyncEntityKind.Garment)
+            throw new OperationRejectedException("conflict_lost");
         if (state is not null)
             await ValidateGarmentUpdateAgainstCurrentAsync(ownerId, state, operation, hasConflict, cancellationToken);
         if (hasConflict && state is not null)
@@ -211,7 +220,8 @@ public sealed partial class SyncApplicationService(WardrobeDbContext db, IClock 
         {
             effectivePayload = operation.EntityKind == SyncEntityKind.Garment
                 ? await PreserveLaundryMetadataAsync(ownerId, operation,
-                    GarmentStylePayload.PreserveWhenAbsent(operation.PayloadJson, state?.PayloadJson), state?.PayloadJson, cancellationToken)
+                    PreserveStyleAttributes(GarmentStylePayload.PreserveWhenAbsent(operation.PayloadJson, state?.PayloadJson),
+                        state?.PayloadJson, recommendationProtocol), state?.PayloadJson, cancellationToken)
                 : operation.PayloadJson;
         }
         catch (JsonException)

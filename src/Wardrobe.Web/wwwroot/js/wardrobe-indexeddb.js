@@ -37,6 +37,10 @@ function emptyState() {
         brands: {},
         brandCatalogRevision: 0,
         brandCatalogInitialized: false,
+        outfitPreferences: {},
+        canonicalOutfitPreferences: {},
+        outfitPreferencesInitialized: false,
+        outfitPreferenceRevision: 0,
         outfits: {},
         favoriteItemIds: [],
         wearHistory: [],
@@ -85,11 +89,11 @@ function comparableEnvelope(envelope) {
     const state = Object.fromEntries(Object.keys(defaults).map(key => [key, upgraded?.[key] ?? defaults[key]]));
     const pendingUndoIds = new Set((envelope.outbox ?? []).filter(operation => operation.kind === 3).map(operation => operation.operationId));
     state.pendingUndoLaundry = Object.fromEntries(Object.entries(state.pendingUndoLaundry).filter(([id]) => pendingUndoIds.has(id)));
-    // Missing nullable fields in a pre-laundry cache have the same meaning as
+    // Missing nullable fields in older caches have the same meaning as
     // the explicit null emitted by the C# reader. Normalize only comparison;
     // retain real holds and do not force a catalog refresh or rewrite on read.
     state.garments = Object.fromEntries(Object.entries(state.garments).map(([id, garment]) =>
-        [id, { ...garment, laundry: garment.laundry ?? null }]));
+        [id, { ...garment, laundry: garment.laundry ?? null, styleAttributes: garment.styleAttributes ?? null }]));
     state.wearVersions = { ...state.wearVersions };
     for (const wear of state.wearHistory) {
         const id = `${wear.itemId}|${wear.date}`;

@@ -142,8 +142,7 @@ public sealed partial class PublishedPwaOfflineTests
             var ids = (await card.GetAttributeAsync("data-item-ids"))!.Split('|').Order().ToArray();
             await card.ClickAsync();
             var dialog = page.Locator("#today-outfit-dialog");
-            await dialog.GetByRole(AriaRole.Button, new() { Name = "Me lo he puesto hoy", Exact = true }).ClickAsync();
-            await dialog.Locator("[data-outfit-wear-confirmation]").GetByRole(AriaRole.Button, new() { Name = "Confirmar uso", Exact = true }).ClickAsync();
+            await dialog.GetByRole(AriaRole.Button, new() { Name = "Me lo pongo hoy", Exact = true }).ClickAsync();
             await dialog.GetByRole(AriaRole.Button, new() { Name = "Deshacer uso del outfit", Exact = true }).WaitForAsync();
             using var saved = JsonDocument.Parse(await ReadHoyCatalog(page));
             Assert.Equal(ids, saved.RootElement.GetProperty("state").GetProperty("wearHistory").EnumerateArray().Select(w => w.GetProperty("itemId").GetString()).Order());

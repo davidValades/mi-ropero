@@ -225,6 +225,27 @@ namespace Wardrobe.Api.Migrations
                     b.ToTable("MediaObjects");
                 });
 
+            modelBuilder.Entity("Wardrobe.Api.Storage.OutfitPreferenceEntity", b =>
+                {
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Key")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("PayloadJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<long>("Version")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("OwnerId", "Key");
+
+                    b.ToTable("OutfitPreferences");
+                });
+
             modelBuilder.Entity("Wardrobe.Api.Storage.OwnerEntity", b =>
                 {
                     b.Property<Guid>("Id")

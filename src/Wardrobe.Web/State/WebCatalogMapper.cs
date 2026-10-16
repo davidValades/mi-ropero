@@ -37,6 +37,8 @@ public static class WebCatalogMapper
         item.Laundry = snapshot.Laundry;
         item.SleeveLength = snapshot.SleeveLength;
         item.SetStyleProfile(snapshot.StyleProfile);
+        item.StyleAttributes = snapshot.StyleAttributes ?? OutfitStyleAttributes.Unknown;
+        item.StyleAttributes.Validate();
         item.Notes = snapshot.Notes;
         item.SetCondition(snapshot.Condition);
         item.SetPurchaseYear(snapshot.PurchaseYear);

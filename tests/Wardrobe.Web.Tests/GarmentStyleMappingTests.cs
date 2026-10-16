@@ -6,6 +6,19 @@ namespace Wardrobe.Web.Tests;
 
 public sealed class GarmentStyleMappingTests
 {
+    [Fact]
+    public void OptionalAttributesSurviveMappingWithoutReinterpretingOriginalText()
+    {
+        var source = WebFixtures.OutfitReadyWardrobe().Garments["W001"] with {
+            Materials = "sin especificar", Fit = "texto original",
+            StyleAttributes = OutfitStyleAttributes.Unknown with { Pattern = GarmentPattern.Stripes } };
+        var item = WebCatalogMapper.ToDomain(source);
+        Assert.Equal(source.StyleAttributes, item.StyleAttributes);
+        Assert.Equal("sin especificar", item.Materials);
+        Assert.Equal("texto original", item.Fit);
+        Assert.Equal(OutfitStyleAttributes.Unknown, WebCatalogMapper.ToDomain(source with { StyleAttributes = null }).StyleAttributes);
+    }
+
     [Theory]
     [InlineData(GarmentStyleProfile.Unknown)]
     [InlineData(GarmentStyleProfile.SmartCasual)]

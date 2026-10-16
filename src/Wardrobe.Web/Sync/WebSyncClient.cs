@@ -26,6 +26,20 @@ public sealed class WebSyncClient(IWardrobeApiClient api, ILocalWardrobeStore lo
         try
         {
             var brandCapabilities = await api.GetCapabilitiesAsync(cancellationToken);
+            if (current.Outbox.Any(o => o.EntityKind == SyncEntityKind.OutfitPreference) && brandCapabilities.RecommendationProtocol < 1)
+                return new(SyncStatus.CompatibilityRequired, []);
+            if (brandCapabilities.RecommendationProtocol >= 1 && !current.OutfitPreferencesInitialized)
+            {
+                var catalog = await api.GetOutfitPreferencesAsync(cancellationToken);
+                for (var attempt = 0; attempt < 5; attempt++)
+                {
+                    var before = await local.ReadAsync(cancellationToken);
+                    if (before.DeviceId != current.DeviceId) return new(SyncStatus.AuthenticationRequired, []);
+                    var next = before.WithOutfitPreferenceCatalog(catalog);
+                    if (await local.TrySaveSnapshotAsync(before, next, cancellationToken)) { current = next; break; }
+                    if (attempt == 4) throw new LocalStoreContentionException();
+                }
+            }
             if (current.Outbox.Any(o => o.EntityKind == SyncEntityKind.Brand) && brandCapabilities.BrandCatalogProtocol < 1)
                 return new(SyncStatus.CompatibilityRequired, []);
             if (brandCapabilities.BrandCatalogProtocol >= 1 && !current.BrandCatalogInitialized)
@@ -54,7 +68,8 @@ public sealed class WebSyncClient(IWardrobeApiClient api, ILocalWardrobeStore lo
             }
             if (current.Outbox.Count > 0)
             {
-                receipts = await api.PushAsync(new SyncPushRequest(current.Outbox) { BrandCatalogProtocol = brandCapabilities.BrandCatalogProtocol }, cancellationToken);
+                receipts = await api.PushAsync(new SyncPushRequest(current.Outbox) { BrandCatalogProtocol = brandCapabilities.BrandCatalogProtocol,
+                    RecommendationProtocol = brandCapabilities.RecommendationProtocol }, cancellationToken);
                 LaundryReceiptValidation.EnsureCompleteGroups(current.Outbox, receipts, requireAllGroups: true);
             }
 

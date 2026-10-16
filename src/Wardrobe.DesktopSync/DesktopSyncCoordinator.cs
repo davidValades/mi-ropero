@@ -13,6 +13,7 @@ public sealed class DesktopSyncCoordinator
     private readonly RemoteChangeApplier _remoteApplier;
     private readonly TimeProvider _timeProvider;
     private int _brandProtocol;
+    private int _recommendationProtocol;
 
     public DesktopSyncCoordinator(
         WardrobeStore store,
@@ -33,6 +34,12 @@ public sealed class DesktopSyncCoordinator
         var pending = _store.GetPendingSyncOperations();
         var brandCapabilities = await _client.GetCapabilitiesAsync(cancellationToken);
         _brandProtocol = brandCapabilities.BrandCatalogProtocol;
+        _recommendationProtocol = brandCapabilities.RecommendationProtocol;
+        if (pending.Any(p => p.Operation.EntityKind == SyncEntityKind.OutfitPreference) && _recommendationProtocol < 1)
+            return new(_store.GetLocalSyncState().Cursor, pending.Count, null,
+                ["Actualiza la conexión para sincronizar las preferencias. Tus cambios siguen guardados."]);
+        if (_recommendationProtocol >= 1 && !_store.IsOutfitPreferenceCatalogInitialized)
+            _store.ApplyOutfitPreferenceCatalog(await _client.GetOutfitPreferencesAsync(cancellationToken));
         if (pending.Any(p => p.Operation.EntityKind == SyncEntityKind.Brand) && _brandProtocol < 1)
             return new(_store.GetLocalSyncState().Cursor, pending.Count, null,
                 ["La conexión necesita actualizarse para sincronizar las marcas. Tus cambios siguen guardados."]);
@@ -152,7 +159,8 @@ public sealed class DesktopSyncCoordinator
 
     private async Task<IReadOnlyList<SyncOperationReceipt>> PushBatchAsync(IReadOnlyList<SyncOperation> prepared, CancellationToken cancellationToken)
     {
-        var receipts = await _client.PushAsync(new SyncPushRequest(prepared) { BrandCatalogProtocol = _brandProtocol }, cancellationToken);
+        var receipts = await _client.PushAsync(new SyncPushRequest(prepared) { BrandCatalogProtocol = _brandProtocol,
+            RecommendationProtocol = _recommendationProtocol }, cancellationToken);
         LaundryReceiptValidation.EnsureCompleteGroups(prepared, receipts, requireAllGroups: true);
         await _store.MarkSyncAcknowledged(receipts, cancellationToken);
         var retries = new List<SyncOperation>();
@@ -169,7 +177,8 @@ public sealed class DesktopSyncCoordinator
         if (retries.Count > 0)
         {
             // One bounded retry, retaining the payload, timestamp and uploaded media.
-            var retryReceipts = await _client.PushAsync(new SyncPushRequest(retries), cancellationToken);
+            var retryReceipts = await _client.PushAsync(new SyncPushRequest(retries) { BrandCatalogProtocol = _brandProtocol,
+                RecommendationProtocol = _recommendationProtocol }, cancellationToken);
             await _store.MarkSyncAcknowledged(retryReceipts, cancellationToken);
             receipts = receipts.Where(receipt => !renewedIds.Contains(receipt.OperationId)).Concat(retryReceipts).ToArray();
         }

@@ -41,6 +41,7 @@ public sealed class ClothingItem
     }
     public SleeveLength SleeveLength { get; set; } = SleeveLength.Unknown;
     public GarmentStyleProfile StyleProfile { get; private set; } = GarmentStyleProfile.Unknown;
+    public OutfitStyleAttributes StyleAttributes { get; set; } = OutfitStyleAttributes.Unknown;
     public List<ClothingPhoto> Photos { get; } = [];
 
     public static ClothingItem Create(string id, string category)

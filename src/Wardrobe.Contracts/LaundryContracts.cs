@@ -20,4 +20,5 @@ public sealed record SyncCapabilities(int WearUndoProtocol, int OutfitLaundryPro
 {
     public int WearLookProtocol { get; init; }
     public int BrandCatalogProtocol { get; init; }
+    public int RecommendationProtocol { get; init; }
 }

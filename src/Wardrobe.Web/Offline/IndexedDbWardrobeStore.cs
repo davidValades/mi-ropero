@@ -115,7 +115,11 @@ public sealed class IndexedDbWardrobeStore : ILocalWardrobeStore, IAsyncDisposab
         IReadOnlyDictionary<Guid, WearLookProjection>? WearLookProjections = null,
         IReadOnlyDictionary<Guid, BrandSnapshot>? Brands = null,
         long BrandCatalogRevision = 0,
-        bool BrandCatalogInitialized = false)
+        bool BrandCatalogInitialized = false,
+        IReadOnlyDictionary<string, OutfitPreferenceSnapshot>? OutfitPreferences = null,
+        bool OutfitPreferencesInitialized = false,
+        long OutfitPreferenceRevision = 0,
+        IReadOnlyDictionary<string, OutfitPreferenceSnapshot>? CanonicalOutfitPreferences = null)
     {
         public static PersistedState From(LocalWardrobeState state) => new(
             state.Cursor,
@@ -126,7 +130,8 @@ public sealed class IndexedDbWardrobeStore : ILocalWardrobeStore, IAsyncDisposab
             state.FavoriteItemIds.OrderBy(id => id, StringComparer.Ordinal).ToArray(),
             state.WearHistory, state.PendingBasePayloads, state.WearVersions, state.ChangeReviews,
             state.WearLooks, state.WearLookVersions, state.WearSources, state.WearLookProjections,
-            state.Brands, state.BrandCatalogRevision, state.BrandCatalogInitialized);
+            state.Brands, state.BrandCatalogRevision, state.BrandCatalogInitialized,
+            state.OutfitPreferences, state.OutfitPreferencesInitialized, state.OutfitPreferenceRevision, state.CanonicalOutfitPreferences);
 
         public LocalWardrobeState ToLocalState(IReadOnlyList<SyncOperation> outbox) => new(
             Cursor,
@@ -147,7 +152,11 @@ public sealed class IndexedDbWardrobeStore : ILocalWardrobeStore, IAsyncDisposab
             WearLookProjections = WearLookProjections ?? new Dictionary<Guid, WearLookProjection>(),
             Brands = Brands ?? new Dictionary<Guid, BrandSnapshot>(),
             BrandCatalogRevision = BrandCatalogRevision,
-            BrandCatalogInitialized = BrandCatalogInitialized
+            BrandCatalogInitialized = BrandCatalogInitialized,
+            OutfitPreferences = OutfitPreferences ?? new Dictionary<string, OutfitPreferenceSnapshot>(StringComparer.Ordinal),
+            OutfitPreferencesInitialized = OutfitPreferencesInitialized,
+            OutfitPreferenceRevision = OutfitPreferenceRevision,
+            CanonicalOutfitPreferences = CanonicalOutfitPreferences ?? new Dictionary<string, OutfitPreferenceSnapshot>(StringComparer.Ordinal)
         };
     }
 }

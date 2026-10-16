@@ -76,10 +76,21 @@ public sealed partial class PublishedPwaOfflineTests
             await page.Locator("#garment-dialog").EvaluateAsync("e => e.scrollTop = 0");
             await Assertions.Expect(page.Locator("[data-edit-photo]")).ToHaveClassAsync(new System.Text.RegularExpressions.Regex("edit-photo-static"));
             Assert.Equal("relative", await page.Locator(".edit-photo-context").EvaluateAsync<string>("e => getComputedStyle(e).position"));
-            var contextBox = await page.Locator(".edit-photo-context").BoundingBoxAsync();
-            var shortImage = await image.BoundingBoxAsync();
-            Assert.NotNull(contextBox); Assert.NotNull(shortImage);
-            Assert.True(shortImage.Y >= contextBox.Y && shortImage.Y + shortImage.Height <= contextBox.Y + contextBox.Height + 1);
+            // Resizing can scroll the focused size field asynchronously. Read both
+            // rectangles in one layout snapshot instead of comparing different frames.
+            var contained = await page.WaitForFunctionAsync("""
+                () => {
+                    const context = document.querySelector('.edit-photo-context');
+                    const image = document.querySelector('.edit-photo-image');
+                    if (!context || !image || getComputedStyle(context).visibility !== 'visible'
+                        || getComputedStyle(image).visibility !== 'visible') return false;
+                    const box = context.getBoundingClientRect();
+                    const photo = image.getBoundingClientRect();
+                    return box.width > 0 && box.height > 0 && photo.width > 0 && photo.height > 0
+                        && photo.top >= box.top && photo.bottom <= box.bottom + 1;
+                }
+                """, null, new() { Timeout = 5000 });
+            Assert.True(await contained.JsonValueAsync<bool>());
         });
     }
 
