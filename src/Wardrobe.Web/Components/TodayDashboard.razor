@@ -7,7 +7,7 @@
     {
         <HomeQuickActions />
         <WeatherCard Display="Weather.Display" />
-        <div class="today-section-heading"><h2>Ideas para hoy</h2><a href="/crear-outfit" class="text-button"><ActionIcon Kind="create" />Crear outfit</a></div>
+        <div class="today-section-heading"><h2>Ideas para hoy</h2></div>
         <div class="strategy-filters today-occasions" role="group" aria-label="Ocasión de hoy">
             @foreach (var occasion in Enum.GetValues<OutfitOccasion>())
             { <button type="button" class="filter-chip @(_occasion == occasion ? "is-active" : "")" aria-pressed="@(_occasion == occasion ? "true" : "false")" @onclick="() => SetOccasion(occasion)">@OutfitOccasionLabels.Label(occasion)</button> }

@@ -40,6 +40,7 @@ public sealed partial class PublishedPwaOfflineTests
         {
             var widgets = page.GetByRole(AriaRole.Navigation, new() { Name = "Accesos rápidos" });
             await Assertions.Expect(widgets).ToBeVisibleAsync();
+            await Assertions.Expect(page.GetByRole(AriaRole.Link, new() { Name = "Crear outfit", Exact = true })).ToHaveCountAsync(1);
             Assert.True(await widgets.EvaluateAsync<bool>("e=>!!(e.compareDocumentPosition(document.querySelector('.today-weather'))&Node.DOCUMENT_POSITION_FOLLOWING)"));
             Assert.Equal(2, await widgets.Locator("a").CountAsync());
             await widgets.GetByRole(AriaRole.Link, new() { Name = "Tu armario" }).ClickAsync();
