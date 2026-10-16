@@ -1,0 +1,17 @@
+<section class="usage-distribution" data-category-chart aria-label="Categorías">
+    <header class="usage-chart-heading"><h2>Categorías</h2><small>@Entries.Count @(Entries.Count == 1 ? "grupo" : "grupos")</small></header>
+    @if (_ordered.Count == 0) { <p class="usage-empty">Añade tu primera prenda.</p> }
+    @foreach (var entry in _ordered.Take(4)) { <div class="usage-category-row" @key="entry.Key"><GarmentCategoryIcon Category="@entry.Key" /><UsageDistributionRow Entry="entry" Total="Total" /></div> }
+    @if (_ordered.Count > 4)
+    {
+        <details class="usage-chart-details"><summary>Ver todas las categorías</summary>
+            @foreach (var entry in _ordered.Skip(4)) { <div class="usage-category-row" @key="entry.Key"><GarmentCategoryIcon Category="@entry.Key" /><UsageDistributionRow Entry="entry" Total="Total" /></div> }
+        </details>
+    }
+</section>
+@code {
+    [Parameter] public int Total { get; set; }
+    [Parameter] public IReadOnlyList<KeyValuePair<string,int>> Entries { get; set; } = [];
+    private IReadOnlyList<KeyValuePair<string,int>> _ordered = [];
+    protected override void OnParametersSet() => _ordered = Entries.OrderByDescending(e => e.Value).ThenBy(e => e.Key, StringComparer.CurrentCulture).ToArray();
+}

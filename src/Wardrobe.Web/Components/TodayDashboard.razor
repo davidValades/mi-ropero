@@ -5,6 +5,7 @@
     else if (_loadError) { <p class="notice notice-error">No se pudo leer tu armario guardado. Vuelve a abrir Inicio.</p> }
     else if (_hasAccess)
     {
+        <HomeQuickActions />
         <WeatherCard Display="Weather.Display" />
         <div class="today-section-heading"><h2>Ideas para hoy</h2><a href="/crear-outfit" class="text-button"><ActionIcon Kind="create" />Crear outfit</a></div>
         <div class="strategy-filters today-occasions" role="group" aria-label="Ocasión de hoy">
@@ -24,7 +25,6 @@
                 { var proposal = _proposals[index]; var id = "today-idea-" + index; <TodayOutfitCard @key="proposal.Key" Proposal="proposal" Garments="Wardrobe.Local.Garments" Id="@id" OnOpen="() => OpenOutfitAsync(proposal,id)" /> }
             </div>
         }
-        <div class="today-shortcuts"><a href="/armario"><ActionIcon Kind="grid" /><strong>Tu armario</strong><small>Elige una prenda</small></a><a href="/crear-outfit"><ActionIcon Kind="create" /><strong>Crear outfit</strong><small>A tu manera</small></a></div>
         <DataQualityQueue Queue="_quality" Garments="Wardrobe.Local.Garments" OnEdit="OpenQualityGarmentAsync" />
         @if (Wardrobe.GetLaundryBasket() is { Count: > 0 } laundry)
         {

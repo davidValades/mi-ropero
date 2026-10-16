@@ -1,0 +1,40 @@
+@using System.Globalization
+<section class="usage-distribution usage-brands" aria-label="Marcas">
+    <header class="usage-chart-heading"><h2>Marcas</h2><small>@Entries.Count @(Entries.Count == 1 ? "grupo" : "grupos")</small></header>
+    @if (_ordered.Count == 0) { <p class="usage-empty">Las marcas aparecerán aquí.</p> }
+    else
+    {
+        <div class="usage-brand-overview">
+            <div class="usage-brand-ring" role="img" aria-label="Distribución de @Total prendas por marca" style="--brand-gradient:@_gradient"><span><strong>@Total</strong><small>prendas</small></span></div>
+            <div class="usage-brand-leaders">
+                @foreach (var entry in _ordered.Take(3)) { <span @key="entry.Key"><i class="usage-color-dot" style="--chart-color:@Color(entry.Key)" aria-hidden="true"></i><strong>@entry.Key</strong><small>@Percent(entry.Value)%</small></span> }
+                @if (_ordered.Count > 3) { <span><i class="usage-color-dot usage-other-dot" aria-hidden="true"></i><strong>Otras</strong><small>@Percent(_ordered.Skip(3).Sum(e => e.Value))%</small></span> }
+            </div>
+        </div>
+        <details class="usage-chart-details"><summary>Ver detalles</summary><ul class="usage-brand-list">
+            @foreach (var entry in _ordered)
+            {
+                <li @key="entry.Key" data-brand-count="@entry.Value"><span class="usage-brand-badge" aria-hidden="true">@Badge(entry.Key)</span><strong>@entry.Key</strong><span>@entry.Value <small>· @Percent(entry.Value)%</small></span></li>
+            }
+        </ul></details>
+    }
+</section>
+@code {
+    [Parameter] public int Total { get; set; }
+    [Parameter] public IReadOnlyList<KeyValuePair<string,int>> Entries { get; set; } = [];
+    private IReadOnlyList<KeyValuePair<string,int>> _ordered = [];
+    private string _gradient = "conic-gradient(#d1d2d0 0% 100%)";
+    private static readonly string[] Colors = ["#21483d", "#88a890", "#ccb88f"];
+    private int Percent(int value) => Total == 0 ? 0 : (int)Math.Round(100d * value / Total);
+    private string Color(string key) { var index = _ordered.ToList().FindIndex(e => e.Key == key); return index is >= 0 and < 3 ? Colors[index] : "#d7d9d2"; }
+    private static string Badge(string name) => name == "Sin marca" ? "?" : string.Concat(name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(s => StringInfo.GetNextTextElement(s))).ToUpperInvariant();
+    protected override void OnParametersSet()
+    {
+        _ordered = Entries.Where(e => e.Value > 0).OrderByDescending(e => e.Value).ThenBy(e => e.Key, StringComparer.CurrentCulture).ToArray();
+        var total = _ordered.Sum(e => (long)e.Value); if (total == 0) return;
+        double offset = 0; var stops = new List<string>();
+        foreach (var entry in _ordered.Take(3)) { var end = offset + 100d * entry.Value / total; stops.Add($"{Color(entry.Key)} {offset.ToString("0.####", CultureInfo.InvariantCulture)}% {end.ToString("0.####", CultureInfo.InvariantCulture)}%"); offset = end; }
+        if (_ordered.Count > 3) stops.Add($"#d7d9d2 {offset.ToString("0.####", CultureInfo.InvariantCulture)}% 100%");
+        _gradient = "conic-gradient(" + string.Join(",", stops) + ")";
+    }
+}

@@ -14,9 +14,10 @@
     @if (_summary.Visual.Total == 0) { <p class="usage-empty">Aún no hay prendas en tu armario activo.</p> }
     <div class="usage-distributions">
         <UsageColorPalette Total="_summary.Visual.Total" Entries="_colors" Swatches="_swatches" />
-        <UsageDistribution Title="Categorías" Total="_summary.Visual.Total" Entries="@_summary.Visual.Categories.ToArray()" />
-        <UsageDistribution Title="Marcas" Total="_summary.Visual.Total" Entries="@_summary.Visual.Brands.ToArray()" />
+        <UsageCategoryChart Total="_summary.Visual.Total" Entries="@_summary.Visual.Categories.ToArray()" />
+        <UsageBrandChart Total="_summary.Visual.Total" Entries="@_summary.Visual.Brands.ToArray()" />
     </div>
+    <RediscoveryWardrobe Entries="_rediscovery" Garments="Catalog.Garments" OnChoose="OnRediscover" Busy="RediscoveryBusy" Message="@RediscoveryMessage" />
     <div class="usage-lists">
         <UsageGarmentList Title="Más usadas" Section="most-used" EmptyText="Sin usos registrados." Entries="_summary.MostUsed" Garments="Catalog.Garments" />
         <UsageGarmentList Title="Prendas sin uso" Subtitle="Por redescubrir, según tu historial" Section="unused" EmptyText="@(_summary.Visual.Total == 0 ? "Aún no hay prendas." : "Todas tienen algún uso registrado.")" Entries="_unused" Garments="Catalog.Garments" />
@@ -32,6 +33,11 @@
 @code {
     [Parameter, EditorRequired] public LocalWardrobeState Catalog { get; set; } = LocalWardrobeState.Empty;
     [Parameter] public EventCallback<string> OnEdit { get; set; }
+    [Parameter] public EventCallback<string> OnRediscover { get; set; }
+    [Parameter] public bool RediscoveryBusy { get; set; }
+    [Parameter] public string? RediscoveryMessage { get; set; }
+    [Parameter] public DateTimeOffset Now { get; set; } = TimeProvider.System.GetUtcNow();
+    private IReadOnlyList<ItemUsageEntry> _rediscovery = [];
     private WardrobeUsageSummary _summary = WardrobeUsageInsights.ComputeUsageSummary([], []);
     private IReadOnlyList<DataQualityEntry> _quality = [];
     private IReadOnlyList<KeyValuePair<string, int>> _colors = [];
@@ -40,6 +46,7 @@
     private IReadOnlyList<ItemUsageEntry> _unused = [], _cost = [];
     protected override void OnParametersSet()
     {
+        _rediscovery = RediscoveryGarments.Select(Catalog, Now);
         var items = WebCatalogMapper.ToDomain(Catalog.Garments.Values, Catalog.Brands).ToArray();
         _summary = WardrobeUsageInsights.ComputeUsageSummary(items, Catalog.WearHistory.Where(w => !w.IsDeleted).Select(w => new WearEntry(w.ItemId, w.Date)));
         _quality = WardrobeUsageInsights.GetDataQualityQueue(items);

@@ -1,6 +1,8 @@
 @page "/estadisticas"
 @inject WebAuthenticationState Authentication
 @inject PwaWardrobeState Wardrobe
+@inject TodayWeatherState Weather
+@inject TimeProvider Clock
 @implements IAsyncDisposable
 
 <PageTitle>Estadísticas · Mi Ropero</PageTitle>
@@ -21,8 +23,9 @@ else
         <SyncStatusPill Status="Wardrobe.LastSyncStatus" PendingCount="@(Wardrobe.Local.Outbox.Count + Wardrobe.Local.ChangeReviews.Count)" />
     </section>
     @if (Wardrobe.LastSyncStatus is SyncStatus.Offline or SyncStatus.OfflineWithPendingChanges) { <p class="usage-context">Según tu armario guardado</p> }
-    <WardrobeUsageStatistics Catalog="Wardrobe.Local" OnEdit="OpenEditor" />
+    <WardrobeUsageStatistics Catalog="Wardrobe.Local" Now="Clock.GetUtcNow()" OnEdit="OpenEditor" OnRediscover="OpenRediscoveryAsync" RediscoveryBusy="_preparing" RediscoveryMessage="@_notice" />
     <GarmentDetailsModal Garment="_selected" IsOpen="@(_selected is not null)" StartEditing="true" ReturnFocusId="quality-next" OnClose="CloseEditor" OnGarmentSaved="GarmentSaved" />
+    @if (_session is not null && HasAccess) { <TodayOutfitModal Session="_session" ReturnFocusId="@_returnFocus" OnClosed="CloseOutfit" OnSaved="OutfitSaved" OnWearChanged="RefreshUsage" /> }
     </section>
 }
 @code {
@@ -30,6 +33,10 @@ else
     private AuthenticationAvailability _availability;
     private bool _loading = true, _error, _disposed;
     private GarmentSnapshot? _selected;
+    private OutfitEditorSession? _session;
+    private string? _returnFocus, _notice;
+    private bool _preparing;
+    private long _generation;
     private bool HasAccess => _availability == AuthenticationAvailability.Authenticated && Wardrobe.Local.IsOfflineEligible && Wardrobe.LastSyncStatus != SyncStatus.AuthenticationRequired;
     protected override async Task OnInitializedAsync()
     {
@@ -49,11 +56,38 @@ else
     }
     private async void Changed()
     {
-        try { if (!_disposed) await InvokeAsync(() => { if (!HasAccess) _selected = null; StateHasChanged(); }); }
+        try { if (!_disposed) await InvokeAsync(() => { ++_generation; if (!HasAccess) { _selected = null; _session = null; } else _session?.Refresh(Wardrobe.Local); StateHasChanged(); }); }
         catch (Exception error) { if (!_disposed) await DispatchExceptionAsync(error); }
     }
-    private void OpenEditor(string id) => _selected = Wardrobe.FindGarmentSnapshot(id) is { Availability: not Availability.Retired } garment ? garment : null;
+    private void OpenEditor(string id)
+    {
+        if (_session is not null) return;
+        ++_generation;
+        _notice = null;
+        _selected = Wardrobe.FindGarmentSnapshot(id) is { Availability: not Availability.Retired } garment ? garment : null;
+    }
     private void CloseEditor() => _selected = null;
     private void GarmentSaved(GarmentSnapshot garment) => _selected = garment;
+    private async Task OpenRediscoveryAsync(string id)
+    {
+        if (_preparing || _session is not null || _selected is not null || !HasAccess) return;
+        var generation = ++_generation; var catalog = Wardrobe.Local;
+        _preparing = true; _notice = null; _returnFocus = "rediscover-" + id;
+        try
+        {
+            var session = await OutfitEditorSession.CreateAsync(catalog, id, Clock, _lifetime.Token);
+            var climate = await Weather.ReadClimateForOutfitAsync(_lifetime.Token);
+            await session.SuggestInitialWeatherLayersAsync(climate, _lifetime.Token,
+                () => !_disposed && HasAccess && _selected is null && generation == _generation && ReferenceEquals(catalog, Wardrobe.Local));
+            if (!_disposed && HasAccess && _selected is null && generation == _generation && ReferenceEquals(catalog, Wardrobe.Local)) _session = session;
+            else if (!_disposed && HasAccess && _selected is null) _notice = "Tu armario ha cambiado. Vuelve a elegir la prenda.";
+        }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+        catch (ArgumentException) { if (!_disposed) _notice = "Esta prenda ya no está disponible. Elige otra."; }
+        finally { if (!_disposed) _preparing = false; }
+    }
+    private void CloseOutfit() => _session = null;
+    private void OutfitSaved(OutfitSnapshot _) => _notice = "Outfit guardado.";
+    private void RefreshUsage() => StateHasChanged();
     public ValueTask DisposeAsync() { _disposed = true; Wardrobe.Changed -= Changed; _lifetime.Cancel(); _lifetime.Dispose(); return ValueTask.CompletedTask; }
 }

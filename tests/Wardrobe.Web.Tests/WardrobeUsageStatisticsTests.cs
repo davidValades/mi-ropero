@@ -21,6 +21,68 @@ namespace Wardrobe.Web.Tests;
 public sealed class WardrobeUsageStatisticsTests
 {
     [Fact]
+    public async Task CompactPaletteStartsWithOnlyChartAndExpandsItsContext()
+    {
+        var html = await Render("Components.UsageColorPalette", Catalog(), parameters: new() {
+            ["Total"] = 4, ["Entries"] = new KeyValuePair<string,int>[] { new("Azul", 3), new("Sin color", 1) } });
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
+        var page = await browser.NewPageAsync(); await page.SetContentAsync(html);
+        await page.AddStyleTagAsync(new() { Content = await File.ReadAllTextAsync(Path.Combine(Root(), "src/Wardrobe.Web/wwwroot/css/app.css")) });
+        await Assertions.Expect(page.Locator(".usage-palette")).ToBeVisibleAsync();
+        await Assertions.Expect(page.Locator(".usage-palette-legend")).ToBeHiddenAsync();
+        await page.GetByText("Ver detalles", new() { Exact = true }).ClickAsync();
+        await Assertions.Expect(page.Locator(".usage-palette-legend")).ToBeVisibleAsync();
+        await Assertions.Expect(page.Locator(".usage-palette-legend")).ToContainTextAsync("75%");
+        await Assertions.Expect(page.Locator(".usage-palette-legend")).ToContainTextAsync("Sin color");
+    }
+
+    [Fact]
+    public async Task BrandRingKeepsAllCountsAndUsesLocalFallbackBadges()
+    {
+        var html = await Render("Components.UsageBrandChart", Catalog(), parameters: new() {
+            ["Total"] = 21, ["Entries"] = Enumerable.Range(1, 6).Select(n => new KeyValuePair<string,int>($"Marca {n}", n)).ToArray() });
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
+        var page = await browser.NewPageAsync(); await page.SetContentAsync(html);
+        await page.AddStyleTagAsync(new() { Content = await File.ReadAllTextAsync(Path.Combine(Root(), "src/Wardrobe.Web/wwwroot/css/app.css")) });
+        Assert.Equal(21, await page.Locator("[data-brand-count]").EvaluateAllAsync<int>("es=>es.reduce((n,e)=>n+Number(e.dataset.brandCount),0)"));
+        await Assertions.Expect(page.Locator(".usage-brand-ring")).ToBeVisibleAsync();
+        var gradient = await page.Locator(".usage-brand-ring").EvaluateAsync<string>("e=>getComputedStyle(e).backgroundImage");
+        Assert.Contains("28.5714%", gradient); // Largest brand: 6 of 21 garments.
+        Assert.Contains("71.4286%", gradient); // Top three brands: 15 of 21; the rest remain in Other.
+        Assert.Equal(0, await page.Locator("img[src^='http']").CountAsync());
+        Assert.Equal(6, await page.Locator(".usage-brand-badge").CountAsync());
+        await page.GetByText("Ver detalles", new() { Exact = true }).ClickAsync();
+        await Assertions.Expect(page.Locator("[data-brand-count='1']")).ToBeVisibleAsync();
+    }
+
+    [Fact]
+    public async Task CategoryChartUsesGarmentIconsAndRetainsCounts()
+    {
+        var html = await Render("Components.WardrobeUsageStatistics", Catalog());
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
+        var page = await browser.NewPageAsync(); await page.SetContentAsync(html);
+        var chart = page.Locator("[data-category-chart]");
+        await Assertions.Expect(chart).ToBeVisibleAsync();
+        Assert.Equal(3, await chart.Locator(".usage-category-icon svg").EvaluateAllAsync<int>("es=>new Set(es.map(e=>e.innerHTML)).size"));
+        Assert.Equal(4, await chart.Locator("meter").EvaluateAllAsync<int>("es=>es.reduce((n,e)=>n+Number(e.value),0)"));
+    }
+
+    [Fact]
+    public async Task HomeQuickActionsOfferTwoDirectDestinations()
+    {
+        var html = await Render("Components.HomeQuickActions", Catalog());
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
+        var page = await browser.NewPageAsync(); await page.SetContentAsync(html);
+        await Assertions.Expect(page.GetByRole(AriaRole.Link, new() { Name = "Tu armario" })).ToHaveAttributeAsync("href", "/armario");
+        await Assertions.Expect(page.GetByRole(AriaRole.Link, new() { Name = "Crear outfit" })).ToHaveAttributeAsync("href", "/crear-outfit");
+        Assert.Equal(2, await page.Locator("a svg").CountAsync());
+    }
+
+    [Fact]
     public async Task CompletionSummaryUpdatesOptionalDraftFieldsWithoutSavingThem()
     {
         var source = Catalog().Garments["W001"] with { Brand = null, Size = null, PrimaryColor = ColorFamily.Unknown, Colors = null, SecondaryColors = null, Materials = null, StyleProfile = GarmentStyleProfile.Unknown, Season = null, Uses = null, Condition = Condition.Unknown, Price = null, PurchaseYear = null };
@@ -105,7 +167,8 @@ public sealed class WardrobeUsageStatisticsTests
         Assert.Contains("75% de prendas con uso registrado", html);
         Assert.Contains("usage-color-dot", html);
         Assert.Contains("Camisa · 2", html); Assert.Contains("Chino · 1", html); Assert.Contains("Zapatillas · 1", html);
-        Assert.Contains("Sin color · 1", html); Assert.Contains("Sin marca · 1", html); Assert.Contains("Marca local · 1", html);
+        Assert.Contains("Sin color", html); Assert.Contains("Sin marca", html); Assert.Contains("Marca local", html);
+        Assert.Contains("data-brand-count=\"1\"", html);
         Assert.DoesNotContain("Marca retirada", html); Assert.DoesNotContain("Marca borrada", html);
         Assert.DoesNotContain("data-usage-item=\"retired\"", html); Assert.DoesNotContain("data-usage-item=\"deleted\"", html);
         Assert.Contains("2 usos registrados", html); Assert.Contains("20,00", html);
@@ -185,7 +248,7 @@ public sealed class WardrobeUsageStatisticsTests
             await state.RecordWearTodayAsync("unused", true, default);
             Assert.Equal(2, state.Local.Outbox.Count);
         });
-        Assert.Contains("Pendiente local · 1", html); Assert.Contains("60,00 € por uso", html);
+        Assert.Contains("Pendiente local", html); Assert.Contains("data-brand-count=\"1\"", html); Assert.Contains("60,00 € por uso", html);
         Assert.DoesNotContain("Sin usos registrados</span>", html);
         Assert.Contains("4 prendas", html);
     }
@@ -250,8 +313,11 @@ public sealed class WardrobeUsageStatisticsTests
             Assert.Equal(0, await page.Locator("img").CountAsync());
             Assert.True(await page.Locator(".garment-image-placeholder").CountAsync() > 0);
             if (large) await page.EvaluateAsync("document.documentElement.style.fontSize='200%'");
+            await page.EvaluateAsync("window.scrollTo(0,0)");
+            await page.ScreenshotAsync(new() { Path = Path.Combine(screenshots, $"statistics-redesign-{width}-{large}.png"), FullPage = true });
+            await page.ScreenshotAsync(new() { Path = Path.Combine(screenshots, $"statistics-viewport-{width}-{large}.png") });
             Assert.True(await page.EvaluateAsync<bool>("document.documentElement.scrollWidth<=innerWidth"),
-                await page.EvaluateAsync<string>("JSON.stringify([...document.querySelectorAll('body *')].filter(e => e.getBoundingClientRect().right > innerWidth + 1).map(e => ({tag:e.tagName,cls:e.className,right:e.getBoundingClientRect().right})).slice(0,15))"));
+                await page.EvaluateAsync<string>("JSON.stringify({width:innerWidth,scroll:document.documentElement.scrollWidth,elements:[...document.querySelectorAll('body *')].filter(e=>e.getBoundingClientRect().right>innerWidth||e.scrollWidth>e.clientWidth+1).map(e=>({tag:e.tagName,cls:e.className,right:e.getBoundingClientRect().right,scroll:e.scrollWidth,width:e.clientWidth})).slice(0,20)})"));
             Assert.Equal(3, await page.Locator("[data-usage-section='unused'] .usage-row:visible").CountAsync());
             var more = page.Locator("[data-usage-section='unused'] summary");
             Assert.True(await more.EvaluateAsync<bool>("e=>e.getBoundingClientRect().height>=44"));
@@ -345,8 +411,8 @@ public sealed class WardrobeUsageStatisticsTests
         Assert.NotNull(blue); Assert.NotNull(unknown);
         Assert.InRange(blue.Width / unknown.Width, 2.95f, 3.05f);
         await page.Keyboard.PressAsync("Tab"); await page.Keyboard.PressAsync("Enter");
-        Assert.True(await page.Locator(".usage-palette-color p").First.IsVisibleAsync());
-        Assert.Contains("75%", await page.Locator(".usage-palette-color p").First.InnerTextAsync());
+        Assert.True(await page.Locator(".usage-palette-legend").IsVisibleAsync());
+        Assert.Contains("75%", await page.Locator(".usage-palette-color").First.InnerTextAsync());
     }
 
     private static string[] Rows(string html, string id) => Regex.Matches(html, $"<li[^>]*data-usage-item=\"{id}\".*?</li>", RegexOptions.Singleline).Select(m => m.Value).ToArray();

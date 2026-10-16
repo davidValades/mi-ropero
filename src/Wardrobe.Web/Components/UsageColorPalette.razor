@@ -1,5 +1,5 @@
 <section class="usage-distribution usage-palette-panel" aria-label="Colores">
-    <header class="usage-chart-heading"><div><p class="eyebrow">Tu identidad</p><h2>Tu paleta</h2></div><small>@Entries.Count grupos</small></header>
+    <header class="usage-chart-heading"><div><p class="eyebrow">Tu identidad</p><h2>Tu paleta</h2></div><small>@Entries.Count @(Entries.Count == 1 ? "grupo" : "grupos")</small></header>
     @if (Entries.Count == 0) { <p class="usage-empty">Añade prendas para descubrir tu paleta.</p> }
     else
     {
@@ -9,15 +9,17 @@
                 <span @key="entry.Key" data-palette-count="@entry.Value" data-palette-label="@entry.Key" style="--palette-weight:@entry.Value;--chart-color:@Color(entry.Key)" title="@($"{entry.Key}: {entry.Value} prendas")" aria-hidden="true"></span>
             }
         </div>
+        <details class="usage-chart-details" data-palette-details><summary>Ver detalles</summary>
         <div class="usage-palette-legend">
             @foreach (var entry in _ordered)
             {
-                <details class="usage-palette-color" @key="entry.Key">
-                    <summary><i class="usage-color-dot" style="--chart-color:@Color(entry.Key)" aria-hidden="true"></i><span>@entry.Key</span><strong>@entry.Value</strong></summary>
-                    <p>@entry.Key · @entry.Value — @(Total == 0 ? 0 : (int)Math.Round(100d * entry.Value / Total))% de tu armario</p>
-                </details>
+                <div class="usage-palette-color" @key="entry.Key">
+                    <i class="usage-color-dot" style="--chart-color:@Color(entry.Key)" aria-hidden="true"></i><span>@entry.Key</span>
+                    <strong>@entry.Value <small>· @(Total == 0 ? 0 : (int)Math.Round(100d * entry.Value / Total))%</small></strong>
+                </div>
             }
         </div>
+        </details>
     }
 </section>
 @code {

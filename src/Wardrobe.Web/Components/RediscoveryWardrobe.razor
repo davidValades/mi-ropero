@@ -1,0 +1,30 @@
+<section class="rediscovery-panel usage-garment-list" aria-labelledby="rediscovery-title" data-rediscovery>
+    <header class="usage-chart-heading"><div><p class="eyebrow">Dale otra vuelta</p><h2 id="rediscovery-title" tabindex="-1">Redescubre tu ropa</h2></div><ActionIcon Kind="refresh" /></header>
+    <p class="usage-list-subtitle">Tus prendas disponibles con menos usos registrados.</p>
+    @if (Entries.Count == 0) { <p class="usage-empty">No hay prendas disponibles para combinar ahora.</p> }
+    else
+    {
+        <ul class="rediscovery-cards">
+            @foreach (var entry in Entries)
+            {
+                if (Garments.TryGetValue(entry.ItemId, out var garment))
+                {
+                    <li class="usage-row" @key="entry.ItemId" data-rediscovery-item="@entry.ItemId">
+                        <span class="usage-photo"><StudioPhoto Photo="@garment.Photos.FirstOrDefault(p => p.Role == PhotoRole.Front)" Alt="@(garment.Model ?? garment.Category)" /></span>
+                        <span class="usage-row-copy"><strong>@(garment.Model ?? garment.Category)</strong><span>@(entry.Stats.Count == 0 ? "Sin usos registrados" : entry.Stats.Count == 1 ? "1 uso registrado" : $"{entry.Stats.Count} usos registrados")</span></span>
+                        <button id="@("rediscover-" + entry.ItemId)" class="button button-quiet rediscovery-action" disabled="@Busy" @onclick="() => OnChoose.InvokeAsync(entry.ItemId)"><ActionIcon Kind="outfits" />Crear conjunto</button>
+                    </li>
+                }
+            }
+        </ul>
+    }
+    @if (Busy) { <p class="notice" role="status">Buscando prendas que combinen…</p> }
+    @if (Message is not null) { <p class="notice" role="status">@Message</p> }
+</section>
+@code {
+    [Parameter] public IReadOnlyList<ItemUsageEntry> Entries { get; set; } = [];
+    [Parameter] public IReadOnlyDictionary<string, GarmentSnapshot> Garments { get; set; } = new Dictionary<string, GarmentSnapshot>();
+    [Parameter] public EventCallback<string> OnChoose { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public string? Message { get; set; }
+}
