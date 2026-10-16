@@ -148,6 +148,8 @@ public sealed class OutfitProposalSearchTests(ITestOutputHelper output)
         Assert.Equal("S", draft.Selected(OutfitSlot.Footwear)!.Id);
         Assert.Equal(anchor.Id, draft.Selected(OutfitSlot.Base)!.Id);
         Assert.True(Search(anchor, items, intent, fixedItems: draft.Build().Items.ToArray()).Available);
+        Assert.Equal(0, method.Invoke(draft, new object?[] { intent }));
+        draft.RestartAlternatives();
         Assert.Equal(1, method.Invoke(draft, new object?[] { intent }));
         Assert.Equal("P1", draft.Selected(OutfitSlot.Bottoms)!.Id);
     }

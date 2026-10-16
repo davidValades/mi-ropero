@@ -10,7 +10,8 @@ else if (_availability != AuthenticationAvailability.Authenticated) { <section c
 else
 {
     <section class="page-heading"><div><p class="eyebrow">Crear outfit</p><h1>Empieza por una prenda.</h1></div><SyncStatusPill Status="Wardrobe.LastSyncStatus" PendingCount="Wardrobe.Local.Outbox.Count" /></section>
-    @if (_session is null)
+    @if (_creating) { <LoadingSkeleton Layout="creator" Label="Buscando prendas que combinen…" /> }
+    else if (_session is null)
     { <CatalogBrowser Garments="Wardrobe.DisplayGarments" AvailableOnly="true" IdPrefix="base" OnSelect="SelectBase" /> }
     else
     {
@@ -20,6 +21,9 @@ else
 }
 @code {
     private bool _loading = true;
+    private bool _creating, _disposed;
+    private readonly CancellationTokenSource _lifetime = new();
+    private long _creation;
     private AuthenticationAvailability _availability;
     private OutfitEditorSession? _session;
     private OutfitEditor? _editor;
@@ -30,10 +34,23 @@ else
     }
     private async Task SelectBase(GarmentSnapshot garment)
     {
-        var session=_session=OutfitEditorSession.Create(Wardrobe.Local,garment.Id,Clock);
-        var climate=await Weather.ReadClimateForOutfitAsync(CancellationToken.None);
-        if (ReferenceEquals(_session,session)) session.SuggestInitialWeatherLayers(climate);
+        if (_creating) return;
+        var generation = ++_creation;
+        var catalog = Wardrobe.Local;
+        _creating = true;
+        try
+        {
+            var session = await OutfitEditorSession.CreateAsync(catalog, garment.Id, Clock, _lifetime.Token);
+            if (_disposed || generation != _creation || !ReferenceEquals(catalog, Wardrobe.Local)) return;
+            _session = session;
+            var climate = await Weather.ReadClimateForOutfitAsync(_lifetime.Token);
+            if (!_disposed && ReferenceEquals(_session, session))
+                await session.SuggestInitialWeatherLayersAsync(climate, _lifetime.Token,
+                    () => !_disposed && ReferenceEquals(_session, session) && ReferenceEquals(catalog, Wardrobe.Local));
+        }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+        finally { if (generation == _creation) _creating = false; }
     }
     private async Task ChangeBaseAsync() { if (_editor is null || await _editor.RequestLeaveAsync()) _session = null; }
-    public void Dispose() => _session=null;
+    public void Dispose() { _disposed = true; _lifetime.Cancel(); _lifetime.Dispose(); _session = null; }
 }

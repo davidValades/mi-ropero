@@ -19,10 +19,16 @@ public class StyledOutfitTests
             Item("S", "Zapatillas", ColorFamily.Cream), Item("P", "Chino", ColorFamily.White),
             Item("J", "Chaqueta", ColorFamily.White), Item("F", "Zapatos", ColorFamily.White)], includeSwimwear: true);
         Assert.Equal(3, proposals.Count);
-        Assert.All(proposals, proposal =>
+        var balanced = proposals.Single(p => p.Intent == PaletteIntent.Balanced);
+        Assert.True(balanced.StyleAvailable);
+        Assert.True(balanced.Outfit.IsComplete);
+        Assert.Equal(new[] { "B", "S", "T" }, balanced.Outfit.Items.Select(item => item.Id).Order());
+        Assert.All(proposals.Where(p => p.Intent != PaletteIntent.Balanced), proposal =>
         {
-            Assert.True(proposal.Outfit.IsComplete);
-            Assert.Equal(new[] { "B", "S", "T" }, proposal.Outfit.Items.Select(item => item.Id).Order());
+            // White/cream companions cannot be relabelled tonal or contrast.
+            Assert.False(proposal.StyleAvailable);
+            Assert.Contains(proposal.Outfit.Items, item => item.Id == "B");
+            Assert.DoesNotContain(proposal.Outfit.Items, item => item.Id is "P" or "J" or "F");
         });
     }
 

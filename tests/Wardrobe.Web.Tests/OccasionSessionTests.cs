@@ -102,6 +102,8 @@ public sealed class OccasionSessionTests
         Assert.Equal(1, session.ChangeUnlocked());
         Assert.Equal(intent, session.ActiveStyle);
         Assert.Equal(new[] { "W001", "W003", "W009" }, session.IntendedIds.Order());
+        Assert.Equal(0, session.ChangeUnlocked());
+        session.RestartRecommendationAlternatives();
         Assert.Equal(1, session.ChangeUnlocked());
         Assert.Equal(intent, session.ActiveStyle);
         Assert.Equal(new[] { "W001", "W002", "W003" }, session.IntendedIds.Order());

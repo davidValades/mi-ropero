@@ -71,6 +71,8 @@ public sealed class SelectiveVariationTests
         Assert.True(session.Composer.IsLocked(OutfitSlot.Base));
         Assert.False(session.Composer.IsLocked(OutfitSlot.Footwear));
         Assert.Equal(new[] { OutfitSlot.Bottoms }, Read<IReadOnlyCollection<OutfitSlot>>(session, "LastChangedSlots"));
+        Assert.Equal(0, Call(session, "ChangeSelected"));
+        session.RestartRecommendationAlternatives();
         Assert.Equal(1, Call(session, "ChangeSelected"));
         Assert.Equal("W002", session.Composer.Selected(OutfitSlot.Bottoms)!.Id);
     }

@@ -130,6 +130,9 @@ public sealed class TodayOutfitServiceTests
         var catalog = WebFixtures.EditingWardrobe();
         var garments = catalog.Garments.ToDictionary();
         foreach (var id in new[] {"W002","W003","W004"}) garments[id] = garments[id] with {PrimaryColor=ColorFamily.White};
+        // The replacement reference keeps an actually Balanced palette; an all-white
+        // look belongs to the Related mode in the shared color table.
+        garments["W004"] = garments["W004"] with { PrimaryColor = ColorFamily.Green };
         garments["P2"] = garments["W002"] with {Id="P2"};
         garments["S2"] = garments["W003"] with {Id="S2"};
         catalog = catalog with {Garments=garments};

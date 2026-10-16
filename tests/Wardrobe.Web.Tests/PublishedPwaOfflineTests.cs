@@ -167,7 +167,7 @@ public sealed partial class PublishedPwaOfflineTests
             await page.Locator("#garment-W002").ClickAsync();
             var dialog = page.GetByRole(AriaRole.Dialog);
             await dialog.GetByRole(AriaRole.Tab, new() { Name = "Conjunto", Exact = true }).ClickAsync();
-            Assert.Equal(1, await dialog.Locator("[data-outfit-preview]").CountAsync());
+            await Assertions.Expect(dialog.Locator("[data-outfit-preview]")).ToHaveCountAsync(1);
             await dialog.GetByRole(AriaRole.Button, new() { Name = "Añadir abrigo opcional" }).ClickAsync();
             await dialog.GetByRole(AriaRole.Button, new() { Name = "Todas las armonías", Exact = true }).ClickAsync();
             await dialog.Locator("#modal-candidate-Outerwear-W006").ClickAsync();
@@ -216,7 +216,7 @@ public sealed partial class PublishedPwaOfflineTests
             await page.GotoAsync(host.Url + "/crear-outfit");
             await page.GetByRole(AriaRole.Button, new() { Name = "Ver todo", Exact = true }).ClickAsync();
             await page.Locator("#base-W002").ClickAsync();
-            Assert.Equal(1, await page.Locator("[data-outfit-preview]").CountAsync());
+            await Assertions.Expect(page.Locator("[data-outfit-preview]")).ToHaveCountAsync(1);
             Assert.Equal("W002", await page.Locator("[data-slot='Bottoms']").GetAttributeAsync("data-garment-id"));
             await CompleteSlot(page, "creator", "Tops", "W005", "Cambiar parte de arriba");
             // Manual choice is retained; the selector describes the NEXT variation, not this outfit.
@@ -807,7 +807,7 @@ public sealed partial class PublishedPwaOfflineTests
         await page.GotoAsync(host.Url + "/crear-outfit");
         await page.GetByRole(AriaRole.Button, new() { Name = "Ver todo", Exact = true }).ClickAsync();
         await page.GetByRole(AriaRole.Button, new() { Name = "Prueba Camisa verde" }).First.ClickAsync();
-        Assert.Equal(1, await page.Locator("[data-outfit-preview]").CountAsync());
+        await Assertions.Expect(page.Locator("[data-outfit-preview]")).ToHaveCountAsync(1);
         await CompleteSlot(page, "creator", "Bottoms", "W002", "Cambiar pantalón");
         await CompleteSlot(page, "creator", "Footwear", "W003", "Cambiar calzado");
 

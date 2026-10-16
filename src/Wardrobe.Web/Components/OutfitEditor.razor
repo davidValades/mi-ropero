@@ -6,7 +6,7 @@
 <div class="outfit-editor" id="@(IdPrefix + "-editor")" tabindex="-1">
     <DiscardChangesGuard @ref="_guard" HasChanges="@_session.IsDirty" />
     @if (AllowWearToday)
-    { <OutfitWearAction ItemIds="_session.IntendedIds" IdPrefix="@(IdPrefix + "-wear")" QuickRecord="true" Disabled="_saving" OnBusyChanged="WearBusyChanged" OnRecorded="Recorded" OnChanged="OnWearChanged" /> }
+    { <OutfitWearAction ItemIds="_session.IntendedIds" IdPrefix="@(IdPrefix + "-wear")" QuickRecord="true" Disabled="@(_saving || _searching)" OnBusyChanged="WearBusyChanged" OnRecorded="Recorded" OnChanged="OnWearChanged" /> }
     @if (!_session.CanEdit) { <p class="notice notice-error">@string.Join(" ", _session.Issues)</p><a class="button button-primary" href="/crear-outfit">Crear otro conjunto</a> }
     else if (_session.RequiresBaseRepair)
     {
@@ -91,13 +91,15 @@
         <div class="editor-combination-bar" role="group" aria-label="Cambiar combinación">
             <div class="editor-combination-controls">
                 <OutfitModeSelector IdPrefix="@IdPrefix" Value="_session.VariationStyle" ValueChanged="PrepareMode" Disabled="@_saving" />
-                <button type="button" class="button button-primary" data-change-selected disabled="@(_saving || _session.ChangeSlots.Count == 0)" @onclick="Shuffle">@ChangeLabel</button>
+                <button type="button" id="@(IdPrefix + "-change-selected")" class="button button-primary" data-change-selected disabled="@(_saving || _session.ChangeSlots.Count == 0)" @onclick="Shuffle">@ChangeLabel</button>
             </div>
             <div class="editor-combination-tools">
                 <button type="button" class="text-button" disabled="@(_saving || composer.ActiveSlots.All(slot => !_session.CanSelectChange(slot)))" @onclick="SelectAll">@(_session.ChangeSlots.Count > 0 && composer.ActiveSlots.Where(_session.CanSelectChange).All(_session.ChangeSlots.Contains) ? "Desmarcar todas" : "Seleccionar todas")</button>
                 <button type="button" class="text-button" disabled="@(_saving || !_session.CanUndoVariation)" @onclick="Undo">Deshacer</button>
             </div>
             @if (_message is not null) { <p class="notice @(_error ? "notice-error" : "notice-success")" role="status">@_message</p> }
+            @if (_session.RecommendationAlternativesExhausted)
+            { <button type="button" class="text-button" disabled="@Busy" @onclick="RestartAlternatives">Volver a ver combinaciones</button> }
         </div>
         </fieldset>
     }
@@ -119,7 +121,9 @@
     private string? _message;
     private string? _pendingFocus;
     private bool _error, _saving, _changed, _wearBusy;
-    private bool Busy => _saving || _wearBusy;
+    private bool _searching;
+    private CancellationTokenSource? _variationSearch;
+    private bool Busy => _saving || _wearBusy || _searching;
     private IReadOnlyList<GarmentSnapshot> RepairCandidates => Wardrobe.Local.Garments.Values.Where(g => _session.RequiredRepairGroup is null || OutfitSlots.Resolve(g.Category) == _session.RequiredRepairGroup).ToArray();
     protected override void OnParametersSet() { if (!Busy && !ReferenceEquals(_input, Session)) { _input = Session; _session = Session; _editing = null; _message = null; _changed = false; } }
     [Parameter] public bool AutoFocus { get; set; } = true;
@@ -136,6 +140,8 @@
     }
     public async ValueTask DisposeAsync()
     {
+        _variationSearch?.Cancel();
+        _variationSearch?.Dispose();
         try
         {
             await Javascript.InvokeVoidAsync("wardrobeUi.releaseOutfitAvailability", IdPrefix + "-editor");
@@ -175,7 +181,7 @@
         else _session.SelectAllChanges();
         _message = null;
     }
-    private string ChangeLabel => _session.ChangeSlots.Count switch
+    private string ChangeLabel => _searching ? "Buscando combinación…" : _session.ChangeSlots.Count switch
     {
         0 => "Elige qué cambiar",
         1 => "Cambiar solo " + OutfitPiecePicker.Label(_session.ChangeSlots.Single()).ToLowerInvariant(),
@@ -188,13 +194,45 @@
     private void Edit(OutfitSlot slot) { if (Busy) return; _editing = slot; _message = null; _pendingFocus = IdPrefix + "-picker"; }
     private void ClosePicker() { if (Busy) return; if (_editing is { } slot) _pendingFocus = $"{IdPrefix}-piece-{OutfitPiecePicker.Key(slot)}"; _editing = null; }
     private void Choose(OutfitSlot slot, string? id) { if (Busy) return; _session.Choose(slot, id); _editing = null; _message = null; _pendingFocus = $"{IdPrefix}-piece-{OutfitPiecePicker.Key(slot)}"; }
-    private void Shuffle()
+    private void RestartAlternatives()
+    {
+        if (Busy) return;
+        _session.RestartRecommendationAlternatives();
+        _message = null;
+    }
+    private async Task Shuffle()
     {
         if (Busy) return;
         _editing = null; _error = false;
-        _message = _session.ChangeSelected() == 0
-            ? $"No hay otra combinación disponible dentro de {OutfitPiecePicker.StyleLabel(_session.VariationStyle)}. Prueba otro modo o marca otra prenda; las demás siguen fijas."
-            : "Cambio aplicado. Las prendas sin marcar se han conservado.";
+        _variationSearch?.Dispose();
+        using var search = new CancellationTokenSource();
+        _variationSearch = search;
+        _searching = true;
+        _message = null;
+        var catalog = Wardrobe.Local;
+        var session = _session;
+        try
+        {
+            var changed = await session.ChangeSelectedAsync(search.Token,
+                () => ReferenceEquals(catalog, Wardrobe.Local) && ReferenceEquals(session, _session));
+            if (!ReferenceEquals(catalog, Wardrobe.Local) || !ReferenceEquals(session, _session))
+            {
+                _session.Refresh(Wardrobe.Local);
+                _message = "Tu armario ha cambiado. Revisa la selección antes de volver a buscar.";
+                return;
+            }
+            _message = changed > 0 ? "Cambio aplicado. Las prendas sin marcar se han conservado." +
+                (_session.RecommendationSearchIsPartial ? " Búsqueda parcial." : "")
+                : _session.RecommendationSearchIsPartial ? "La búsqueda no se ha completado. Prueba a cambiar menos prendas."
+                : $"No hay otra combinación disponible dentro de {OutfitPiecePicker.StyleLabel(_session.VariationStyle)}. Prueba otro modo o marca otra prenda; las demás siguen fijas.";
+        }
+        catch (OperationCanceledException) when (search.IsCancellationRequested) { }
+        finally
+        {
+            _searching = false;
+            if (!search.IsCancellationRequested && ReferenceEquals(session, _session)) _pendingFocus = IdPrefix + "-change-selected";
+            if (ReferenceEquals(_variationSearch, search)) _variationSearch = null;
+        }
     }
     private void Undo()
     {

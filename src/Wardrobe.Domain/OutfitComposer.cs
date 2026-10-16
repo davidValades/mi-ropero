@@ -1,7 +1,7 @@
 namespace Wardrobe.Domain;
 
 /// <summary>A local outfit draft. Nothing is persisted until the user saves a favorite.</summary>
-public sealed class OutfitComposer
+public sealed partial class OutfitComposer
 {
     public static IReadOnlyList<OutfitSlot> Slots { get; } =
         [OutfitSlot.Base, OutfitSlot.MidLayer, OutfitSlot.Bottoms, OutfitSlot.Footwear, OutfitSlot.Outerwear];
@@ -25,9 +25,14 @@ public sealed class OutfitComposer
         ? OutfitStyleRules.Assess(Occasion, anchor, _selected.Values.ToArray())
         : new(false, true, 0, "Elige una prenda base.");
 
-    public OutfitComposer(IReadOnlyCollection<ClothingItem> wardrobe, string? anchorId, OutfitOccasion? occasion = null, TimeProvider? clock = null)
+    public OutfitComposer(IReadOnlyCollection<ClothingItem> wardrobe, string? anchorId, OutfitOccasion? occasion, TimeProvider? clock)
+        : this(wardrobe, anchorId, occasion, clock, null) { }
+
+    public OutfitComposer(IReadOnlyCollection<ClothingItem> wardrobe, string? anchorId, OutfitOccasion? occasion = null, TimeProvider? clock = null,
+        RecommendationContext? recommendationContext = null, bool populateRecommendations = true)
     {
         _clock = clock ?? TimeProvider.System;
+        _recommendationContext = recommendationContext;
         _sourceWardrobe = wardrobe;
         wardrobe = LaundryPolicy.Project(wardrobe, _clock.GetUtcNow());
         _wardrobe = wardrobe;
@@ -42,7 +47,10 @@ public sealed class OutfitComposer
         _referenceId = anchor.Id;
         var group = OutfitSlots.Resolve(anchor.Category);
         _selected[group] = anchor; _locked.Add(group);
-        ApplySearch(OutfitProposalSearch.Find(anchor, wardrobe, Occasion, null));
+        if (!populateRecommendations) return;
+        var initial = RecommendationSearch.Find(new(anchor, wardrobe, new(Occasion, null, anchor.Id), CurrentRecommendationContext,
+            [anchor.Id], [], new HashSet<string>(), false, false));
+        if ((initial.Candidates.FirstOrDefault() ?? initial.PartialOutfit) is { } proposal) ApplySearch(proposal);
     }
 
     public ClothingItem? Selected(OutfitSlot group) => _selected.GetValueOrDefault(group);
@@ -50,6 +58,7 @@ public sealed class OutfitComposer
 
     public int RefreshWardrobe(IReadOnlyCollection<ClothingItem> wardrobe)
     {
+        _recommendationRevision++;
         _sourceWardrobe = wardrobe;
         wardrobe = LaundryPolicy.Project(wardrobe, _clock.GetUtcNow());
         _wardrobe = wardrobe;
@@ -77,6 +86,7 @@ public sealed class OutfitComposer
     {
         if (!Enum.IsDefined(occasion)) throw new ArgumentOutOfRangeException(nameof(occasion));
         Occasion = occasion; _occasionExplicit = true;
+        _recommendationRevision++;
     }
 
     public IReadOnlyList<ClothingItem> EligibleCandidates(OutfitSlot group)
@@ -96,11 +106,13 @@ public sealed class OutfitComposer
         ValidateSlot(group);
         var anchors = _selected.Where(pair => pair.Key != group).Select(pair => pair.Value).ToArray();
         return EligibleCandidates(group)
-            .Select(item => new { Candidate = Rank(item, anchors), Assessment = OutfitStyleRules.Assess(Occasion,
+            .Select(item => new { Candidate = Rank(item, anchors), Quality = OutfitQualityEvaluator.Evaluate([.. anchors, item], new(Occasion, null,
+                Reference?.Id)), Assessment = OutfitStyleRules.Assess(Occasion,
                 Reference is { } reference && OutfitSlots.Resolve(reference.Category) != group ? reference : anchors.FirstOrDefault() ?? item,
                 [.. anchors, item]) })
             .Where(entry => entry.Assessment.IsCompatible)
-            .OrderBy(entry => entry.Assessment.AffinityPenalty)
+            .OrderBy(entry => entry.Quality.Tier)
+            .ThenBy(entry => entry.Assessment.AffinityPenalty)
             .ThenByDescending(entry => entry.Candidate.Score)
             .ThenBy(entry => entry.Candidate.HarmonyPriority)
             .ThenBy(entry => entry.Candidate.Item.Id, StringComparer.Ordinal)
@@ -110,6 +122,9 @@ public sealed class OutfitComposer
 
     public void Choose(OutfitSlot group, string? itemId)
     {
+        _recommendationRevision++;
+        _recommendationRotation = null;
+        _recommendationCache = null;
         ValidateSlot(group);
         if (IsLocked(group)) throw new InvalidOperationException("Desfija la pieza antes de cambiarla.");
         if (itemId is null) { if (_selected.Remove(group)) _rotation = null; UpdateReference(); return; }
@@ -130,6 +145,7 @@ public sealed class OutfitComposer
 
     public void SetLocked(OutfitSlot group, bool locked)
     {
+        _recommendationRevision++;
         ValidateSlot(group);
         if (locked) _locked.Add(group); else _locked.Remove(group);
     }
@@ -154,33 +170,7 @@ public sealed class OutfitComposer
     }
 
     public int ChangeUnlocked(PaletteIntent? intent = null)
-    {
-        RefreshAvailability();
-        if (Reference is not { } anchor) return 0;
-        var before = Build();
-        var beforeIds = before.Items.Select(i => i.Id).ToHashSet(StringComparer.Ordinal);
-        var rotation = RotationFor(RotationKey(intent), beforeIds);
-        OutfitSearchResult Search() => OutfitProposalSearch.FindVariation(anchor, _wardrobe, Occasion, intent,
-            _selected.Where(p => IsLocked(p.Key)).Select(p => p.Value).ToArray(), beforeIds, Selected(OutfitSlot.Outerwear) is not null, rotation.Shown,
-            ActiveSlots.Where(slot => !IsLocked(slot) && Selected(slot) is not null).ToArray(),
-            ActiveSlots.Where(slot => Selected(slot) is null && (IsLocked(slot) || OutfitSlots.IsOptional(slot, before.Items))).ToArray());
-        bool CanApply(OutfitSearchResult result) => OutfitStyleRules.Assess(Occasion, anchor, result.Outfit.Items).IsCompatible &&
-            (!intent.HasValue || result.PaletteAvailable) && result.Outfit.MissingGroups.Count <= before.MissingGroups.Count;
-        bool IsDifferent(OutfitSearchResult result) => !beforeIds.SetEquals(result.Outfit.Items.Select(item => item.Id));
-        var result = Search();
-        if ((!CanApply(result) || !IsDifferent(result) || !result.Outfit.Items.Any(item => !rotation.Shown.Contains(item.Id))) &&
-            rotation.Shown.Any(id => !beforeIds.Contains(id)))
-        {
-            // Start a new cycle without counting its predecessor twice. Search excludes
-            // the current pieces from freshness, so a click still cannot repeat itself.
-            rotation.Shown.Clear();
-            result = Search();
-        }
-        if (!CanApply(result)) return 0;
-        var changed = ApplySearch(result);
-        if (changed > 0) rotation.Shown.UnionWith(Build().Items.Select(item => item.Id));
-        return changed;
-    }
+        => ChangeRecommendationsAsync(intent, default, false).GetAwaiter().GetResult();
 
     private RotationMemory RotationFor(string key, IEnumerable<string> beforeIds)
     {
@@ -207,6 +197,9 @@ public sealed class OutfitComposer
         if (!ActiveSlots.SequenceEqual(previous.ActiveSlots) || Reference?.Id != previous.Reference?.Id || Occasion != previous.Occasion ||
             !Build().Items.Select(item => item.Id).ToHashSet(StringComparer.Ordinal).SetEquals(previous.Build().Items.Select(item => item.Id))) return;
         _rotation = previous._rotation is { } rotation ? new(rotation.Key, new(rotation.Shown, StringComparer.Ordinal)) : null;
+        _recommendationRotation = previous._recommendationRotation is { } recommendations
+            ? new(recommendations.Key, new(recommendations.Signatures, StringComparer.Ordinal)) : null;
+        _recommendationCache = previous._recommendationCache;
     }
 
     private int ApplySearch(OutfitSearchResult result)

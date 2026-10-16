@@ -2,7 +2,8 @@
 @inject TodayWeatherState Weather
 @inject TimeProvider Clock
 @implements IDisposable
-@if (_session is not null) { <OutfitEditor @ref="_editor" Session="_session" IdPrefix="modal" AutoFocus="false" OnSaved="_ => OnSaved.InvokeAsync()" OnLeavePrompted="OnLeavePrompted" /> }
+@if (_preparing) { <LoadingSkeleton Layout="creator" ShowHeading="false" Label="Buscando prendas que combinen…" /> }
+else if (_session is not null) { <OutfitEditor @ref="_editor" Session="_session" IdPrefix="modal" AutoFocus="false" OnSaved="_ => OnSaved.InvokeAsync()" OnLeavePrompted="OnLeavePrompted" /> }
 else { <p class="notice">Esta prenda no está disponible para crear un outfit. Elige arriba, pantalón, baño, calzado o abrigo.</p> }
 @code {
     [Parameter, EditorRequired] public GarmentSnapshot Garment { get; set; } = default!;
@@ -11,17 +12,31 @@ else { <p class="notice">Esta prenda no está disponible para crear un outfit. E
     private string? _id;
     private OutfitEditorSession? _session;
     private OutfitEditor? _editor;
+    private bool _preparing, _disposed;
+    private CancellationTokenSource? _search;
     public bool HasPendingChanges => _session?.IsDirty == true;
     protected override async Task OnParametersSetAsync() {
         if (_id == Garment.Id) return;
         _id = Garment.Id;
         var id=Garment.Id;
-        try { _session=OutfitEditorSession.Create(Wardrobe.Local,id,Clock); }
-        catch (ArgumentException) { _session=null;return; }
-        var session=_session;
-        var climate=await Weather.ReadClimateForOutfitAsync(CancellationToken.None);
-        if (_id==id && ReferenceEquals(_session,session)) session.SuggestInitialWeatherLayers(climate);
+        _search?.Cancel(); _search?.Dispose();
+        var search = _search = new CancellationTokenSource();
+        var token = search.Token; var catalog = Wardrobe.Local;
+        _preparing = true; _session = null;
+        try
+        {
+            var session = await OutfitEditorSession.CreateAsync(catalog, id, Clock, token);
+            if (_disposed || token.IsCancellationRequested || _id != id || !ReferenceEquals(catalog, Wardrobe.Local)) return;
+            _session = session;
+            var climate = await Weather.ReadClimateForOutfitAsync(token);
+            if (!_disposed && _id == id && ReferenceEquals(_session, session))
+                await session.SuggestInitialWeatherLayersAsync(climate, token,
+                    () => !_disposed && _id == id && ReferenceEquals(_session, session) && ReferenceEquals(catalog, Wardrobe.Local));
+        }
+        catch (ArgumentException) { if (ReferenceEquals(search, _search)) _session = null; }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        finally { if (ReferenceEquals(search, _search)) _preparing = false; }
     }
     public Task<bool> RequestLeaveAsync() => _editor?.RequestLeaveAsync() ?? Task.FromResult(true);
-    public void Dispose() => _session=null;
+    public void Dispose() { _disposed = true; _search?.Cancel(); _search?.Dispose(); _session = null; }
 }

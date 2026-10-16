@@ -26,7 +26,7 @@ public sealed class DesktopTodayController(DesktopTodayCatalog catalog, TodayWea
             var snapshot = catalog.Read(); var display = weather.Display;
             var day = DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
             var climate = EffectiveClimate(display);
-            var proposals = new TodayOutfitService().Generate(snapshot, climate, day, occasion);
+            var proposals = await new TodayOutfitService().GenerateAsync(snapshot, climate, day, occasion, clock.GetUtcNow(), token);
             var job = WardrobeGapAnalyzer.Start(snapshot.Garments, occasion);
             do { await Task.Yield(); token.ThrowIfCancellationRequested(); } while (!job.Step(token));
             if (!Current(cycle, token)) return;

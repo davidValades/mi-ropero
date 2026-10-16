@@ -17,13 +17,13 @@
                     var available = Wardrobe.CanRecordWear(id, _submittedDay);
                     <label class="outfit-wear-piece @(_selected.Contains(id) ? "is-selected" : "")">
                         <StudioPhoto Photo="@(garment?.Photos.FirstOrDefault(p => p.Role == PhotoRole.Front))" Alt="@(garment?.Model ?? garment?.Category ?? id)" />
-                        <span class="outfit-wear-piece-choice"><input type="checkbox" aria-label="@($"Incluir {PieceName(id)} ({id})")" checked="@_selected.Contains(id)" disabled="@(_busy || !available)" @onchange="e => Toggle(id, e.Value is true)" /><span>@PieceName(id)</span></span>
+                        <span class="outfit-wear-piece-choice"><input type="checkbox" aria-label="@($"Incluir {PieceName(id)} ({id})")" checked="@_selected.Contains(id)" disabled="@(_busy || Disabled || !available)" @onchange="e => Toggle(id, e.Value is true)" /><span>@PieceName(id)</span></span>
                         @if (!available) { <small>No disponible · @id</small> }
                     </label>
                 }
             </div>
             <div class="hero-actions">
-                <button type="button" class="button button-primary" disabled="@(_busy || _selected.Count == 0)" @onclick="ConfirmAsync">@(_busy ? "Guardando…" : "Confirmar uso")</button>
+                <button type="button" class="button button-primary" disabled="@(_busy || Disabled || _selected.Count == 0)" @onclick="ConfirmAsync">@(_busy ? "Guardando…" : "Confirmar uso")</button>
                 <button type="button" class="button button-quiet" disabled="@_busy" @onclick="Cancel">Cancelar</button>
             </div>
         </div>
@@ -90,12 +90,12 @@
         catch { if (!_disposed) { _error = true; _message = "No se pudo abrir tu ropa guardada. Vuelve a intentarlo."; } }
         finally { await SetBusyAsync(false); }
     }
-    private void Toggle(string id, bool include) { if (_busy) return; if (include) _selected.Add(id); else _selected.Remove(id); }
+    private void Toggle(string id, bool include) { if (_busy || Disabled) return; if (include) _selected.Add(id); else _selected.Remove(id); }
     private void Cancel() { if (_busy) return; _confirming = false; _message = null; _pendingFocus = IdPrefix + "-start"; }
     private void ConfirmationKey(KeyboardEventArgs args) { if (args.Key == "Escape" && !_busy) Cancel(); }
     private async Task ConfirmAsync()
     {
-        if (_busy || !_confirming || _selected.Count == 0) return;
+        if (_busy || Disabled || !_confirming || _selected.Count == 0) return;
         await SetBusyAsync(true); _error = false; _message = null;
         try { await CommitPreparedAsync(); }
         finally { await SetBusyAsync(false); }

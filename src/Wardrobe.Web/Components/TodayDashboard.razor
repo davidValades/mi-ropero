@@ -11,10 +11,14 @@
             @foreach (var occasion in Enum.GetValues<OutfitOccasion>())
             { <button type="button" class="filter-chip @(_occasion == occasion ? "is-active" : "")" aria-pressed="@(_occasion == occasion ? "true" : "false")" @onclick="() => SetOccasion(occasion)">@OutfitOccasionLabels.Label(occasion)</button> }
         </div>
-        @if (_proposals.Count == 0)
+        @if (_preparingIdeas) { <p class="notice" role="status">Preparando combinaciones…</p> }
+        else if (_proposals.Count == 0 && _ideasPartial)
+        { <p class="notice" role="status">La búsqueda no se ha completado. Puedes crear una combinación eligiendo una prenda.</p> }
+        else if (_proposals.Count == 0)
         { <div class="today-empty"><p>@(Wardrobe.Local.Garments.Values.Any(g=>!g.IsDeleted) ? "No encontramos un conjunto completo para esta ocasión. Puedes elegir las prendas tú." : "Tu ropa aparecerá aquí cuando esté guardada en este dispositivo.")</p><a href="/armario" class="button button-quiet">Abrir armario</a></div> }
         else
         {
+            @if (_ideasPartial) { <p class="notice" role="status">Estas son las ideas encontradas hasta ahora; la búsqueda ha sido parcial.</p> }
             <div class="today-outfits">
                 @for (var index = 0; index < _proposals.Count; index++)
                 { var proposal = _proposals[index]; var id = "today-idea-" + index; <TodayOutfitCard @key="proposal.Key" Proposal="proposal" Garments="Wardrobe.Local.Garments" Id="@id" OnOpen="() => OpenOutfitAsync(proposal,id)" /> }

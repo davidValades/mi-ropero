@@ -43,6 +43,11 @@ public sealed partial class PublishedPwaOfflineTests
             await Assertions.Expect(VariationBar(page).GetByRole(AriaRole.Button, new() { Name = "Modo de combinación: Fácil" })).ToBeVisibleAsync();
             var current = await top.GetAttributeAsync("data-garment-id");
             await VariationAction(page).ClickAsync();
+            var restart = page.GetByRole(AriaRole.Button, new() { Name = "Volver a ver combinaciones", Exact = true });
+            await Assertions.Expect(restart).ToBeVisibleAsync();
+            await Assertions.Expect(top).ToHaveAttributeAsync("data-garment-id", current!);
+            await restart.ClickAsync();
+            await VariationAction(page).ClickAsync();
             await Assertions.Expect(top).Not.ToHaveAttributeAsync("data-garment-id", current!);
             await page.GetByLabel("Nombre del outfit").FillAsync("Rotación sin conexión");
             await page.GetByRole(AriaRole.Button, new() { Name = "Guardar outfit", Exact = true }).ClickAsync();

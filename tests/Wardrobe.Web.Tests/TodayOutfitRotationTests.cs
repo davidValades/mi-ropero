@@ -35,23 +35,27 @@ public sealed class TodayOutfitRotationTests
     }
 
     [Fact]
-    public void UnwornEquivalentCompanionIsChosenBeforeSearchReduction()
+    public void UnwornEquivalentCompanionRanksFirstWithoutDiscardingAlternatives()
     {
         var catalog = Catalog(1);
         catalog = catalog with { Garments = new Dictionary<string, GarmentSnapshot>(catalog.Garments) { ["Z"] = catalog.Garments["B"] with { Id = "Z" } },
             WearHistory = [new("B", Day.AddDays(-1), false, 1)] };
-        var idea = Assert.Single(new TodayOutfitService().Generate(catalog, TodayClimateContext.Empty, Day, OutfitOccasion.Daily));
+        var ideas = new TodayOutfitService().Generate(catalog, TodayClimateContext.Empty, Day, OutfitOccasion.Daily);
+        Assert.Equal(2, ideas.Count);
+        var idea = ideas[0];
         Assert.Contains("Z", idea.ItemIds);
         Assert.DoesNotContain("B", idea.ItemIds);
     }
 
     [Fact]
-    public void EquivalentBottomsCategoriesStillChooseLessRecentRepresentative()
+    public void EquivalentBottomsCategoriesRankLessRecentlyWornFirst()
     {
         var catalog = Catalog(1);
         catalog = catalog with { Garments = new Dictionary<string, GarmentSnapshot>(catalog.Garments) { ["Z"] = catalog.Garments["B"] with { Id = "Z", Category = "Vaquero" } },
             WearHistory = [new("B", Day.AddDays(-1), false, 1)] };
-        var idea = Assert.Single(new TodayOutfitService().Generate(catalog, TodayClimateContext.Empty, Day, OutfitOccasion.Daily));
+        var ideas = new TodayOutfitService().Generate(catalog, TodayClimateContext.Empty, Day, OutfitOccasion.Daily);
+        Assert.Equal(2, ideas.Count);
+        var idea = ideas[0];
         Assert.Contains("Z", idea.ItemIds);
         Assert.DoesNotContain("B", idea.ItemIds);
     }

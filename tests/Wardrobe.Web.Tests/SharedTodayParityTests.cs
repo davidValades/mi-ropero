@@ -20,7 +20,7 @@ public sealed class SharedTodayParityTests
     [InlineData(ThermalBand.None, "Una idea con tu ropa", false)]
     [InlineData(ThermalBand.Cold, "Sin ajuste meteorológico · revisa las capas y mangas · tiempo guardado", false)]
     [InlineData(ThermalBand.Cool, "Sin ajuste meteorológico · revisa las capas y mangas · tiempo guardado", false)]
-    [InlineData(ThermalBand.Mild, "Suave ahora; puede refrescar después · tiempo guardado", true)]
+    [InlineData(ThermalBand.Mild, "Sin ajuste meteorológico · revisa las capas y mangas · tiempo guardado", false)]
     [InlineData(ThermalBand.Hot, "Sin ajuste meteorológico · revisa las capas y mangas · tiempo guardado", false)]
     public void SameInputsYieldIdenticalWebAndSharedProposals(ThermalBand band, string goldenReason, bool goldenAdjusted)
     {
@@ -30,9 +30,10 @@ public sealed class SharedTodayParityTests
         Assert.NotEmpty(web);
         var golden = new TodayOutfitProposal("[\"W001\",\"W002\",\"W003\"]", "W001", ["W001", "W002", "W003"],
             OutfitOccasion.Daily, goldenReason, goldenAdjusted, "O001");
-        Assert.Equal(Capture(new[] { golden }), Capture(web));
+        Assert.All(web, p => Assert.Equal(RecommendationTier.Compatible, p.Evaluation!.Tier));
+        Assert.Equal(Capture(new[] { golden }), Capture(web.Select(p => p with { Evaluation = null })));
         var core = new Wardrobe.Today.TodayOutfitService().Generate(Map(catalog), climate, Day, OutfitOccasion.Daily);
-        Assert.Equal(Capture(new[] { golden }), Capture(core));
+        Assert.Equal(Capture(web), Capture(core));
     }
 
     [Fact]

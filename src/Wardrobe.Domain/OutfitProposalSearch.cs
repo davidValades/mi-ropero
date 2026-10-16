@@ -1,6 +1,9 @@
 namespace Wardrobe.Domain;
 
-public sealed record OutfitSearchResult(CompleteOutfit Outfit, bool PaletteAvailable, string Explanation, int CandidateRepresentatives = 0);
+public sealed record OutfitSearchResult(CompleteOutfit Outfit, bool PaletteAvailable, string Explanation, int CandidateRepresentatives = 0)
+{
+    public OutfitQualityEvaluation? Evaluation { get; init; }
+}
 
 /// <summary>Joint search, reduced only by equivalent rule inputs, never by a candidate limit.</summary>
 public static class OutfitProposalSearch

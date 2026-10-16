@@ -7,7 +7,7 @@ namespace Wardrobe.Web.State;
 public enum OutfitEditMode { Create, Edit, Duplicate }
 
 /// <summary>Independent, unsaved draft. Catalog refresh never silently discards an intended piece.</summary>
-public sealed class OutfitEditorSession
+public sealed partial class OutfitEditorSession
 {
     private LocalWardrobeState _catalog;
     private readonly TimeProvider _clock;
@@ -76,7 +76,8 @@ public sealed class OutfitEditorSession
             if (_proposals is not null && key == _proposalKey) return _proposals;
             _proposalKey = key;
             _proposals = Composer?.Reference is { } item
-                ? StyledOutfitEngine.GetFor(item, Wardrobe, includeSwimwear: true, Occasion, fixedItems, now: _clock.GetUtcNow()) : [];
+                ? StyledOutfitEngine.GetFor(item, Wardrobe, includeSwimwear: true, Occasion, fixedItems, now: _clock.GetUtcNow(),
+                    recommendationContext: RecommendationContext()) : [];
             return _proposals;
         }
     }
@@ -170,25 +171,7 @@ public sealed class OutfitEditorSession
 
     private void ClearVariationUndo() { _variationUndo = null; LastChangedSlots = []; }
     public bool SuggestInitialWeatherLayers(global::Wardrobe.Today.Models.TodayClimateContext climate)
-    {
-        // Weather is an optional enrichment, not a prerequisite for showing the
-        // editor. A late reply must never overwrite an edited/prepared draft.
-        if (Mode!=OutfitEditMode.Create || Source is not null || IsDirty || _feedbackModeChosen || _occasionExplicit ||
-            Composer?.Reference is not { } reference ||
-            !(climate.Band is global::Wardrobe.Today.Models.ThermalBand.Cold or global::Wardrobe.Today.Models.ThermalBand.Cool || climate.CoolLater)) return false;
-        var proposal=OutfitProposalSearch.FindWithLayers(reference,LaundryPolicy.Project(Wardrobe,_clock.GetUtcNow()),Occasion,
-            PaletteIntent.Balanced,includeOptionalOuterwear:true,fixedItems:Composer.Build().Items);
-        if (!proposal.Outfit.IsComplete || !proposal.PaletteAvailable) return false;
-        var changed=false;
-        foreach (var item in proposal.Outfit.Items)
-        {
-            var slot=OutfitSlots.Resolve(item.Category);
-            if (Composer.Selected(slot) is not null || Composer.IsLocked(slot)) continue;
-            Composer.Choose(slot,item.Id);changed=true;
-        }
-        if (changed) { CaptureSelection();UpdateIssues();_baseline=Fingerprint(); }
-        return changed;
-    }
+        => SuggestInitialWeatherLayersCoreAsync(climate, default, null, false).GetAwaiter().GetResult();
 
     public static OutfitEditorSession CreateForWeather(LocalWardrobeState catalog,string baseId,
         Wardrobe.Today.Models.TodayClimateContext climate,TimeProvider? clock=null)
@@ -201,7 +184,7 @@ public sealed class OutfitEditorSession
     public static OutfitEditorSession Create(LocalWardrobeState catalog, string baseId, TimeProvider? clock = null)
     {
         var session = new OutfitEditorSession(catalog, clock) { Mode = OutfitEditMode.Create, _baseId = baseId };
-        session.Composer = new OutfitComposer(session.Wardrobe, baseId, clock: session._clock);
+        session.Composer = new OutfitComposer(session.Wardrobe, baseId, clock: session._clock, recommendationContext: session.RecommendationContext());
         session._occasion = session.Composer.Occasion;
         if (session.Composer.AnchorId is null) throw new ArgumentException("Elige una prenda disponible que pueda ser base.", nameof(baseId));
         session.RequiredRepairGroup = OutfitSlots.Resolve(session.Composer.AnchorCategory!);
@@ -381,7 +364,7 @@ public sealed class OutfitEditorSession
             groups.Contains(OutfitSlot.Swimwear) && groups.Any(g => g is OutfitSlot.Bottoms or OutfitSlot.Outerwear or OutfitSlot.MidLayer);
         if (!_blocked && _baseId is { } id && _catalog.Garments.TryGetValue(id, out var anchor) && !anchor.IsDeleted && IsAvailable(anchor))
         {
-            Composer = new OutfitComposer(Wardrobe, id, _occasion, _clock);
+            Composer = new OutfitComposer(Wardrobe, id, _occasion, _clock, RecommendationContext(), populateRecommendations: false);
             _occasion ??= Composer.Occasion;
             if (Composer.AnchorId is null) { Composer = null; _blocked = true; }
             else
@@ -412,6 +395,8 @@ public sealed class OutfitEditorSession
         Issues = issues;
     }
     private void CaptureSelection() => _intendedIds = Composer!.Build().Items.Select(i => i.Id).ToArray();
+    private RecommendationContext RecommendationContext() => WebCatalogMapper.ToRecommendationContext(_catalog,
+        DateOnly.FromDateTime(_clock.GetLocalNow().DateTime), _clock.GetUtcNow());
     private string Fingerprint() => Fingerprint(Name, _fixedBase ? _baseId : null, _intendedIds);
     private static string Fingerprint(string name, string? baseId, IReadOnlyList<string> ids) => System.Text.Json.JsonSerializer.Serialize(new { Name = name, Base = baseId, Ids = ids.Order(StringComparer.Ordinal).ToArray() });
     private static OutfitSnapshot Clone(OutfitSnapshot source) => source with { ItemIds = source.ItemIds.ToArray() };

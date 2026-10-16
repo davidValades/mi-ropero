@@ -155,12 +155,14 @@ public sealed partial class PublishedPwaOfflineTests
             await page.Locator("#garment-W001").ClickAsync();
             await page.GetByRole(AriaRole.Tab, new() { Name = "Conjunto", Exact = true }).ClickAsync();
             await CompleteSlot(page, "modal", "Bottoms", "W002", "Cambiar pantalón");
+            await page.GetByLabel("Nombre del outfit").FillAsync("Borrador pendiente de guardar");
             await PickVariationMode(page, "Tonal");
             await page.Locator("[data-slot='Bottoms'] [data-select-change]").ClickAsync();
             await VariationAction(page).ClickAsync();
             var undo = VariationBar(page).GetByRole(AriaRole.Button, new() { Name = "Deshacer", Exact = true });
             await Assertions.Expect(undo).ToBeEnabledAsync();
             await undo.FocusAsync(); await page.Keyboard.PressAsync("Enter");
+            await Assertions.Expect(page.GetByLabel("Nombre del outfit")).ToHaveValueAsync("Borrador pendiente de guardar");
             await Assertions.Expect(VariationBar(page).GetByRole(AriaRole.Button, new() { Name = "Modo de combinación", Exact = false })).ToBeFocusedAsync();
             await page.Keyboard.PressAsync("Escape");
             await Assertions.Expect(page.GetByRole(AriaRole.Alert)).ToContainTextAsync("Tienes cambios sin guardar");
