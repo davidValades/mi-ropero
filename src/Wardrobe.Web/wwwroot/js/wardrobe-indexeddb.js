@@ -93,7 +93,11 @@ function comparableEnvelope(envelope) {
     // the explicit null emitted by the C# reader. Normalize only comparison;
     // retain real holds and do not force a catalog refresh or rewrite on read.
     state.garments = Object.fromEntries(Object.entries(state.garments).map(([id, garment]) =>
-        [id, { ...garment, laundry: garment.laundry ?? null, styleAttributes: garment.styleAttributes ?? null }]));
+        [id, { ...garment, laundry: garment.laundry ?? null, styleAttributes: garment.styleAttributes ?? null,
+            brandId: garment.brandId ?? null, brandSelectionProtocol: garment.brandSelectionProtocol ?? 0,
+            photos: (garment.photos ?? []).map(photo => ({ ...photo,
+                sourceSha256: photo.sourceSha256 ?? null, sourceBytes: photo.sourceBytes ?? null,
+                sourceContentType: photo.sourceContentType ?? null })) }]));
     state.wearVersions = { ...state.wearVersions };
     for (const wear of state.wearHistory) {
         const id = `${wear.itemId}|${wear.date}`;

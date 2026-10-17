@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.JSInterop;
 using Wardrobe.Contracts;
+using Wardrobe.Domain;
 
 namespace Wardrobe.Web.Offline;
 
@@ -119,7 +120,8 @@ public sealed class IndexedDbWardrobeStore : ILocalWardrobeStore, IAsyncDisposab
         IReadOnlyDictionary<string, OutfitPreferenceSnapshot>? OutfitPreferences = null,
         bool OutfitPreferencesInitialized = false,
         long OutfitPreferenceRevision = 0,
-        IReadOnlyDictionary<string, OutfitPreferenceSnapshot>? CanonicalOutfitPreferences = null)
+        IReadOnlyDictionary<string, OutfitPreferenceSnapshot>? CanonicalOutfitPreferences = null,
+        IReadOnlyDictionary<Guid, LaundryHold>? PendingUndoLaundry = null)
     {
         public static PersistedState From(LocalWardrobeState state) => new(
             state.Cursor,
@@ -131,7 +133,8 @@ public sealed class IndexedDbWardrobeStore : ILocalWardrobeStore, IAsyncDisposab
             state.WearHistory, state.PendingBasePayloads, state.WearVersions, state.ChangeReviews,
             state.WearLooks, state.WearLookVersions, state.WearSources, state.WearLookProjections,
             state.Brands, state.BrandCatalogRevision, state.BrandCatalogInitialized,
-            state.OutfitPreferences, state.OutfitPreferencesInitialized, state.OutfitPreferenceRevision, state.CanonicalOutfitPreferences);
+            state.OutfitPreferences, state.OutfitPreferencesInitialized, state.OutfitPreferenceRevision, state.CanonicalOutfitPreferences,
+            state.PendingUndoLaundry);
 
         public LocalWardrobeState ToLocalState(IReadOnlyList<SyncOperation> outbox) => new(
             Cursor,
@@ -156,7 +159,8 @@ public sealed class IndexedDbWardrobeStore : ILocalWardrobeStore, IAsyncDisposab
             OutfitPreferences = OutfitPreferences ?? new Dictionary<string, OutfitPreferenceSnapshot>(StringComparer.Ordinal),
             OutfitPreferencesInitialized = OutfitPreferencesInitialized,
             OutfitPreferenceRevision = OutfitPreferenceRevision,
-            CanonicalOutfitPreferences = CanonicalOutfitPreferences ?? new Dictionary<string, OutfitPreferenceSnapshot>(StringComparer.Ordinal)
+            CanonicalOutfitPreferences = CanonicalOutfitPreferences ?? new Dictionary<string, OutfitPreferenceSnapshot>(StringComparer.Ordinal),
+            PendingUndoLaundry = PendingUndoLaundry ?? new Dictionary<Guid, LaundryHold>()
         };
     }
 }

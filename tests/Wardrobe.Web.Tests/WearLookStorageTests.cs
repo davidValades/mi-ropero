@@ -10,6 +10,25 @@ namespace Wardrobe.Web.Tests;
 public sealed class WearLookStorageTests
 {
     [Fact]
+    public async Task PendingUndoLaundrySurvivesRealStoreSerializationAndReload()
+    {
+        var originalId = Guid.Parse("11111111-1111-4111-8111-111111111111");
+        var state = WebFixtures.OutfitReadyWardrobe();
+        var undo = GarmentPendingSyncTests.Operation(state, SyncEntityKind.Wear, "W001|2026-10-05",
+            new WearUndoSnapshot("W001", new(2026, 10, 5), originalId), SyncOperationKind.UndoWear);
+        var started = new DateTimeOffset(2026, 10, 5, 10, 0, 0, TimeSpan.Zero);
+        var hold = new Wardrobe.Domain.LaundryHold(originalId, originalId, started, started.AddDays(4));
+        state = state with { Outbox = [undo], PendingUndoLaundry = new Dictionary<Guid, Wardrobe.Domain.LaundryHold> { [undo.OperationId] = hold } };
+        var storage = new SerializedLocalStoreJavascript();
+        await using (var writer = new IndexedDbWardrobeStore(storage)) await writer.SaveSnapshotAsync(state, default);
+        await using var reader = new IndexedDbWardrobeStore(storage);
+        var saved = await reader.ReadAsync(default);
+        Assert.Equal(hold, Assert.Single(saved.PendingUndoLaundry).Value);
+        Assert.Equal(undo.OperationId, Assert.Single(saved.Outbox).OperationId);
+        Assert.Equal(undo.PayloadJson, saved.Outbox[0].PayloadJson);
+    }
+
+    [Fact]
     public async Task BrowserCasIncludesPendingUndoLaundryPlanningEvidenceAndPrunesAcknowledgedIds()
     {
         var root = new DirectoryInfo(AppContext.BaseDirectory);
