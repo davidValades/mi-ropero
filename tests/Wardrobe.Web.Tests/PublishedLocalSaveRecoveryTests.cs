@@ -6,6 +6,83 @@ namespace Wardrobe.Web.Tests;
 
 public sealed partial class PublishedPwaOfflineTests
 {
+    [Fact]
+    public async Task LegacyReviewCacheCanSaveMetadataWithoutDroppingTheReview()
+    {
+        await WithEditorPage(async (page, context, host) =>
+        {
+            await page.GotoAsync(host.Url + "/armario");
+            await page.GetByText("Al día", new() { Exact = true }).WaitForAsync();
+            await context.SetOfflineAsync(true);
+            var reviewId = "11111111-1111-4111-8111-111111111111";
+            await page.EvaluateAsync("""
+                async reviewId => {
+                    const m = await import('/js/wardrobe-indexeddb.js');
+                    const e = JSON.parse(await m.read());
+                    e.state.changeReviews = [{operationId:reviewId,
+                        attempted:{operationId:reviewId,deviceId:e.state.deviceId,entityKind:1,
+                            entityId:'W001',kind:0,baseVersion:0,clientChangedAtUtc:'2026-10-01T10:00:00+00:00',
+                            payloadJson:'{"itemId":"W001","isFavorite":true,"version":0}'},
+                        detail:'conflict_lost',basePayloadJson:null,
+                        remotePayloadJson:'{"itemId":"W001","isFavorite":false,"version":1}',remoteVersion:1}];
+                    await m.saveSnapshot(JSON.stringify(e.state), JSON.stringify(e.outbox));
+                }
+                """, reviewId);
+            var before = await ReadLocalEnvelope(page);
+            await page.ReloadAsync();
+            await OpenBrandEditor(page);
+            await page.GetByLabel("Talla", new() { Exact = true }).FillAsync("XL");
+            await page.GetByRole(AriaRole.Button, new() { Name = "Guardar información", Exact = true }).ClickAsync();
+            await Assertions.Expect(page.Locator(".garment-metadata-editor")).ToHaveCountAsync(0);
+            var saved = await ReadLocalEnvelope(page);
+            Assert.Equal("XL", saved.GetProperty("state").GetProperty("garments").GetProperty("W002").GetProperty("size").GetString());
+            var review = Assert.Single(saved.GetProperty("state").GetProperty("changeReviews").EnumerateArray());
+            Assert.Equal(reviewId, review.GetProperty("operationId").GetString());
+            Assert.Equal(before.GetProperty("state").GetProperty("changeReviews")[0].GetProperty("attempted").GetProperty("payloadJson").GetString(),
+                review.GetProperty("attempted").GetProperty("payloadJson").GetString());
+            Assert.False(review.GetProperty("remoteAbsenceConfirmed").GetBoolean());
+            Assert.Single(saved.GetProperty("outbox").EnumerateArray());
+            await context.SetOfflineAsync(false);
+            await page.GotoAsync(host.Url + "/ajustes");
+            await page.GetByRole(AriaRole.Button, new() { Name = "Sincronizar ahora", Exact = true }).ClickAsync();
+            await page.WaitForFunctionAsync("async () => JSON.parse(await (await import('/js/wardrobe-indexeddb.js')).read()).outbox.length === 0");
+            var synced = await ReadLocalEnvelope(page);
+            Assert.Equal("XL", synced.GetProperty("state").GetProperty("garments").GetProperty("W002").GetProperty("size").GetString());
+            Assert.Equal(reviewId, Assert.Single(synced.GetProperty("state").GetProperty("changeReviews").EnumerateArray()).GetProperty("operationId").GetString());
+        });
+    }
+
+    [Fact]
+    public async Task LegacyReviewDefaultDoesNotHideAConcurrentAbsenceConfirmation()
+    {
+        await WithEditorPage(async (page, context, host) =>
+        {
+            await page.GotoAsync(host.Url + "/armario");
+            await page.GetByText("Al día", new() { Exact = true }).WaitForAsync();
+            await context.SetOfflineAsync(true);
+            var result = await page.EvaluateAsync<bool[]>("""
+                async () => {
+                    const m = await import('/js/wardrobe-indexeddb.js');
+                    const before = JSON.parse(await m.read());
+                    before.state.changeReviews = [{operationId:'11111111-1111-4111-8111-111111111111',
+                        attempted:{operationId:'11111111-1111-4111-8111-111111111111',deviceId:before.state.deviceId,
+                            entityKind:1,entityId:'W001',kind:0,baseVersion:0,clientChangedAtUtc:'2026-10-01T10:00:00+00:00',
+                            payloadJson:'{"itemId":"W001","isFavorite":true,"version":0}'},
+                        detail:'conflict_lost',basePayloadJson:null,remotePayloadJson:null,remoteVersion:0}];
+                    await m.saveSnapshot(JSON.stringify(before.state),JSON.stringify(before.outbox));
+                    const other = structuredClone(before); other.state.changeReviews[0].remoteAbsenceConfirmed = true;
+                    await m.saveSnapshot(JSON.stringify(other.state),JSON.stringify(other.outbox));
+                    const next = structuredClone(before); next.state.garments.W002.size = 'XL';
+                    const accepted = await m.trySaveSnapshot(JSON.stringify(before),JSON.stringify(next));
+                    const actual = JSON.parse(await m.read());
+                    return [accepted,actual.state.changeReviews[0].remoteAbsenceConfirmed,
+                        actual.state.garments.W002.size === before.state.garments.W002.size];
+                }
+                """);
+            Assert.Equal(new[] { false, true, true }, result);
+        });
+    }
+
     [Theory]
     [InlineData("brand")]
     [InlineData("photo")]

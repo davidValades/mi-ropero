@@ -1,6 +1,7 @@
 using Wardrobe.Contracts;
 using Wardrobe.Web.Offline;
 using System.Text.Json;
+using Microsoft.JSInterop;
 
 namespace Wardrobe.Web.Sync;
 
@@ -22,6 +23,7 @@ public sealed class WebSyncClient(IWardrobeApiClient api, ILocalWardrobeStore lo
     public async Task<WebSyncResult> SynchronizeWithReceiptsAsync(CancellationToken cancellationToken)
     {
         var current = await local.ReadAsync(cancellationToken);
+        var stage = SyncStage.Capabilities;
 
         try
         {
@@ -30,7 +32,9 @@ public sealed class WebSyncClient(IWardrobeApiClient api, ILocalWardrobeStore lo
                 return new(SyncStatus.CompatibilityRequired, []);
             if (brandCapabilities.RecommendationProtocol >= 1 && !current.OutfitPreferencesInitialized)
             {
+                stage = SyncStage.OutfitPreferences;
                 var catalog = await api.GetOutfitPreferencesAsync(cancellationToken);
+                stage = SyncStage.ApplyLocal;
                 for (var attempt = 0; attempt < 5; attempt++)
                 {
                     var before = await local.ReadAsync(cancellationToken);
@@ -44,7 +48,9 @@ public sealed class WebSyncClient(IWardrobeApiClient api, ILocalWardrobeStore lo
                 return new(SyncStatus.CompatibilityRequired, []);
             if (brandCapabilities.BrandCatalogProtocol >= 1 && !current.BrandCatalogInitialized)
             {
+                stage = SyncStage.BrandCatalog;
                 var catalog = await api.GetBrandsAsync(cancellationToken);
+                stage = SyncStage.ApplyLocal;
                 for (var attempt = 0; attempt < 5; attempt++)
                 {
                     var before = await local.ReadAsync(cancellationToken);
@@ -57,6 +63,7 @@ public sealed class WebSyncClient(IWardrobeApiClient api, ILocalWardrobeStore lo
             IReadOnlyList<SyncOperationReceipt> receipts = [];
             if (current.Outbox.Any(o => o.Kind is SyncOperationKind.WearWithLaundry or SyncOperationKind.SetLaundryAvailability or SyncOperationKind.UndoWear))
             {
+                stage = SyncStage.Capabilities;
                 var capabilities = await api.GetCapabilitiesAsync(cancellationToken);
                 var hasLooks = current.Outbox.Any(o => o.Kind == SyncOperationKind.WearWithLaundry &&
                     JsonSerializer.Deserialize<WearWithLaundrySnapshot>(o.PayloadJson, JsonSerializerOptions.Web)?.Look is not null);
@@ -68,11 +75,13 @@ public sealed class WebSyncClient(IWardrobeApiClient api, ILocalWardrobeStore lo
             }
             if (current.Outbox.Count > 0)
             {
+                stage = SyncStage.Push;
                 receipts = await api.PushAsync(new SyncPushRequest(current.Outbox) { BrandCatalogProtocol = brandCapabilities.BrandCatalogProtocol,
                     RecommendationProtocol = brandCapabilities.RecommendationProtocol }, cancellationToken);
                 LaundryReceiptValidation.EnsureCompleteGroups(current.Outbox, receipts, requireAllGroups: true);
             }
 
+            stage = SyncStage.Pull;
             var pull = await api.PullAsync(current.Cursor, cancellationToken);
             var authoritative = current.Cursor == 0;
             // Rejections need an authoritative entity snapshot, including revisions already consumed.
@@ -81,6 +90,7 @@ public sealed class WebSyncClient(IWardrobeApiClient api, ILocalWardrobeStore lo
             { pull = await api.PullAsync(0, cancellationToken); authoritative = true; }
             // Bind the CAS to the device which actually submitted the push. A
             // logout/re-pair during the request must not project into its replacement.
+            stage = SyncStage.ApplyLocal;
             if (!await ApplyResultsAsync(current.DeviceId, receipts, pull, authoritative, cancellationToken))
                 return new(SyncStatus.AuthenticationRequired, []);
 
@@ -91,26 +101,29 @@ public sealed class WebSyncClient(IWardrobeApiClient api, ILocalWardrobeStore lo
         }
         catch (HttpRequestException)
         {
-            return new(current.Outbox.Count == 0 && current.ChangeReviews.Count == 0 ? SyncStatus.Offline : SyncStatus.OfflineWithPendingChanges, []);
+            return new(current.Outbox.Count == 0 && current.ChangeReviews.Count == 0 ? SyncStatus.Offline : SyncStatus.OfflineWithPendingChanges, [])
+                { Failure = new("connection_unavailable", stage) };
         }
         catch (SyncApiException error) when (IsAuthenticationFailure(error.Code))
         {
-            return new(SyncStatus.AuthenticationRequired, []);
+            return new(SyncStatus.AuthenticationRequired, []) { Failure = new(error.Code, stage) };
         }
         catch (OperationCanceledException)
         {
             throw;
         }
-        catch (SyncApiException)
+        catch (SyncApiException error)
         {
-            return new(SyncStatus.Failed, []);
+            return new(SyncStatus.Failed, []) { Failure = new(error.Code, stage) };
         }
         catch (LocalStoreContentionException)
         {
-            return new(SyncStatus.Failed, []);
+            return new(SyncStatus.Failed, []) { Failure = new("local_snapshot_conflict", stage) };
         }
-        catch (InvalidDataException) { return new(SyncStatus.Failed, []); }
-        catch (IOException) { return new(SyncStatus.Failed, []); }
+        catch (InvalidDataException) { return new(SyncStatus.Failed, []) { Failure = new("invalid_sync_data", stage) }; }
+        catch (JsonException) { return new(SyncStatus.Failed, []) { Failure = new("invalid_sync_data", stage) }; }
+        catch (JSException) { return new(SyncStatus.Failed, []) { Failure = new("local_storage_unavailable", stage) }; }
+        catch (IOException) { return new(SyncStatus.Failed, []) { Failure = new("local_storage_unavailable", stage) }; }
     }
 
     private async Task<bool> ApplyResultsAsync(Guid? device, IReadOnlyList<SyncOperationReceipt> receipts,
@@ -131,4 +144,7 @@ public sealed class WebSyncClient(IWardrobeApiClient api, ILocalWardrobeStore lo
         string.Equals(code, "security_request_rejected", StringComparison.Ordinal);
 }
 
-public sealed record WebSyncResult(SyncStatus Status, IReadOnlyList<SyncOperationReceipt> Receipts);
+public sealed record WebSyncResult(SyncStatus Status, IReadOnlyList<SyncOperationReceipt> Receipts)
+{
+    public SyncFailure? Failure { get; init; }
+}

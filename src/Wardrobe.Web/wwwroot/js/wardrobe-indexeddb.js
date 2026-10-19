@@ -89,6 +89,8 @@ function comparableEnvelope(envelope) {
     const state = Object.fromEntries(Object.keys(defaults).map(key => [key, upgraded?.[key] ?? defaults[key]]));
     const pendingUndoIds = new Set((envelope.outbox ?? []).filter(operation => operation.kind === 3).map(operation => operation.operationId));
     state.pendingUndoLaundry = Object.fromEntries(Object.entries(state.pendingUndoLaundry).filter(([id]) => pendingUndoIds.has(id)));
+    state.changeReviews = state.changeReviews.map(review => ({ ...review,
+        remoteAbsenceConfirmed: review.remoteAbsenceConfirmed ?? false }));
     // Missing nullable fields in older caches have the same meaning as
     // the explicit null emitted by the C# reader. Normalize only comparison;
     // retain real holds and do not force a catalog refresh or rewrite on read.

@@ -18,6 +18,7 @@ public sealed partial class PwaWardrobeState(ILocalWardrobeStore local, WebSyncC
     public OutfitComposer? Composer { get; private set; }
     public string? SelectedBaseId { get; private set; }
     public SyncStatus LastSyncStatus { get; private set; } = SyncStatus.Offline;
+    public SyncFailure? LastSyncFailure { get; private set; }
     public event Action? Changed;
 
     public async Task LoadAsync(CancellationToken cancellationToken)
@@ -30,6 +31,7 @@ public sealed partial class PwaWardrobeState(ILocalWardrobeStore local, WebSyncC
         var device = (await local.ReadAsync(cancellationToken)).DeviceId;
         var result = await sync.SynchronizeWithReceiptsAsync(cancellationToken);
         LastSyncStatus = result.Status;
+        LastSyncFailure = result.Failure;
         var saved = await local.ReadAsync(cancellationToken);
         Replace(saved);
         if (device is not null && saved.DeviceId == device)
