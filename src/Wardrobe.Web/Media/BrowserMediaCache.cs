@@ -103,6 +103,9 @@ public sealed class BrowserMediaCache(ILocalWardrobeStore local, IMediaCacheStor
             : storage.GetCachedObjectUrlAsync(asset.Sha256, cancellationToken);
     }
 
+    public Task ReleaseObjectUrlAsync(string objectUrl, CancellationToken cancellationToken) =>
+        storage.ReleaseObjectUrlAsync(objectUrl, cancellationToken);
+
     private static IReadOnlyList<MediaAsset> AssetsFor(PhotoSnapshot photo, MediaDemand demand)
     {
         if (string.IsNullOrWhiteSpace(photo.Sha256))
@@ -140,8 +143,24 @@ public sealed class CacheStorageMediaStorage(IJSRuntime javascript) : IMediaCach
     public async Task<bool> ContainsAsync(string sha256, CancellationToken cancellationToken) =>
         await (await ModuleAsync()).InvokeAsync<bool>("contains", cancellationToken, sha256);
 
-    public async Task<string?> GetCachedObjectUrlAsync(string sha256, CancellationToken cancellationToken) =>
-        await (await ModuleAsync()).InvokeAsync<string?>("getCachedObjectUrl", cancellationToken, sha256);
+    public async Task<string?> GetCachedObjectUrlAsync(string sha256, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var module = await ModuleAsync();
+        cancellationToken.ThrowIfCancellationRequested();
+        // Once JS has acquired a reference, observe its result even if the caller
+        // cancels. Cancelling interop itself could discard the URL and leak it.
+        var url = await module.InvokeAsync<string?>("getCachedObjectUrl", sha256);
+        if (cancellationToken.IsCancellationRequested)
+        {
+            if (url is not null) await module.InvokeVoidAsync("releaseObjectUrl", url);
+            cancellationToken.ThrowIfCancellationRequested();
+        }
+        return url;
+    }
+
+    public async Task ReleaseObjectUrlAsync(string objectUrl, CancellationToken cancellationToken) =>
+        await (await ModuleAsync()).InvokeVoidAsync("releaseObjectUrl", cancellationToken, objectUrl);
 
     public async Task ClearOnDemandAsync(CancellationToken cancellationToken) =>
         await (await ModuleAsync()).InvokeVoidAsync("clearOnDemand", cancellationToken);

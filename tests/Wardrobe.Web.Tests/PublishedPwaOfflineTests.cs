@@ -199,6 +199,8 @@ public sealed partial class PublishedPwaOfflineTests
             await context.SetOfflineAsync(false);
             await page.ReloadAsync();
             await page.GetByRole(AriaRole.Button, new() { Name = "Ver todo", Exact = true }).WaitForAsync();
+            // Catalog now renders before its background sync. Remote assertions must wait for acknowledgement.
+            await page.GetByText("Al día", new() { Exact = true }).WaitForAsync();
             using var client = new HttpClient { BaseAddress = new Uri(host.Url) };
             client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", host.SessionToken);
             var pull = await client.GetStringAsync("/api/sync/pull?after=0");

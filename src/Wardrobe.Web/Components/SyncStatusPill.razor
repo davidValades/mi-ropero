@@ -1,8 +1,9 @@
-<span class="sync-pill @Tone" role="status">@Label</span>
+<span class="sync-pill @Tone" role="status" aria-busy="@(IsSynchronizing ? "true" : "false")">@Label</span>
 
 @code {
     [Parameter] public SyncStatus Status { get; set; }
     [Parameter] public int PendingCount { get; set; }
+    [Parameter] public bool IsSynchronizing { get; set; }
 
     private string Tone => Status is SyncStatus.AuthenticationRequired or SyncStatus.Failed ? "sync-attention" : PendingCount > 0
         ? "sync-pending"
@@ -15,7 +16,9 @@
             _ => "sync-attention"
         };
 
-    private string Label => Status == SyncStatus.CompatibilityRequired ? "Servidor pendiente de actualizar · cambios guardados" : Status is SyncStatus.AuthenticationRequired or SyncStatus.Failed
+    private string Label => IsSynchronizing
+        ? "Actualizando…" + (PendingCount > 0 ? $" · {PendingCount} {(PendingCount == 1 ? "cambio pendiente" : "cambios pendientes")}" : "")
+        : Status == SyncStatus.CompatibilityRequired ? "Servidor pendiente de actualizar · cambios guardados" : Status is SyncStatus.AuthenticationRequired or SyncStatus.Failed
         ? (Status == SyncStatus.AuthenticationRequired ? "Vuelve a iniciar sesión" : "Revisa la sincronización") + (PendingCount > 0 ? $" · {PendingCount} {(PendingCount == 1 ? "cambio pendiente" : "cambios pendientes")}" : "")
         : PendingCount > 0
         ? $"{PendingCount} {(PendingCount == 1 ? "cambio pendiente" : "cambios pendientes")}"

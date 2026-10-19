@@ -147,6 +147,9 @@ public sealed partial class PublishedPwaOfflineTests
         await using var host = await PublishedPwaHost.StartAsync();
         using var playwright = await Playwright.CreateAsync(); await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
         await using var context = await browser.NewContextAsync(new() { ServiceWorkers = ServiceWorkerPolicy.Block, ViewportSize = new() { Width = 390, Height = 844 }, HasTouch = touch, IsMobile = touch });
+        // The trusted local fixture represents this host's signed-in device, too.
+        // Otherwise optional catalog requests return 401 instead of the intended sync outage.
+        if (trusted) await context.AddCookiesAsync([new Cookie { Name = "mi_ropero_session", Value = host.SessionToken, Url = host.Url }]);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var requests = new List<IRequest>();
         await context.RouteAsync("**/api/sync/**", async route => { if (slowSync) await release.Task; await route.FulfillAsync(new() { Status = 503, Body = "Unavailable" }); });
@@ -165,7 +168,12 @@ public sealed partial class PublishedPwaOfflineTests
         page.Console += (_, message) => { if (message.Type == "error") startupDiagnostics.Enqueue("console: " + message.Text); };
         page.PageError += (_, message) => startupDiagnostics.Enqueue("page: " + message);
         page.RequestFailed += (_, request) => startupDiagnostics.Enqueue("request: " + request.Url + " " + request.Failure);
-        page.Response += (_, response) => { if (response.Url == host.Url + "/health") healthStatus = response.Status.ToString(); };
+        page.Response += (_, response) =>
+        {
+            if (response.Url == host.Url + "/health") healthStatus = response.Status.ToString();
+            if (response.Status >= 400 && response.Url.StartsWith(host.Url + "/api/", StringComparison.Ordinal))
+                startupDiagnostics.Enqueue($"API: {new Uri(response.Url).AbsolutePath} {response.Status}");
+        };
         try
         {
             await page.GotoAsync(host.Url);
@@ -186,6 +194,11 @@ public sealed partial class PublishedPwaOfflineTests
             await page.EvaluateAsync("async json=>{const m=await import('/js/wardrobe-indexeddb.js'); await m.saveSnapshot(json,'[]');}", json);
             await page.ReloadAsync();
         }
-        try { await test(page, context, host, requests); } finally { release.TrySetResult(); }
+        try { await test(page, context, host, requests); }
+        catch (Exception error)
+        {
+            throw new Xunit.Sdk.XunitException($"{error}\nBrowser: {string.Join("\n", startupDiagnostics)}\nUI: {await page.Locator("body").InnerTextAsync()}");
+        }
+        finally { release.TrySetResult(); }
     }
 }

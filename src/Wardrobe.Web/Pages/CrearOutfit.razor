@@ -1,15 +1,20 @@
 @page "/crear-outfit"
 @inject WebAuthenticationState Authentication
 @inject PwaWardrobeState Wardrobe
+@inject ILocalWardrobeStore Local
+@inject Microsoft.JSInterop.IJSRuntime Javascript
 @inject TodayWeatherState Weather
 @inject TimeProvider Clock
-@implements IDisposable
+@inject ILogger<CrearOutfit> Logger
+@implements IAsyncDisposable
 <PageTitle>Crear outfit · Mi Ropero</PageTitle>
 @if (_loading) { <LoadingSkeleton Layout="creator" Label="Preparando tus prendas…" /> }
+else if (_loadError) { <p class="notice notice-error" role="status">No se pudo abrir tu armario guardado. Vuelve a abrir Crear outfit.</p> }
 else if (_availability != AuthenticationAvailability.Authenticated) { <section class="empty-state"><h1>Inicia sesión antes de crear un outfit.</h1><a class="button button-primary" href="/signin">Entrar con passkey</a></section> }
 else
 {
-    <section class="page-heading"><div><p class="eyebrow">Crear outfit</p><h1>Empieza por una prenda.</h1></div><SyncStatusPill Status="Wardrobe.LastSyncStatus" PendingCount="Wardrobe.Local.Outbox.Count" /></section>
+    <section class="page-heading"><div><p class="eyebrow">Crear outfit</p><h1>Empieza por una prenda.</h1></div><SyncStatusPill Status="Wardrobe.LastSyncStatus" PendingCount="Wardrobe.Local.Outbox.Count" IsSynchronizing="@(_syncStarted && !_syncCompleted)" /></section>
+    @if (_syncNotice is not null) { <p class="notice" role="status">@_syncNotice</p> }
     @if (_creating) { <LoadingSkeleton Layout="creator" Label="Buscando prendas que combinen…" /> }
     else if (_session is null)
     { <CatalogBrowser Garments="Wardrobe.DisplayGarments" AvailableOnly="true" IdPrefix="base" OnSelect="SelectBase" /> }
@@ -22,15 +27,77 @@ else
 @code {
     private bool _loading = true;
     private bool _creating, _disposed;
+    private bool _loadError, _syncStarted, _syncCompleted;
+    private Guid? _device;
+    private LocalIdentityWatch? _identityWatch;
+    private string? _syncNotice;
     private readonly CancellationTokenSource _lifetime = new();
     private long _creation;
     private AuthenticationAvailability _availability;
     private OutfitEditorSession? _session;
     private OutfitEditor? _editor;
-    protected override async Task OnInitializedAsync() {
-        _availability = await Authentication.GetAvailabilityAsync(CancellationToken.None);
-        if (_availability == AuthenticationAvailability.Authenticated) { await Wardrobe.LoadAsync(CancellationToken.None); await Wardrobe.SynchronizeAsync(CancellationToken.None); }
-        _loading = false;
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _availability = await Authentication.GetAvailabilityAsync(_lifetime.Token);
+            if (_availability == AuthenticationAvailability.Authenticated)
+            {
+                await Wardrobe.LoadAsync(_lifetime.Token);
+                _device = Wardrobe.Local.DeviceId;
+            }
+        }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+        catch (Exception error) { Logger.LogWarning(error, "Unable to load the local outfit catalog."); if (!_disposed) _loadError = true; }
+        finally { if (!_disposed) _loading = false; }
+    }
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_disposed || _loading || _loadError || _syncStarted || _availability != AuthenticationAvailability.Authenticated) return;
+        _syncStarted = true;
+        StateHasChanged();
+        try
+        {
+            _identityWatch = new(Javascript, LocalIdentityChangedAsync);
+            await _identityWatch.StartAsync();
+            await LocalIdentityChangedAsync();
+            if (_lifetime.IsCancellationRequested) return;
+            var status = await Wardrobe.SynchronizeAsync(_lifetime.Token);
+            if (_disposed) return;
+            if (status == SyncStatus.AuthenticationRequired || !Wardrobe.Local.IsOfflineEligible || Wardrobe.Local.DeviceId != _device)
+            {
+                LoseAccess();
+            }
+            else _session?.Refresh(Wardrobe.Local);
+        }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+        catch (Exception error)
+        {
+            Logger.LogWarning(error, "Unable to refresh the local outfit catalog.");
+            if (!_disposed && _identityWatch?.IsActive != true) LoseAccess();
+            if (!_disposed) _syncNotice = "No se pudo actualizar ahora. Puedes seguir creando con tus prendas guardadas.";
+        }
+        finally { if (!_disposed) { _syncCompleted = true; StateHasChanged(); } }
+    }
+    private Task LocalIdentityChangedAsync() => InvokeAsync(async () =>
+    {
+        if (_disposed || _lifetime.IsCancellationRequested) return;
+        try
+        {
+            var saved = await Local.ReadAsync(_lifetime.Token);
+            if (!_disposed && (!saved.IsOfflineEligible || saved.DeviceId != _device)) LoseAccess();
+        }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+        catch (Exception error) { Logger.LogWarning(error, "Unable to verify local outfit access."); if (!_disposed) LoseAccess(); }
+        if (!_disposed) StateHasChanged();
+    });
+    private void LoseAccess()
+    {
+        _availability = AuthenticationAvailability.SignInRequired;
+        ++_creation;
+        _creating = false;
+        _session = null;
+        _lifetime.Cancel();
     }
     private async Task SelectBase(GarmentSnapshot garment)
     {
@@ -52,5 +119,10 @@ else
         finally { if (generation == _creation) _creating = false; }
     }
     private async Task ChangeBaseAsync() { if (_editor is null || await _editor.RequestLeaveAsync()) _session = null; }
-    public void Dispose() { _disposed = true; _lifetime.Cancel(); _lifetime.Dispose(); _session = null; }
+    public async ValueTask DisposeAsync()
+    {
+        _disposed = true; _lifetime.Cancel(); _session = null;
+        if (_identityWatch is not null) await _identityWatch.DisposeAsync();
+        _lifetime.Dispose();
+    }
 }

@@ -1,5 +1,5 @@
 @inject IMediaCache MediaCache
-@implements IDisposable
+@implements IAsyncDisposable
 <span class="garment-image-frame photo-reveal @(_imageReady ? "is-revealed" : "")" aria-busy="@((_loading || _url is not null && !_imageReady) ? "true" : "false")">
     @if (_loading || _url is not null) { <span class="photo-skeleton skeleton-block" aria-hidden="true"></span> }
     @if (_url is not null) { var imageUrl = _url; <img @key="imageUrl" src="@imageUrl" alt="@(Decorative ? "" : Alt)" @onload="() => ImageLoaded(imageUrl)" @onerror="() => ImageFailed(imageUrl)" /> }
@@ -14,24 +14,57 @@
     private bool _loading;
     private bool _imageReady;
     private int _generation;
-    protected override async Task OnParametersSetAsync()
+    private bool _disposed, _pendingLoad;
+    private readonly Queue<string> _pendingReleases = new();
+    protected override void OnParametersSet()
     {
-        var photo = Photo;
-        var key = photo?.Sha256;
-        if (string.Equals(key, _key, StringComparison.Ordinal)) return;
+        var key = Photo?.Sha256;
+        if (string.Equals(key, _key, StringComparison.Ordinal) && (_loading || _url is not null)) return;
+        if (_url is not null) _pendingReleases.Enqueue(_url);
         _key = key; _url = null; _loading = false; _imageReady = false;
+        ++_generation;
+        _pendingLoad = !string.IsNullOrWhiteSpace(key) && Photo is not null;
+        _loading = _pendingLoad;
+    }
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        while (_pendingReleases.TryDequeue(out var previous)) await ReleaseAsync(previous);
+        if (!_pendingLoad || _disposed) return;
+        _pendingLoad = false;
+        var photo = Photo!;
+        var key = _key;
         var generation = ++_generation;
-        if (string.IsNullOrWhiteSpace(key) || photo is null) return;
-        _loading = true;
         try
         {
             var availability = await MediaCache.EnsureAsync(photo, MediaDemand.StudioOnly, CancellationToken.None);
             var url = availability.IsAvailableOffline ? await MediaCache.GetCachedObjectUrlAsync(photo, MediaDemand.StudioOnly, CancellationToken.None) : null;
-            if (generation == _generation && key == _key) _url = url;
+            if (!_disposed && generation == _generation && key == _key) _url = url;
+            else if (url is not null) await ReleaseAsync(url);
         }
-        finally { if (generation == _generation && key == _key) _loading = false; }
+        catch (Microsoft.JSInterop.JSException) { /* Keep the placeholder; the next request can retry. */ }
+        finally
+        {
+            if (!_disposed && generation == _generation && key == _key) { _loading = false; StateHasChanged(); }
+        }
     }
-    public void Dispose() => _generation++;
+    public async ValueTask DisposeAsync()
+    {
+        _disposed = true; ++_generation;
+        var previous = _url; _url = null;
+        if (previous is not null) await ReleaseAsync(previous);
+        while (_pendingReleases.TryDequeue(out var pending)) await ReleaseAsync(pending);
+    }
+    private async Task ReleaseAsync(string url)
+    {
+        try { await MediaCache.ReleaseObjectUrlAsync(url, CancellationToken.None); }
+        catch (Microsoft.JSInterop.JSException) { }
+        catch (ObjectDisposedException) { }
+    }
     private void ImageLoaded(string url) { if (_url == url) _imageReady = true; }
-    private void ImageFailed(string url) { if (_url == url) { _url = null; _imageReady = false; } }
+    private async Task ImageFailed(string url)
+    {
+        if (_url != url) return;
+        _url = null; _imageReady = false;
+        await ReleaseAsync(url);
+    }
 }

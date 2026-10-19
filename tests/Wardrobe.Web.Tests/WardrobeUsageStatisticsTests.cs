@@ -2,6 +2,8 @@ using System.Net;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
+using Microsoft.AspNetCore.Components.HtmlRendering.Infrastructure;
+using Microsoft.AspNetCore.Components.RenderTree;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
@@ -205,7 +207,7 @@ public sealed class WardrobeUsageStatisticsTests
     public async Task LongUsageListsStartWithThreeAndExpandWithRealOwnedPhotos()
     {
         var catalog = LongCatalog();
-        var html = await Render("Components.WardrobeUsageStatistics", catalog);
+        var html = await Render("Components.WardrobeUsageStatistics", catalog, renderPhotos: true);
         Assert.Equal(3, Regex.Matches(html, "class=\"usage-list-more\"").Count);
         Assert.Equal(2, Regex.Matches(html, "Ver 2 más").Count);
         Assert.Contains("Ver 7 más", html);
@@ -275,7 +277,7 @@ public sealed class WardrobeUsageStatisticsTests
             [new("W001", ["W001", "missing-price"], PaletteIntent.Balanced)]) { Impact = new(7, 8, classification) };
         foreach (var component in new[] { "GapIdeaCard", "GapIdeaModal" })
         {
-            var html = await Render("Components." + component, catalog, parameters: new() { ["Idea"] = idea, ["Garments"] = catalog.Garments });
+            var html = await Render("Components." + component, catalog, parameters: new() { ["Idea"] = idea, ["Garments"] = catalog.Garments }, renderPhotos: true);
             Assert.Contains(label, html); Assert.Contains("7 combinaciones comprobadas", html); Assert.Contains("8 prendas propias", html);
             Assert.DoesNotContain("combinaciones posibles", html); Assert.DoesNotContain("Silueta", html); Assert.DoesNotContain("Comprar", html);
             Assert.Contains("blob:fake/", html);
@@ -446,7 +448,7 @@ public sealed class WardrobeUsageStatisticsTests
         return root!.FullName;
     }
     private static async Task<string> Render(string component, LocalWardrobeState catalog, bool online = true, Dictionary<string, object?>? parameters = null,
-        Func<PwaWardrobeState, Task>? afterRender = null, bool signOut = false)
+        Func<PwaWardrobeState, Task>? afterRender = null, bool signOut = false, bool renderPhotos = false)
     {
         var type = typeof(Wardrobe.Web.App).Assembly.GetType("Wardrobe.Web." + component); Assert.NotNull(type);
         var local = new FakeLocalWardrobeStore(); await local.SaveSnapshotAsync(catalog, default);
@@ -461,8 +463,18 @@ public sealed class WardrobeUsageStatisticsTests
             .AddSingleton(TimeProvider.System).AddSingleton<ITodayWeatherStore, BrowserTodayWeatherStore>()
             .AddSingleton<IWeatherBrowser, BrowserWeatherAdapter>().AddSingleton<IWeatherClient>(new OpenMeteoWeatherClient(new HttpClient(), TimeProvider.System))
             .AddSingleton<TodayWeatherState>().AddSingleton<TodayOutfitService>().BuildServiceProvider();
-        await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
         parameters ??= component == "Components.WardrobeUsageStatistics" ? new() { ["Catalog"] = catalog } : new();
+        if (renderPhotos)
+        {
+            await using var interactive = new PhotoHtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
+            return await interactive.Dispatcher.InvokeAsync(async () =>
+            {
+                var rendered = interactive.BeginRenderingComponent(type, ParameterView.FromDictionary(parameters));
+                await rendered.QuiescenceTask;
+                return WebUtility.HtmlDecode(rendered.ToHtmlString());
+            });
+        }
+        await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
         return await renderer.Dispatcher.InvokeAsync(async () =>
         {
             var rendered = await renderer.RenderComponentAsync(type, ParameterView.FromDictionary(parameters));
@@ -471,6 +483,14 @@ public sealed class WardrobeUsageStatisticsTests
             return WebUtility.HtmlDecode(rendered.ToHtmlString());
         });
     }
+    // Static HtmlRenderer deliberately omits OnAfterRender. These image assertions
+    // must drive the real component's after-render lifecycle, just like the WASM app.
+#pragma warning disable BL0006
+    private sealed class PhotoHtmlRenderer(IServiceProvider services, ILoggerFactory logger) : StaticHtmlRenderer(services, logger)
+    {
+        protected override Task UpdateDisplayAsync(in RenderBatch renderBatch) => Task.CompletedTask;
+    }
+#pragma warning restore BL0006
     private sealed class TestNavigation : NavigationManager { public TestNavigation() => Initialize("https://wardrobe.test/", "https://wardrobe.test/estadisticas"); }
     private sealed class UnusedJavascript : IJSRuntime, IJSObjectReference
     {

@@ -1,9 +1,11 @@
 using System.Globalization;
 using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.Logging;
 using Wardrobe.Contracts;
 using Wardrobe.Domain;
 using Wardrobe.Web.Offline;
 using Wardrobe.Web.State;
+using Wardrobe.Web.Sync;
 using Wardrobe.Web.Today;
 
 namespace Wardrobe.Web.Components;
@@ -16,11 +18,12 @@ public partial class TodayDashboard
     [Inject] private TodayOutfitService Ideas { get; set; } = default!;
     [Inject] private WardrobeGapState Gaps { get; set; } = default!;
     [Inject] private TimeProvider Clock { get; set; } = default!;
+    [Inject] private Microsoft.Extensions.Logging.ILogger<TodayDashboard> Logger { get; set; } = default!;
     [Parameter] public EventCallback OnAccessLost { get; set; }
     private readonly CancellationTokenSource _lifetime = new();
     private CancellationTokenSource? _ideaSearch;
     private long _ideaGeneration;
-    private bool _preparingIdeas;
+    private bool _preparingIdeas = true;
     private bool _ideasPartial;
     private bool _loaded, _loadError, _hasAccess, _started, _disposed;
     private Guid? _device;
@@ -46,29 +49,54 @@ public partial class TodayDashboard
             if (!await CheckAccessAsync()) return;
             _day = await Browser.GetDateAsync(null, Clock.GetUtcNow(), _lifetime.Token) ?? default;
             if (_disposed) return;
-            await Recompute();
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
         catch { if (!_disposed) _loadError = true; }
         finally { if (!_disposed) _loaded = true; }
     }
-    protected override Task OnAfterRenderAsync(bool firstRender)
+    protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (_loaded && _hasAccess && !_loadError && !_started && !_disposed)
         {
             _started = true;
-            // Both operations start after the local dashboard's first render. Neither gates it.
-            _ = Weather.EnterAsync(_lifetime.Token);
-            _ = SyncAsync();
+            // The local shortcuts and weather shell render before any search or network work.
+            await Task.WhenAll(PrepareInitialIdeasAsync(), EnterWeatherAsync(), SyncAsync());
         }
-        return Task.CompletedTask;
+    }
+    private async Task PrepareInitialIdeasAsync()
+    {
+        try
+        {
+            // In single-threaded WASM, Task.Yield can continue in the same browser turn.
+            // A timer boundary lets the already-rendered local dashboard reach the browser first.
+            await Task.Delay(1, _lifetime.Token);
+            if (!_disposed && _hasAccess) await Recompute();
+        }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+        catch (Exception error)
+        {
+            Logger.LogWarning(error, "Unable to prepare the initial outfit ideas.");
+            if (!_disposed) _notice = "No se pudieron preparar las ideas ahora. Puedes crear un outfit con tus prendas.";
+        }
+        finally { if (!_disposed) StateHasChanged(); }
+    }
+    private async Task EnterWeatherAsync()
+    {
+        try { await Weather.EnterAsync(_lifetime.Token); }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+        catch (Exception error) { Logger.LogWarning(error, "Unable to refresh the daily weather."); }
     }
     private async Task SyncAsync()
     {
         try
         {
-            await Wardrobe.SynchronizeAsync(_lifetime.Token);
+            var status = await Wardrobe.SynchronizeAsync(_lifetime.Token);
             if (_disposed) return;
+            if (status == SyncStatus.AuthenticationRequired)
+            {
+                await InvokeAsync(LoseAccessAsync);
+                return;
+            }
             await InvokeAsync(async () => { if (!await CheckAccessAsync()) return; await RefreshCatalog(); StateHasChanged(); });
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
@@ -79,12 +107,16 @@ public partial class TodayDashboard
         if (_disposed) return false;
         _hasAccess = Wardrobe.Local.IsOfflineEligible && Wardrobe.Local.DeviceId is { } id && id == _device;
         if (!_hasAccess)
-        {
-            _ideaSearch?.Cancel(); ++_ideaGeneration;
-            _proposals = []; _quality = []; _session = null; _garment = null; Weather.ResetForSignOut(); Gaps.Reset();
-            await OnAccessLost.InvokeAsync();
-        }
+            await LoseAccessAsync();
         return _hasAccess;
+    }
+    private async Task LoseAccessAsync()
+    {
+        _hasAccess = false;
+        _ideaSearch?.Cancel(); ++_ideaGeneration;
+        _proposals = []; _quality = []; _session = null; _garment = null;
+        Weather.ResetForSignOut(); Gaps.Reset();
+        await OnAccessLost.InvokeAsync();
     }
     private async Task RefreshCatalog() { await Recompute(); _session?.Refresh(Wardrobe.Local); if (_garment is not null) _garment = Wardrobe.FindGarmentSnapshot(_garment.Id); }
     private async Task Recompute()

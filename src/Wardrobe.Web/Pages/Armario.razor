@@ -1,6 +1,10 @@
 @page "/armario"
 @inject WebAuthenticationState Authentication
 @inject PwaWardrobeState Wardrobe
+@inject ILocalWardrobeStore Local
+@inject Microsoft.JSInterop.IJSRuntime Javascript
+@inject ILogger<Armario> Logger
+@implements IAsyncDisposable
 
 <PageTitle>Armario · Mi Ropero</PageTitle>
 
@@ -8,6 +12,7 @@
 {
     <LoadingSkeleton Layout="catalog" Label="Abriendo tu copia privada…" />
 }
+else if (_loadError) { <p class="notice notice-error" role="status">No se pudo abrir tu armario guardado. Vuelve a abrir Armario.</p> }
 else if (_availability != AuthenticationAvailability.Authenticated)
 {
     <section class="empty-state" aria-live="polite">
@@ -25,10 +30,11 @@ else
             <p class="eyebrow">Tu armario</p>
             <h1>Elige con calma.</h1>
         </div>
-        <SyncStatusPill Status="Wardrobe.LastSyncStatus" PendingCount="@(Wardrobe.Local.Outbox.Count + Wardrobe.Local.ChangeReviews.Count)" />
+        <SyncStatusPill Status="Wardrobe.LastSyncStatus" PendingCount="@(Wardrobe.Local.Outbox.Count + Wardrobe.Local.ChangeReviews.Count)" IsSynchronizing="@(_syncStarted && !_syncCompleted)" />
     </section>
 
     <a class="text-button statistics-link" href="/estadisticas"><ActionIcon Kind="statistics" />Estadísticas</a>
+    @if (_syncNotice is not null) { <p class="notice" role="status">@_syncNotice</p> }
     @if (ReviewGarments.Any())
     {
         <details class="pending-garment-reviews"><summary>Revisar cambios pendientes</summary>
@@ -44,6 +50,11 @@ else
 @code {
     private AuthenticationAvailability _availability;
     private bool _loading = true;
+    private readonly CancellationTokenSource _lifetime = new();
+    private bool _syncStarted, _syncCompleted, _loadError, _disposed;
+    private Guid? _device;
+    private LocalIdentityWatch? _identityWatch;
+    private string? _syncNotice;
     private GarmentSnapshot? _selectedGarment;
     private string? _returnFocusId;
     private GarmentDetailsModal? _modal;
@@ -55,13 +66,66 @@ else
 
     protected override async Task OnInitializedAsync()
     {
-        _availability = await Authentication.GetAvailabilityAsync(CancellationToken.None);
-        if (_availability == AuthenticationAvailability.Authenticated)
+        try
         {
-            await Wardrobe.LoadAsync(CancellationToken.None);
-            await Wardrobe.SynchronizeAsync(CancellationToken.None);
+            _availability = await Authentication.GetAvailabilityAsync(_lifetime.Token);
+            if (_availability == AuthenticationAvailability.Authenticated)
+            {
+                await Wardrobe.LoadAsync(_lifetime.Token);
+                _device = Wardrobe.Local.DeviceId;
+            }
         }
-        _loading = false;
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+        catch (Exception error) { Logger.LogWarning(error, "Unable to load the local wardrobe."); if (!_disposed) _loadError = true; }
+        finally { if (!_disposed) _loading = false; }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_disposed || _loading || _loadError || _syncStarted || _availability != AuthenticationAvailability.Authenticated) return;
+        _syncStarted = true;
+        StateHasChanged();
+        try
+        {
+            _identityWatch = new(Javascript, LocalIdentityChangedAsync);
+            await _identityWatch.StartAsync();
+            await LocalIdentityChangedAsync();
+            if (_lifetime.IsCancellationRequested) return;
+            var status = await Wardrobe.SynchronizeAsync(_lifetime.Token);
+            if (_disposed) return;
+            if (status == SyncStatus.AuthenticationRequired || !Wardrobe.Local.IsOfflineEligible || Wardrobe.Local.DeviceId != _device)
+            {
+                LoseAccess();
+            }
+        }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+        catch (Exception error)
+        {
+            Logger.LogWarning(error, "Unable to refresh the local wardrobe.");
+            if (!_disposed && _identityWatch?.IsActive != true) LoseAccess();
+            if (!_disposed) _syncNotice = "No se pudo actualizar ahora. Puedes seguir con tu armario guardado.";
+        }
+        finally { if (!_disposed) { _syncCompleted = true; StateHasChanged(); } }
+    }
+
+    private Task LocalIdentityChangedAsync() => InvokeAsync(async () =>
+    {
+        if (_disposed || _lifetime.IsCancellationRequested) return;
+        try
+        {
+            var saved = await Local.ReadAsync(_lifetime.Token);
+            if (!_disposed && (!saved.IsOfflineEligible || saved.DeviceId != _device)) LoseAccess();
+        }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+        catch (Exception error) { Logger.LogWarning(error, "Unable to verify local wardrobe access."); if (!_disposed) LoseAccess(); }
+        if (!_disposed) StateHasChanged();
+    });
+
+    private void LoseAccess()
+    {
+        _availability = AuthenticationAvailability.SignInRequired;
+        _selectedGarment = null;
+        _lifetime.Cancel();
     }
 
     private async Task OpenGarment(GarmentSnapshot garment)
@@ -79,4 +143,10 @@ else
 
     private Task OutfitSavedAsync() => Task.CompletedTask;
     private Task GarmentSavedAsync(GarmentSnapshot garment) { _selectedGarment = garment; return Task.CompletedTask; }
+    public async ValueTask DisposeAsync()
+    {
+        _disposed = true; _lifetime.Cancel();
+        if (_identityWatch is not null) await _identityWatch.DisposeAsync();
+        _lifetime.Dispose();
+    }
 }

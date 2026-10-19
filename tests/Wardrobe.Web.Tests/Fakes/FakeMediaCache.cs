@@ -6,6 +6,7 @@ internal sealed class FakeMediaCache : IMediaCacheStorage
 {
     private readonly HashSet<string> _essential = new(StringComparer.Ordinal);
     private readonly HashSet<string> _onDemand = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, int> _references = new(StringComparer.Ordinal);
 
     public Task<MediaStorageResult> EnsureAsync(string sha256, bool essential, CancellationToken cancellationToken)
     {
@@ -21,8 +22,24 @@ internal sealed class FakeMediaCache : IMediaCacheStorage
         return Task.FromResult(_essential.Contains(sha256) || _onDemand.Contains(sha256));
     }
 
-    public Task<string?> GetCachedObjectUrlAsync(string sha256, CancellationToken cancellationToken) =>
-        Task.FromResult<string?>(_essential.Contains(sha256) || _onDemand.Contains(sha256) ? $"blob:fake/{sha256}" : null);
+    public Task<string?> GetCachedObjectUrlAsync(string sha256, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!_essential.Contains(sha256) && !_onDemand.Contains(sha256)) return Task.FromResult<string?>(null);
+        var url = $"blob:fake/{sha256}";
+        _references[url] = _references.GetValueOrDefault(url) + 1;
+        return Task.FromResult<string?>(url);
+    }
+
+    public Task ReleaseObjectUrlAsync(string objectUrl, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (_references.TryGetValue(objectUrl, out var count))
+        {
+            if (count == 1) _references.Remove(objectUrl); else _references[objectUrl] = count - 1;
+        }
+        return Task.CompletedTask;
+    }
 
     public Task ClearOnDemandAsync(CancellationToken cancellationToken)
     {

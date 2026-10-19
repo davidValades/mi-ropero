@@ -20,6 +20,7 @@ public interface IMediaCache
     Task ClearOnDemandMediaAsync(CancellationToken cancellationToken);
     Task<bool> ContainsAsync(string sha256, CancellationToken cancellationToken);
     Task<string?> GetCachedObjectUrlAsync(PhotoSnapshot photo, MediaDemand demand, CancellationToken cancellationToken);
+    Task ReleaseObjectUrlAsync(string objectUrl, CancellationToken cancellationToken);
 }
 
 public interface IMediaCacheStorage
@@ -27,6 +28,7 @@ public interface IMediaCacheStorage
     Task<MediaStorageResult> EnsureAsync(string sha256, bool essential, CancellationToken cancellationToken);
     Task<bool> ContainsAsync(string sha256, CancellationToken cancellationToken);
     Task<string?> GetCachedObjectUrlAsync(string sha256, CancellationToken cancellationToken);
+    Task ReleaseObjectUrlAsync(string objectUrl, CancellationToken cancellationToken);
     Task ClearOnDemandAsync(CancellationToken cancellationToken);
 }
 
