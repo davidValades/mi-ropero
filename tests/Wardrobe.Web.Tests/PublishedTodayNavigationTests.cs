@@ -3,6 +3,50 @@ using Xunit;
 namespace Wardrobe.Web.Tests;
 public sealed partial class PublishedPwaOfflineTests
 {
+    [Theory]
+    [InlineData(390, 844)]
+    [InlineData(1280, 900)]
+    public async Task StartupSkeletonReservesLoadedHomeGeometry(int width, int height)
+    {
+        await WithHoyPage(async (page, context, host, requests) =>
+        {
+            await page.SetViewportSizeAsync(width, height);
+            await page.GetByRole(AriaRole.Heading, new() { Name = "¿Qué te pones hoy?", Exact = true }).WaitForAsync();
+            await page.Locator("[data-today-outfit]").First.WaitForAsync();
+            var loaded = await MeasureLoadedHomeGeometry(page);
+            var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            await using var startupContext = await context.Browser!.NewContextAsync(new()
+            {
+                ServiceWorkers = ServiceWorkerPolicy.Block,
+                ViewportSize = new() { Width = width, Height = height }
+            });
+            var startupPage = await startupContext.NewPageAsync();
+            await startupPage.RouteAsync("**/_framework/blazor.webassembly.js", async route =>
+            {
+                await release.Task;
+                await route.ContinueAsync();
+            });
+
+            try
+            {
+                await startupPage.GotoAsync(host.Url, new() { WaitUntil = WaitUntilState.Commit });
+                await startupPage.Locator(".startup.loading-skeleton").WaitForAsync();
+                var startup = await MeasureStartupGeometry(startupPage);
+                var diagnostic = System.Text.Json.JsonSerializer.Serialize(new { width, height, startup, loaded });
+
+                Assert.Equal(7, startup.Count);
+                Assert.Equal(7, loaded.Count);
+                foreach (var name in startup.Keys)
+                {
+                    Assert.True(startup[name] is not null, $"Startup skeleton is missing {name}. {diagnostic}");
+                    Assert.True(loaded[name] is not null, $"Loaded Home is missing {name}. {diagnostic}");
+                    AssertClose(startup[name]!, loaded[name]!, 4, diagnostic);
+                }
+            }
+            finally { release.TrySetResult(); }
+        });
+    }
+
     [Fact] public async Task StartupSkeletonKeepsLayoutAndRevealsSavedWardrobe()
     {
         await WithHoyPage(async (page, context, host, requests) => {
@@ -137,5 +181,55 @@ public sealed partial class PublishedPwaOfflineTests
         var path=Path.Combine(RepositoryRoot(),"artifacts","today-tests",name+".png");
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         await page.ScreenshotAsync(new() { Path=path,FullPage=true });
+    }
+
+    private static async Task<Dictionary<string, double[]?>> MeasureStartupGeometry(IPage page) =>
+        await MeasureGeometry(page, new Dictionary<string, string>
+        {
+            ["header"] = ".startup-shell-header",
+            ["heading"] = ".startup .today-heading",
+            ["quickActions"] = ".startup .today-shortcuts",
+            ["weather"] = ".startup .today-weather",
+            ["sectionHeading"] = ".startup .today-section-heading",
+            ["filters"] = ".startup .today-occasions",
+            ["outfits"] = ".startup .today-outfits"
+        });
+
+    private static async Task<Dictionary<string, double[]?>> MeasureLoadedHomeGeometry(IPage page) =>
+        await MeasureGeometry(page, new Dictionary<string, string>
+        {
+            ["header"] = ".app-header",
+            ["heading"] = ".today-heading",
+            ["quickActions"] = ".home-quick-actions",
+            ["weather"] = ".today-weather",
+            ["sectionHeading"] = ".today-section-heading",
+            ["filters"] = ".today-occasions",
+            ["outfits"] = ".today-outfits"
+        });
+
+    private static async Task<Dictionary<string, double[]?>> MeasureGeometry(IPage page, Dictionary<string, string> selectors)
+    {
+        var serialized = System.Text.Json.JsonSerializer.Serialize(selectors);
+        var measurement = await page.EvaluateAsync<string>($$"""
+            () => {
+                const selectors = {{serialized}};
+                return JSON.stringify(Object.fromEntries(Object.entries(selectors).map(([name, selector]) => {
+                const element = document.querySelector(selector);
+                if (!element) return [name, null];
+                const box = element.getBoundingClientRect();
+                return [name, [box.x, box.y, box.width, box.height]];
+                })));
+            }
+            """);
+        return System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, double[]?>>(measurement) ?? [];
+    }
+
+    private static void AssertClose(double[] startup, double[] loaded, double tolerance, string diagnostic)
+    {
+        Assert.Equal(4, startup.Length); Assert.Equal(4, loaded.Length);
+        Assert.True(Math.Abs(startup[0] - loaded[0]) <= tolerance, diagnostic);
+        Assert.True(Math.Abs(startup[1] - loaded[1]) <= tolerance, diagnostic);
+        Assert.True(Math.Abs(startup[2] - loaded[2]) <= tolerance, diagnostic);
+        Assert.True(Math.Abs(startup[3] - loaded[3]) <= tolerance, diagnostic);
     }
 }

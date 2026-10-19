@@ -16,13 +16,31 @@
 <body>
     <div id="app">
         <div class="app-shell">
-        <header class="app-header"><span class="brand"><span class="brand-mark" aria-hidden="true">MR</span><span class="brand-name">Mi Ropero</span></span></header>
+        <header class="app-header startup-shell-header"><span class="brand"><span class="brand-mark" aria-hidden="true">MR</span><span class="brand-name">Mi Ropero</span></span>
+            <nav class="startup-navigation" aria-hidden="true">
+                <span class="startup-navigation-item"><span class="skeleton-block skeleton-navigation-icon"></span><span class="skeleton-block skeleton-navigation-label"></span></span>
+                <span class="startup-navigation-item"><span class="skeleton-block skeleton-navigation-icon"></span><span class="skeleton-block skeleton-navigation-label"></span></span>
+                <span class="startup-navigation-item"><span class="skeleton-block skeleton-navigation-icon"></span><span class="skeleton-block skeleton-navigation-label"></span></span>
+                <span class="startup-navigation-item"><span class="skeleton-block skeleton-navigation-icon"></span><span class="skeleton-block skeleton-navigation-label"></span></span>
+            </nav>
+        </header>
         <main class="app-main">
-        <section class="startup loading-skeleton" aria-busy="true" aria-label="Cargando Mi Ropero">
+        <section class="startup loading-skeleton page-surface home-surface" aria-busy="true" aria-label="Cargando Mi Ropero">
             <span class="skeleton-status" role="status">Cargando Mi Ropero…</span>
             <div aria-hidden="true">
-                <div class="skeleton-heading"><span class="skeleton-block skeleton-line short"></span><span class="skeleton-block skeleton-title"></span></div>
-                <div class="skeleton-block skeleton-toolbar"></div>
+                <span class="text-button statistics-link skeleton-block skeleton-action"></span>
+                <section class="today-dashboard">
+                    <header class="page-heading today-heading"><div><p class="eyebrow skeleton-block skeleton-text">MIÉRCOLES, 14 OCTUBRE</p><h1 class="skeleton-block skeleton-text">¿Qué te pones hoy?</h1></div><span class="skeleton-block skeleton-sync"></span></header>
+                    <div class="today-shortcuts home-quick-actions"><a><span class="quick-action-icon skeleton-block"></span><strong class="skeleton-block skeleton-text">Tu armario</strong><span class="quick-action-arrow">↗</span></a><a><span class="quick-action-icon skeleton-block"></span><strong class="skeleton-block skeleton-text">Crear outfit</strong><span class="quick-action-arrow">↗</span></a></div>
+                    <div class="today-weather"><div class="daily-weather-summary"><span class="skeleton-block skeleton-weather-icon"></span><div class="skeleton-weather-copy"><span class="skeleton-block skeleton-line"></span><span class="skeleton-block skeleton-line short"></span></div></div><span class="today-attribution skeleton-block skeleton-text">Tiempo: Open-Meteo</span></div>
+                    <div class="today-section-heading"><h2 class="skeleton-block skeleton-text">Ideas para hoy</h2></div>
+                    <div class="strategy-filters today-occasions skeleton-chips"><span class="filter-chip skeleton-block skeleton-chip"></span><span class="filter-chip skeleton-block skeleton-chip"></span><span class="filter-chip skeleton-block skeleton-chip"></span></div>
+                    <div class="today-outfits">
+                        <div class="today-outfit-card"><div class="today-outfit-collage"><span class="garment-image-frame skeleton-block"></span><span class="garment-image-frame skeleton-block"></span><span class="garment-image-frame skeleton-block"></span></div><div class="today-outfit-caption"><span class="skeleton-block skeleton-line"></span><span class="skeleton-block skeleton-line short"></span><span class="skeleton-block skeleton-line short"></span><span class="today-card-action skeleton-block skeleton-action"></span></div></div>
+                        <div class="today-outfit-card startup-extra-outfit"><div class="today-outfit-collage"><span class="garment-image-frame skeleton-block"></span><span class="garment-image-frame skeleton-block"></span><span class="garment-image-frame skeleton-block"></span></div><div class="today-outfit-caption"><span class="skeleton-block skeleton-line"></span><span class="skeleton-block skeleton-line short"></span><span class="skeleton-block skeleton-line short"></span><span class="today-card-action skeleton-block skeleton-action"></span></div></div>
+                        <div class="today-outfit-card startup-extra-outfit"><div class="today-outfit-collage"><span class="garment-image-frame skeleton-block"></span><span class="garment-image-frame skeleton-block"></span><span class="garment-image-frame skeleton-block"></span></div><div class="today-outfit-caption"><span class="skeleton-block skeleton-line"></span><span class="skeleton-block skeleton-line short"></span><span class="skeleton-block skeleton-line short"></span><span class="today-card-action skeleton-block skeleton-action"></span></div></div>
+                    </div>
+                </section>
             </div>
         </section>
         </main>
