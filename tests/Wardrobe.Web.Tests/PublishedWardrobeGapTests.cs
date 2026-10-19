@@ -48,7 +48,7 @@ public sealed partial class PublishedPwaOfflineTests
             Assert.Empty(requests); Assert.Empty(errors);
             Assert.Equal(0, await page.EvaluateAsync<int>("window.hoyPositionCalls || 0"));
             await CaptureToday(page, "hoy-gap-cards");
-        });
+        }, blockCatalogHydration: true);
     }
 
     [Fact]
@@ -175,12 +175,15 @@ public sealed partial class PublishedPwaOfflineTests
         }, thousand: true, wait: false);
     }
 
-    private static Task WithGapPage(Func<IPage, IBrowserContext, PublishedPwaHost, List<IRequest>, Task> test, bool thousand = false, bool wait = true) =>
+    private static Task WithGapPage(Func<IPage, IBrowserContext, PublishedPwaHost, List<IRequest>, Task> test, bool thousand = false,
+        bool wait = true, bool blockCatalogHydration = false) =>
         WithHoyPage(async (page, context, host, requests) =>
         {
             var errors = new List<string>();
             page.PageError += (_, error) => errors.Add(error);
             page.Console += (_, message) => { if (message.Type == "error" && !message.Text.StartsWith("Failed to load resource", StringComparison.Ordinal)) errors.Add(message.Text); };
+            if (blockCatalogHydration)
+                await context.RouteAsync(host.Url + "/health", route => route.FulfillAsync(new() { Status = 503, Body = "Unavailable" }));
             var catalog = WardrobeGapStateTests.UsefulCatalog() with { DeviceId = host.DeviceId };
             if (thousand)
             {
