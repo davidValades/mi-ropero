@@ -9,6 +9,7 @@ public sealed partial class OutfitComposer
     public string? AnchorId { get; }
     public string? AnchorCategory { get; }
     private IReadOnlyCollection<ClothingItem> _wardrobe;
+    private Dictionary<string, ClothingItem> _wardrobeById;
     private IReadOnlyCollection<ClothingItem> _sourceWardrobe;
     private readonly TimeProvider _clock;
     private readonly Dictionary<OutfitSlot, ClothingItem> _selected = [];
@@ -36,6 +37,7 @@ public sealed partial class OutfitComposer
         _sourceWardrobe = wardrobe;
         wardrobe = LaundryPolicy.Project(wardrobe, _clock.GetUtcNow());
         _wardrobe = wardrobe;
+        _wardrobeById = IndexWardrobe(wardrobe);
         var anchor = wardrobe.FirstOrDefault(i => i.Id == anchorId && i.Availability == Availability.Available);
         ActiveSlots = OutfitEligibility.ActiveSlotsFor(anchor);
         Occasion = occasion ?? OutfitStyleRules.DefaultOccasion(anchor?.StyleProfile ?? GarmentStyleProfile.Unknown);
@@ -62,6 +64,7 @@ public sealed partial class OutfitComposer
         _sourceWardrobe = wardrobe;
         wardrobe = LaundryPolicy.Project(wardrobe, _clock.GetUtcNow());
         _wardrobe = wardrobe;
+        _wardrobeById = IndexWardrobe(wardrobe);
         var removed = 0;
         foreach (var group in _selected.Keys.ToArray())
         {
@@ -77,9 +80,21 @@ public sealed partial class OutfitComposer
     private void RefreshAvailability()
     {
         var now = _clock.GetUtcNow();
-        if (_sourceWardrobe.Any(item => _wardrobe.FirstOrDefault(p => p.Id == item.Id)?.Availability !=
-            LaundryPolicy.EffectiveAvailability(item.Availability, item.Laundry, now)))
+        foreach (var item in _sourceWardrobe)
+        {
+            if (_wardrobeById.TryGetValue(item.Id, out var projected) && projected.Availability ==
+                LaundryPolicy.EffectiveAvailability(item.Availability, item.Laundry, now)) continue;
             RefreshWardrobe(_sourceWardrobe);
+            break;
+        }
+    }
+
+    private static Dictionary<string, ClothingItem> IndexWardrobe(IReadOnlyCollection<ClothingItem> wardrobe)
+    {
+        var index = new Dictionary<string, ClothingItem>(wardrobe.Count, StringComparer.Ordinal);
+        // Retain the first-match semantics of the availability projection.
+        foreach (var item in wardrobe) index.TryAdd(item.Id, item);
+        return index;
     }
 
     public void SetOccasion(OutfitOccasion occasion)
