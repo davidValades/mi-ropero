@@ -30,6 +30,7 @@ public partial class MainWindow : Window
     private readonly Func<WardrobeStore, string, TimeProvider, TodayView>? _todayFactory;
     private readonly DesktopPerformanceProbe _performanceProbe = new();
     private readonly DesktopNavigationCoordinator _navigation = new();
+    private readonly CatalogPresentationController _catalogPresentation;
 
     internal DesktopPerformanceSnapshot PerformanceSnapshot => _performanceProbe.Snapshot();
     private DesktopNavigationState NavigateTo(DesktopSection section) => _navigation.Navigate(section, IsManaging);
@@ -42,6 +43,7 @@ public partial class MainWindow : Window
     {
         ValidateSessionArguments(dataRoot, secureRoot, clock, todayFactory);
         _clock = clock; _sessionSecureRoot = secureRoot; _todayFactory = todayFactory;
+        _catalogPresentation = new CatalogPresentationController(_allRows, () => _navigation.State.Generation, _performanceProbe);
         InitializeComponent();
 
         _dataRoot = dataRoot is null ? DataPaths.FindDataRoot() : Path.GetFullPath(dataRoot);
@@ -115,7 +117,7 @@ public partial class MainWindow : Window
             SeasonFilter.SelectedIndex > 0 ? SeasonFilter.SelectedItem as string : null, OccasionFilter.Text,
             SleeveFilter.SelectedValue as SleeveLength?, AvailabilityFilter.SelectedValue as Availability?);
         bool Matches(ItemRow row) => filter.Matches(row.Item) && (_family is null || FamilyFor(row.Item) == _family) && (!_favoritesOnly || row.IsFavorite);
-        var rows = _allRows.Where(Matches).ToList();
+        var rows = _catalogPresentation.Refresh(filter, selectedId).Rows.Where(Matches).ToList();
         var matchingCount = rows.Count;
         var retained = _allRows.FirstOrDefault(row => row.Item.Id == _retainedAfterEditId && !Matches(row));
         if (retained is not null) rows.Add(retained);

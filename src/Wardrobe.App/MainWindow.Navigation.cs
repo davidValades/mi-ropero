@@ -46,24 +46,28 @@ public partial class MainWindow
         _navigationReady = true;
         ItemsList.PreviewMouseLeftButtonUp += GarmentCard_Click;
         ItemsList.PreviewKeyDown += Gallery_KeyDown;
+        ItemsList.ItemContainerGenerator.StatusChanged += (_, _) => QueueRealizedPhotoPresentation();
         RefreshFamilies(); ShowNavigationPage();
     }
 
-    private int _photoWarmupGeneration;
-
     private async void QueuePhotoPresentation(IEnumerable<ItemRow> rows, Action? afterEachPrepared = null)
     {
-        var pending = rows.Where(row => row.PreviewPath is null && row.Item.Photos.Count > 0).ToArray();
+        var pending = rows.Where(row => row.PreviewPath is null && row.Item.Photos.Count > 0).Take(12).ToArray();
         if (pending.Length == 0) return;
-        var generation = ++_photoWarmupGeneration;
-        foreach (var row in pending)
+        var navigation = _navigation.State;
+        try
         {
-            var prepared = await row.PreparePhotoPresentationAsync();
-            if (generation != _photoWarmupGeneration) return;
-            row.ApplyPhotoPresentation(prepared);
-            afterEachPrepared?.Invoke();
-            await Dispatcher.InvokeAsync(static () => { }, System.Windows.Threading.DispatcherPriority.Background);
+            await _catalogPresentation.PresentVisiblePhotosAsync(pending, navigation.Generation, _navigation.ActiveToken, afterEachPrepared);
         }
+        catch (OperationCanceledException) { }
+    }
+
+    private void QueueRealizedPhotoPresentation()
+    {
+        var realized = ItemsList.Items.Cast<ItemRow>()
+            .Where(row => ItemsList.ItemContainerGenerator.ContainerFromItem(row) is ListBoxItem)
+            .ToArray();
+        QueuePhotoPresentation(realized);
     }
 
     private void RefreshFamilies()

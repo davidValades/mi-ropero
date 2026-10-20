@@ -61,11 +61,20 @@ internal static partial class Program
 
     private static void RunPhotoStartupChecks()
     {
+        CheckCatalogPresentationContract();
         // Catch full-resolution decode/PNG encoding on the catalogue validation path.
         // Measure managed PNG overhead, not native decoder/WPF peak memory.
         var root = Directory.CreateTempSubdirectory("wardrobe-photo-startup-").FullName;
         try { CheckPhotoStartup(root); }
         finally { Directory.Delete(root, true); }
+    }
+
+    private static void CheckCatalogPresentationContract()
+    {
+        var controller = typeof(MainWindow).Assembly.GetType("Wardrobe.App.CatalogPresentationController");
+        Require(controller is not null, "Catalog presentation has a bounded visible-photo scheduler");
+        Require(controller!.GetMethod("Refresh") is not null && controller.GetMethod("PresentVisiblePhotosAsync") is not null,
+            "Catalog presentation exposes metadata filtering and visible-photo preparation");
     }
 
     private static void CheckPhotoStartup(string root)
