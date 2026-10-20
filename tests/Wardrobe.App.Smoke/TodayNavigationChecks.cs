@@ -52,6 +52,8 @@ internal static partial class Program
             Require(Descendants<TextBlock>((UserControl)host.Content!).Any(t => t.Text == "7 prendas"), "Visual statistics include laundry and exclude deleted clothes");
             Require(((Panel)((UserControl)host.Content!).FindName("StatisticsMetricCards")).Children.Count == 4,
                 "Visual statistics lead with four compact metric cards before detailed distributions");
+            Require(Descendants<Expander>((UserControl)host.Content!).Count() >= 3,
+                "Statistics keep category, color and brand detail behind compact expandable sections");
             var target = Path.Combine(workspace, "artifacts", "desktop-today", "native"); Directory.CreateDirectory(target);
             var statisticsView = (UserControl)host.Content!; statisticsView.LayoutTransform = new ScaleTransform(2, 2); Pump();
             Render(main, Path.Combine(target, "statistics-200.png"));

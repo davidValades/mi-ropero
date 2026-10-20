@@ -6,6 +6,26 @@
     <ProgressBar Value="{Binding Count}" Maximum="{Binding Total}" Height="7" Margin="0,6,0,0" Foreground="{Binding Swatch}" Background="{StaticResource SurfaceBrush}"/>
    </StackPanel>
   </DataTemplate>
+  <Style x:Key="StatisticsExpander" TargetType="Expander">
+   <Setter Property="Margin" Value="0,0,0,10"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Expander">
+    <StackPanel>
+     <ToggleButton x:Name="HeaderToggle" IsChecked="{Binding IsExpanded, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}" Background="Transparent" BorderThickness="0" Padding="0" HorizontalContentAlignment="Stretch">
+      <ToggleButton.Template><ControlTemplate TargetType="ToggleButton">
+       <Border x:Name="Header" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="14" Padding="16,13">
+        <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="22"/></Grid.ColumnDefinitions><ContentPresenter VerticalAlignment="Center"/><Path x:Name="Chevron" Grid.Column="1" Data="M 0 0 L 5 5 L 10 0" Stroke="{StaticResource AccentBrush}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" HorizontalAlignment="Right" VerticalAlignment="Center"/></Grid>
+       </Border>
+       <ControlTemplate.Triggers>
+        <Trigger Property="IsChecked" Value="True"><Setter TargetName="Header" Property="BorderBrush" Value="{StaticResource AccentBrush}"/><Setter TargetName="Chevron" Property="Data" Value="M 0 5 L 5 0 L 10 5"/></Trigger>
+        <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Header" Property="BorderBrush" Value="{StaticResource AccentBrush}"/><Setter TargetName="Header" Property="BorderThickness" Value="2"/></Trigger>
+       </ControlTemplate.Triggers>
+      </ControlTemplate></ToggleButton.Template>
+     </ToggleButton>
+     <Border x:Name="Body" Visibility="Collapsed" Background="White" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="14" Padding="16" Margin="0,5,0,0"><ContentPresenter Content="{TemplateBinding Content}"/></Border>
+    </StackPanel>
+    <ControlTemplate.Triggers><Trigger Property="IsExpanded" Value="True"><Setter TargetName="Body" Property="Visibility" Value="Visible"/></Trigger></ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
  </UserControl.Resources>
  <ScrollViewer VerticalScrollBarVisibility="Auto">
   <StackPanel Margin="24">
@@ -31,12 +51,10 @@
     <TextBlock x:Name="QualityFields" TextWrapping="Wrap" Margin="0,6,0,6"/>
     <Button x:Name="QualityAction" Content="Completar siguiente ficha" HorizontalAlignment="Left"/>
    </StackPanel></Border>
-   <TextBlock Text="Por tipo de prenda" FontSize="19" FontWeight="SemiBold" Margin="0,16,0,12"/>
-   <ItemsControl x:Name="CategoryBars" ItemTemplate="{StaticResource Distribution}"/>
-   <TextBlock Text="Colores" FontSize="19" FontWeight="SemiBold" Margin="0,16,0,12"/>
-   <ItemsControl x:Name="ColorBars" ItemTemplate="{StaticResource Distribution}"/>
-   <TextBlock Text="Marcas" FontSize="19" FontWeight="SemiBold" Margin="0,16,0,12"/>
-   <ItemsControl x:Name="BrandBars" ItemTemplate="{StaticResource Distribution}"/>
+   <TextBlock Text="Desglose del armario" FontSize="19" FontWeight="SemiBold" Margin="0,20,0,10"/>
+   <Expander Header="Por tipo de prenda" Style="{StaticResource StatisticsExpander}"><ItemsControl x:Name="CategoryBars" ItemTemplate="{StaticResource Distribution}"/></Expander>
+   <Expander Header="Tu paleta de color" Style="{StaticResource StatisticsExpander}"><ItemsControl x:Name="ColorBars" ItemTemplate="{StaticResource Distribution}"/></Expander>
+   <Expander Header="Marcas" Style="{StaticResource StatisticsExpander}"><ItemsControl x:Name="BrandBars" ItemTemplate="{StaticResource Distribution}"/></Expander>
    <TextBlock Text="Usos y coste por uso" FontSize="19" FontWeight="SemiBold" Margin="0,16,0,12"/>
    <TextBlock Text="Solo tus registros; no se estima lo que no has indicado." Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,10"/>
    <ItemsControl x:Name="WearRows">
