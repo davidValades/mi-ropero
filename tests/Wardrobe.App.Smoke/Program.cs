@@ -148,7 +148,7 @@ internal static partial class Program
         }
         File.WriteAllText(Path.Combine(photos, ".studio-version"), Wardrobe.Media.StudioPhotoProcessor.CurrentVersion);
         Directory.SetCurrentDirectory(sandbox);
-        if (args.Length < 2 || args[1] is not ("--preview-search" or "--details-builder-check" or "--navigation-check")) SaveServiceChecks(photos);
+        if (args.Length < 2 || args[1] is not ("--preview-search" or "--details-builder-check" or "--navigation-check" or "--chrome-check")) SaveServiceChecks();
         var app = new Wardrobe.App.App { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         app.InitializeComponent();
         SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
@@ -159,7 +159,7 @@ internal static partial class Program
         { ManualCropReviewChecks(app, sandbox, photos); main.Close(); app.Shutdown(); Console.WriteLine("PASS: Manual crop review checks. Renders: " + sandbox); return; }
         if (args.Length > 1 && args[1] == "--sync-check")
         { SyncChecks(main, sandbox); main.Close(); app.Shutdown(); Console.WriteLine("PASS: Sync checks. Renders: " + sandbox); return; }
-        if (args.Length < 2 || args[1] != "--details-builder-check") NavigationChecks(main, sandbox, data);
+        if (args.Length < 2 || args[1] is not ("--details-builder-check" or "--chrome-check")) NavigationChecks(main, sandbox, data);
         if (args.Length > 1 && args[1] == "--favorites-check")
         { FavoriteChecks(main, sandbox, data); main.Close(); app.Shutdown(); Console.WriteLine("PASS: Favorites checks. Renders: " + sandbox); return; }
         if (args.Length > 1 && args[1] == "--navigation-check")
@@ -449,12 +449,14 @@ internal static partial class Program
     private static void Click(MainWindow window, string name)
     { ((Button)window.FindName(name)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump(); }
 
-    private static void SaveServiceChecks(string originalPhotos)
+    private static void SaveServiceChecks()
     {
         var root = Directory.CreateTempSubdirectory("wardrobe-save-check-").FullName;
         var photos = Path.Combine(root, "photos"); Directory.CreateDirectory(photos);
         var store = new WardrobeStore(Path.Combine(root, "wardrobe.db")); store.Initialize();
-        var source = Path.Combine(originalPhotos, "W024", "front.jpg");
+        var source = Path.Combine(root, "source.jpg");
+        using (var fixture = new SixLabors.ImageSharp.Image<SixLabors.ImageSharp.PixelFormats.Rgba32>(240, 320, new(120, 120, 120)))
+            SixLabors.ImageSharp.ImageExtensions.SaveAsJpeg(fixture, source);
         var hash = System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(source));
         var failed = ClothingItem.Create("R001", "Camisa");
         try { GarmentSaveService.Save(store, failed, photos, [source, Path.Combine(root, "missing.jpg")]); throw new Exception("Expected missing-file error"); }
@@ -475,9 +477,7 @@ internal static partial class Program
         Require(store.GetById("R004") is null && !Directory.EnumerateFiles(Path.Combine(photos, "R004"), "*", SearchOption.AllDirectories).Any(),
             "Database failure rolls back newly published images");
         Require(hash.SequenceEqual(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(source))), "Photo registration preserves the supplied original");
-        var flat = Path.Combine(root, "flat.jpg");
-        using (var fixture = new SixLabors.ImageSharp.Image<SixLabors.ImageSharp.PixelFormats.Rgba32>(100, 100, new(120, 120, 120)))
-            SixLabors.ImageSharp.ImageExtensions.SaveAsJpeg(fixture, flat);
+        var flat = source;
         GarmentSaveService.Save(store, ClothingItem.Create("R005", "Camisa"), photos, [flat]);
         Require(new Wardrobe.Media.StudioReviewStore().Load(photos).Any(r => r.RelativeSourcePath == "R005/front.webp"),
             "Photo import retains manual review warnings for questionable crops");

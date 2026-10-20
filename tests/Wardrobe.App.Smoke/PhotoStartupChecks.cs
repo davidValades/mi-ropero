@@ -62,11 +62,41 @@ internal static partial class Program
     private static void RunPhotoStartupChecks()
     {
         CheckCatalogPresentationContract();
+        CheckPhotoPresentationScheduler();
         // Catch full-resolution decode/PNG encoding on the catalogue validation path.
         // Measure managed PNG overhead, not native decoder/WPF peak memory.
         var root = Directory.CreateTempSubdirectory("wardrobe-photo-startup-").FullName;
         try { CheckPhotoStartup(root); }
         finally { Directory.Delete(root, true); }
+    }
+
+    private static void CheckPhotoPresentationScheduler()
+    {
+        using var scheduler = new PhotoPresentationScheduler();
+        var firstStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var running = 0;
+        var maximumRunning = 0;
+        var secondRuns = 0;
+
+        var first = scheduler.ScheduleAsync(async cancellation =>
+        {
+            maximumRunning = Math.Max(maximumRunning, Interlocked.Increment(ref running));
+            firstStarted.SetResult();
+            try { await Task.Delay(Timeout.InfiniteTimeSpan, cancellation); }
+            finally { Interlocked.Decrement(ref running); }
+        });
+        firstStarted.Task.GetAwaiter().GetResult();
+        var second = scheduler.ScheduleAsync(_ =>
+        {
+            maximumRunning = Math.Max(maximumRunning, Interlocked.Increment(ref running));
+            Interlocked.Increment(ref secondRuns);
+            Interlocked.Decrement(ref running);
+            return Task.CompletedTask;
+        });
+
+        Task.WhenAll(first, second).GetAwaiter().GetResult();
+        Require(secondRuns == 1 && maximumRunning == 1,
+            "Latest photo presentation request replaces stale work without concurrent decodes");
     }
 
     private static void CheckCatalogPresentationContract()

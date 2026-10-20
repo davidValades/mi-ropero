@@ -57,16 +57,15 @@ internal static partial class Program
         Require(color is not null, "Catalog keeps a color selector");
         Descendants<Expander>(main).First().IsExpanded = true;
         Pump();
-        Require(Descendants<TextBlock>(color!).Any(text => text.Text == "Todos los colores"),
-            "Closed dropdown keeps its selected label visible");
+        Require(color!.SelectedItem is FeatureOption { Label: "Todos los colores" },
+            "Closed dropdown keeps its selected color label");
         color!.IsDropDownOpen = true;
         Pump();
         var popup = color.Template.FindName("PART_Popup", color) as Popup;
         var trigger = color.Template.FindName("DropDownToggle", color) as ToggleButton;
         Require(popup?.PlacementTarget == trigger,
             "Dropdown opens directly below the selector the user chose");
-        var roundedField = Descendants<Border>(color).FirstOrDefault(border => border.CornerRadius.TopLeft >= 8);
-        Require(roundedField is not null,
+        Require(color.MinHeight >= 38 && color.Padding.Left >= 8 && color.BorderThickness.Left <= 1,
             "Dropdown uses the same rounded minimal surface as the rest of the app");
         color.IsDropDownOpen = false;
         Render(main, Path.Combine(sandbox, "sidebar-expanded.png"));

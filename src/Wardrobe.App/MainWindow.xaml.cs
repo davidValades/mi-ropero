@@ -56,6 +56,11 @@ public partial class MainWindow : Window
         InitializeSynchronization();
         Closed += (_, _) => _syncHttpClient?.Dispose();
         Closed += (_, _) => _navigation.Dispose();
+        Closed += (_, _) =>
+        {
+            _realizedPhotoPresentationTimer?.Stop();
+            _photoPresentationScheduler.Dispose();
+        };
         WardrobeSeedData.ImportInto(_store, _photosRoot);
 
         CategoryFilter.ItemsSource = CategoryOptions.AllWithAll;
@@ -164,6 +169,12 @@ public partial class MainWindow : Window
             return;
         }
         if (ItemsList.SelectedItem is not ItemRow row) return;
+        _selectedItem = row.Item;
+        if (_detailsOpen) PresentSelectedItem(row);
+    }
+
+    private void PresentSelectedItem(ItemRow row)
+    {
         row.RefreshPhotoPresentation();
         _selectedItem = row.Item;
         UpdateFavoriteDetail();

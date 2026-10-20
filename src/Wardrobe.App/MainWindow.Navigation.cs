@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Wardrobe.Domain;
 
 namespace Wardrobe.App;
@@ -14,6 +15,8 @@ public partial class MainWindow
     private bool _updatingNavigation;
     private bool _navigationReady;
     private bool _homeAfterEditor;
+    private readonly PhotoPresentationScheduler _photoPresentationScheduler = new();
+    private DispatcherTimer? _realizedPhotoPresentationTimer;
 
     private void Home_Click(object sender, RoutedEventArgs e)
     {
@@ -46,7 +49,16 @@ public partial class MainWindow
         _navigationReady = true;
         ItemsList.PreviewMouseLeftButtonUp += GarmentCard_Click;
         ItemsList.PreviewKeyDown += Gallery_KeyDown;
-        ItemsList.ItemContainerGenerator.StatusChanged += (_, _) => QueueRealizedPhotoPresentation();
+        _realizedPhotoPresentationTimer = new DispatcherTimer(DispatcherPriority.Background)
+        {
+            Interval = TimeSpan.FromMilliseconds(140)
+        };
+        _realizedPhotoPresentationTimer.Tick += (_, _) =>
+        {
+            _realizedPhotoPresentationTimer?.Stop();
+            QueueRealizedPhotoPresentation();
+        };
+        ItemsList.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler(ItemsList_ScrollChanged));
         RefreshFamilies(); ShowNavigationPage();
     }
 
@@ -54,12 +66,28 @@ public partial class MainWindow
     {
         var pending = rows.Where(row => row.PreviewPath is null && row.Item.Photos.Count > 0).Take(12).ToArray();
         if (pending.Length == 0) return;
-        var navigation = _navigation.State;
         try
         {
-            await _catalogPresentation.PresentVisiblePhotosAsync(pending, navigation.Generation, _navigation.ActiveToken, afterEachPrepared);
+            var navigation = _navigation.State;
+            await _photoPresentationScheduler.ScheduleAsync(cancellation =>
+                _catalogPresentation.PresentVisiblePhotosAsync(pending, navigation.Generation, cancellation, afterEachPrepared));
         }
-        catch (OperationCanceledException) { }
+        catch (ObjectDisposedException)
+        {
+            // La ventana se cerró mientras quedaba una actualización de miniaturas en cola.
+        }
+    }
+
+    private void ItemsList_ScrollChanged(object sender, ScrollChangedEventArgs e)
+    {
+        if (Math.Abs(e.VerticalChange) < double.Epsilon && Math.Abs(e.ExtentHeightChange) < double.Epsilon) return;
+        ScheduleRealizedPhotoPresentation();
+    }
+
+    private void ScheduleRealizedPhotoPresentation()
+    {
+        _realizedPhotoPresentationTimer?.Stop();
+        _realizedPhotoPresentationTimer?.Start();
     }
 
     private void QueueRealizedPhotoPresentation()
@@ -122,7 +150,7 @@ public partial class MainWindow
         NavigateTo(DesktopSection.Wardrobe);
         _updatingNavigation = true; CategoryFilter.SelectedIndex = 0; _updatingNavigation = false;
         RefreshFamilies(); ApplyFilters();
-        QueuePhotoPresentation(ItemsList.Items.Cast<ItemRow>());
+        ScheduleRealizedPhotoPresentation();
     }
 
     private void AllGarments_Click(object sender, RoutedEventArgs e)
@@ -133,7 +161,7 @@ public partial class MainWindow
         NavigateTo(DesktopSection.Wardrobe);
         _updatingNavigation = true; CategoryFilter.SelectedIndex = 0; _updatingNavigation = false;
         RefreshFamilies(); ApplyFilters();
-        QueuePhotoPresentation(ItemsList.Items.Cast<ItemRow>());
+        ScheduleRealizedPhotoPresentation();
     }
 
     private void FamilyHome_Click(object sender, RoutedEventArgs e)
@@ -168,7 +196,10 @@ public partial class MainWindow
     private void ShowSelectedDetail()
     {
         if (_selectedItem is null) return;
-        _detailsOpen = true; _familyHome = false; ShowNavigationPage();
+        _detailsOpen = true;
+        _familyHome = false;
+        if (ItemsList.SelectedItem is ItemRow row) PresentSelectedItem(row);
+        ShowNavigationPage();
     }
 
     private void Gallery_KeyDown(object sender, KeyEventArgs e)

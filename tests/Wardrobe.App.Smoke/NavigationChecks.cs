@@ -11,6 +11,8 @@ internal static partial class Program
 {
     private static void NavigationChecks(MainWindow main, string sandbox, string data)
     {
+        // La aplicación abre Hoy por defecto; esta batería comprueba el flujo específico del armario.
+        Click(main, "HomeButton");
         var home = main.FindName("FamilyHome") as FrameworkElement;
         Require(home?.IsVisible == true && !((FrameworkElement)main.FindName("DetailPanel")).IsVisible,
             "Wardrobe starts with family cards instead of all garments and an automatic detail");
