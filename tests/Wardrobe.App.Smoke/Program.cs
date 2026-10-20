@@ -53,6 +53,11 @@ internal static partial class Program
             RunDesktopPerformanceBaseline();
             return;
         }
+        if (args.Length > 1 && args[1] == "--desktop-release-gate")
+        {
+            RunDesktopReleaseGate(workspace);
+            return;
+        }
         if (args.Length > 1 && args[1] == "--today-weather-review-check")
         {
             RunTodayWeatherReviewSandbox(int.Parse(args[2]));
@@ -148,7 +153,7 @@ internal static partial class Program
         }
         File.WriteAllText(Path.Combine(photos, ".studio-version"), Wardrobe.Media.StudioPhotoProcessor.CurrentVersion);
         Directory.SetCurrentDirectory(sandbox);
-        if (args.Length < 2 || args[1] is not ("--preview-search" or "--details-builder-check" or "--navigation-check" or "--chrome-check")) SaveServiceChecks();
+        if (args.Length < 2 || args[1] is not ("--preview-search" or "--details-builder-check" or "--navigation-check" or "--chrome-check" or "--sync-check")) SaveServiceChecks();
         var app = new Wardrobe.App.App { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         app.InitializeComponent();
         SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));

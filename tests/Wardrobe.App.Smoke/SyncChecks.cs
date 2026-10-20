@@ -23,6 +23,11 @@ internal static partial class Program
         ((ISyncSetupController)main).SimulateCancelledPairingForTest();
         Require(!File.Exists(Path.Combine(sandbox, "desktop-token.bin")), "Cancelled pairing persists no desktop token");
 
+        stateText.Text = "No se pudo sincronizar. Tus cambios locales siguen guardados para reintentarlo.";
+        Require(((Button)main.FindName("SideNavArmarioButton")).IsEnabled &&
+            ((Button)main.FindName("DashboardButton")).IsEnabled,
+            "A recoverable sync failure remains visible without blocking Armario or Outfits");
+
         using var listener = new LoopbackPairingListener();
         var state = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
         var callbackUri = listener.CreateLoopbackUri(state);
