@@ -109,6 +109,7 @@ public partial class MainWindow
         if (_mediaBusy) { NavigationStatus.Text = StatusText.Text = "Espera a que termine la preparación de fotos para abrir Mi armario."; return; }
         RunFeatureAction(() =>
         {
+            NavigateTo(DesktopSection.Outfits);
             _focusBeforePhoto = Keyboard.FocusedElement;
             var panel = new WardrobeDashboard(_store, _photosRoot, create ? null : _selectedItem, tab, IsManaging, _clock);
             if (create) panel.BeginCreateOutfit();

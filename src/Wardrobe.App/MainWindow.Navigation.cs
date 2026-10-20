@@ -115,6 +115,7 @@ public partial class MainWindow
         LeaveToday();
         _favoritesOnly = false;
         _family = group; _familyHome = false; _detailsOpen = false;
+        NavigateTo(DesktopSection.Wardrobe);
         _updatingNavigation = true; CategoryFilter.SelectedIndex = 0; _updatingNavigation = false;
         RefreshFamilies(); ApplyFilters();
         QueuePhotoPresentation(ItemsList.Items.Cast<ItemRow>());
@@ -125,6 +126,7 @@ public partial class MainWindow
         LeaveToday();
         _favoritesOnly = false;
         _family = null; _familyHome = false; _detailsOpen = false;
+        NavigateTo(DesktopSection.Wardrobe);
         _updatingNavigation = true; CategoryFilter.SelectedIndex = 0; _updatingNavigation = false;
         RefreshFamilies(); ApplyFilters();
         QueuePhotoPresentation(ItemsList.Items.Cast<ItemRow>());
@@ -135,12 +137,13 @@ public partial class MainWindow
         LeaveToday();
         _favoritesOnly = false;
         _family = null; _detailsOpen = false;
+        NavigateTo(DesktopSection.Wardrobe);
         ClearFilters_Click(sender, e);
         _familyHome = true; RefreshFamilies(); ShowNavigationPage();
     }
 
     private void BackToGallery_Click(object sender, RoutedEventArgs e)
-    { _familyHome = false; _detailsOpen = false; ShowNavigationPage(); ItemsList.Focus(); }
+    { _familyHome = false; _detailsOpen = false; NavigateTo(DesktopSection.Wardrobe); ShowNavigationPage(); ItemsList.Focus(); }
 
     private void ShowNavigationPage()
     {
@@ -191,6 +194,7 @@ public partial class MainWindow
         if (!_featuresReady || _updatingNavigation) return;
         LeaveToday();
         if (_navigationReady) { _familyHome = false; _detailsOpen = false; }
+        NavigateTo(DesktopSection.Wardrobe);
         ApplyFilters();
     }
 }

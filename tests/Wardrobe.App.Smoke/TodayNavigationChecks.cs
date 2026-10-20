@@ -11,6 +11,7 @@ internal static partial class Program
 {
     private static void RunTodayNavigationSandbox(string workspace)
     {
+        VerifyDesktopNavigationCoordinatorContract();
         var root = Directory.CreateTempSubdirectory("wardrobe-today-nav-").FullName;
         var data = Path.Combine(root, "data", "wardrobe"); var photos = Path.Combine(data, "photos"); Directory.CreateDirectory(photos);
         var store = new WardrobeStore(Path.Combine(data, "wardrobe.db")); store.Initialize();
@@ -100,5 +101,36 @@ internal static partial class Program
             Console.WriteLine("PASS: Native Today navigation, visual counts, persisted preferences, details tabs, marked changes and logical200% rendering.");
         }
         finally { main.Close(); app.Shutdown(); Directory.SetCurrentDirectory(prior); }
+    }
+
+    private static void VerifyDesktopNavigationCoordinatorContract()
+    {
+        var assembly = typeof(MainWindow).Assembly;
+        var sectionType = assembly.GetType("Wardrobe.App.DesktopSection");
+        var coordinatorType = assembly.GetType("Wardrobe.App.DesktopNavigationCoordinator");
+        Require(sectionType is not null && coordinatorType is not null,
+            "Desktop navigation owns a section generation and cancellation token");
+
+        using var coordinator = (IDisposable)Activator.CreateInstance(coordinatorType!)!;
+        var navigate = coordinatorType!.GetMethod("Navigate");
+        var activeToken = coordinatorType.GetProperty("ActiveToken");
+        var isCurrent = coordinatorType.GetMethod("IsCurrent");
+        Require(navigate is not null && activeToken is not null && isCurrent is not null,
+            "Desktop navigation exposes explicit route ownership operations");
+
+        var today = Enum.Parse(sectionType!, "Today");
+        var wardrobe = Enum.Parse(sectionType!, "Wardrobe");
+        var outfits = Enum.Parse(sectionType!, "Outfits");
+        var first = navigate!.Invoke(coordinator, [today, true])!;
+        var firstToken = (CancellationToken)activeToken!.GetValue(coordinator)!;
+        var second = navigate.Invoke(coordinator, [wardrobe, null])!;
+        var third = navigate.Invoke(coordinator, [outfits, null])!;
+        var generation = (long)third.GetType().GetProperty("Generation")!.GetValue(third)!;
+        var isManaging = (bool)third.GetType().GetProperty("IsManaging")!.GetValue(third)!;
+
+        Require(firstToken.IsCancellationRequested && (bool)isCurrent!.Invoke(coordinator, [generation])! && isManaging,
+            "Late Today work is cancelled after Armario and Outfits navigation while mode survives");
+        Require((long)second.GetType().GetProperty("Generation")!.GetValue(second)! < generation,
+            "Every desktop destination receives a strictly newer presentation generation");
     }
 }

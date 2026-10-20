@@ -29,8 +29,10 @@ public partial class MainWindow : Window
     private readonly string? _sessionSecureRoot;
     private readonly Func<WardrobeStore, string, TimeProvider, TodayView>? _todayFactory;
     private readonly DesktopPerformanceProbe _performanceProbe = new();
+    private readonly DesktopNavigationCoordinator _navigation = new();
 
     internal DesktopPerformanceSnapshot PerformanceSnapshot => _performanceProbe.Snapshot();
+    private DesktopNavigationState NavigateTo(DesktopSection section) => _navigation.Navigate(section, IsManaging);
 
     public MainWindow() : this(null, null, TimeProvider.System, null) { }
 
@@ -51,6 +53,7 @@ public partial class MainWindow : Window
         InitializePhotoPreferences();
         InitializeSynchronization();
         Closed += (_, _) => _syncHttpClient?.Dispose();
+        Closed += (_, _) => _navigation.Dispose();
         WardrobeSeedData.ImportInto(_store, _photosRoot);
 
         CategoryFilter.ItemsSource = CategoryOptions.AllWithAll;

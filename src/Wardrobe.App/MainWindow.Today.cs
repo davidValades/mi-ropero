@@ -70,13 +70,20 @@ public partial class MainWindow
     private async void Today_Click(object sender, RoutedEventArgs e)
     {
         if (_editorOpen || _editorBusy || _mediaBusy || PhotoOverlay.Visibility == Visibility.Visible) return;
-        if (_todayOpen) { if (_todayView is not null) await _todayView.RefreshAsync(); return; }
+        var navigation = NavigateTo(DesktopSection.Today);
+        if (_todayOpen)
+        {
+            if (_todayView is not null) await _todayView.RefreshAsync();
+            if (!_navigation.IsCurrent(navigation.Generation)) return;
+            return;
+        }
         try
         {
             if (_todayFactory is not null)
             {
                 AttachToday(_todayFactory(_store, _photosRoot, _clock));
                 await _todayView!.EnterAsync();
+                if (!_navigation.IsCurrent(navigation.Generation)) return;
                 return;
             }
             var clock = _clock;
@@ -91,6 +98,7 @@ public partial class MainWindow
             var view = new TodayView(controller, _todayWeather, environment, _store, _photosRoot, clock);
             AttachToday(view);
             await view.EnterAsync();
+            if (!_navigation.IsCurrent(navigation.Generation)) return;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.Security.Cryptography.CryptographicException)
         { LeaveToday(); ShowNavigationPage(); NavigationStatus.Text = "No se pudo abrir Hoy. Tu armario sigue disponible."; }
@@ -126,6 +134,7 @@ public partial class MainWindow
     }
     private void OpenTodayStatistics()
     {
+        NavigateTo(DesktopSection.Statistics);
         var view = new StatisticsView(_store); view.CloseRequested += ClosePhotos; view.EditRequested += EditQualityItem; ShowTodaySection(view);
     }
     private void OpenWearCalendar()
