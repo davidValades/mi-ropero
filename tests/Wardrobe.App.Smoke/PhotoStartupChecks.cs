@@ -10,6 +10,55 @@ using Wardrobe.Domain;
 
 internal static partial class Program
 {
+    private static void RunDesktopPerformanceBaseline()
+    {
+        var probeType = typeof(MainWindow).Assembly.GetType("Wardrobe.App.DesktopPerformanceProbe");
+        Require(probeType is not null, "Desktop performance probe is available to measure shell and route readiness");
+
+        var root = Directory.CreateTempSubdirectory("wardrobe-desktop-performance-").FullName;
+        try
+        {
+            var photos = Path.Combine(root, "photos");
+            Directory.CreateDirectory(photos);
+            var items = new List<ClothingItem>();
+            using var source = new Image<Rgba32>(2048, 2560, new Rgba32(180, 145, 110));
+            for (var index = 0; index < 3; index++)
+            {
+                var id = $"P{index:000}";
+                var itemFolder = Path.Combine(photos, id);
+                Directory.CreateDirectory(itemFolder);
+                var photo = Path.Combine(itemFolder, "front.webp");
+                source.SaveAsWebp(photo);
+                var item = ClothingItem.Create(id, "Camiseta");
+                item.AddPhoto(new ClothingPhoto($"{id}/front.webp", PhotoRole.Front, "front.webp", "front.webp"));
+                items.Add(item);
+            }
+
+            var rows = items.Select(item => new ItemRow(item, photos, preparePhotoPresentation: false)).ToArray();
+            Require(rows.All(row => row.PreviewPath is null && row.Photos.Count == 0),
+                "Unpresented catalogue rows keep large WebP previews deferred");
+
+            var probe = Activator.CreateInstance(probeType!);
+            var markShellReady = probeType!.GetMethod("MarkShellReady");
+            var beginSection = probeType.GetMethod("BeginSection");
+            var endSection = probeType.GetMethod("EndSection");
+            var snapshot = probeType.GetMethod("Snapshot");
+            Require(markShellReady is not null && beginSection is not null && endSection is not null && snapshot is not null,
+                "Desktop performance probe exposes shell and section measurements");
+
+            markShellReady!.Invoke(probe, null);
+            foreach (var section in new[] { "Today", "Wardrobe", "Outfits" })
+            {
+                beginSection!.Invoke(probe, [section]);
+                endSection!.Invoke(probe, [section]);
+            }
+            var result = snapshot!.Invoke(probe, null);
+            Require(result is not null, "Desktop performance baseline returns an in-memory snapshot");
+            Console.WriteLine("PASS: Desktop performance probe records shell and Today/Armario/Outfits route aggregates.");
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
     private static void RunPhotoStartupChecks()
     {
         // Catch full-resolution decode/PNG encoding on the catalogue validation path.

@@ -48,6 +48,11 @@ internal static partial class Program
             RunPhotoStartupChecks();
             return;
         }
+        if (args.Length > 1 && args[1] == "--desktop-performance-baseline")
+        {
+            RunDesktopPerformanceBaseline();
+            return;
+        }
         if (args.Length > 1 && args[1] == "--today-weather-review-check")
         {
             RunTodayWeatherReviewSandbox(int.Parse(args[2]));

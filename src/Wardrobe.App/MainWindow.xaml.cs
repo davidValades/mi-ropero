@@ -28,6 +28,9 @@ public partial class MainWindow : Window
     private readonly TimeProvider _clock;
     private readonly string? _sessionSecureRoot;
     private readonly Func<WardrobeStore, string, TimeProvider, TodayView>? _todayFactory;
+    private readonly DesktopPerformanceProbe _performanceProbe = new();
+
+    internal DesktopPerformanceSnapshot PerformanceSnapshot => _performanceProbe.Snapshot();
 
     public MainWindow() : this(null, null, TimeProvider.System, null) { }
 
@@ -60,6 +63,7 @@ public partial class MainWindow : Window
         InitializeNavigation();
         InitializeTodayNavigation();
         ApplyMode();
+        _performanceProbe.MarkShellReady();
         StatusText.Text = "Catálogo listo. Las fotos existentes se conservan sin cambios.";
     }
 
