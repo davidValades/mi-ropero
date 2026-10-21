@@ -1,6 +1,8 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Security.Cryptography;
+using System.Text.Json;
 using Wardrobe.Domain;
 using Wardrobe.Persistence;
 namespace Wardrobe.App;
@@ -8,10 +10,14 @@ public partial class StatisticsView : UserControl
 {
     public event EventHandler? CloseRequested;
     public event Action<string>? EditRequested;
+    private readonly WardrobeStore _sourceStore;
+    private readonly string _catalogFingerprint;
     public StatisticsView(WardrobeStore store)
     {
+        _sourceStore = store;
         InitializeComponent(); var items = store.GetAll().Where(i => i.Availability != Availability.Retired).ToArray();
         var history = store.GetWearHistory();
+        _catalogFingerprint = Fingerprint(items, history);
         var usage = WardrobeUsageInsights.ComputeUsageSummary(items, history); var summary = usage.Visual;
         var prices = items.Where(i => i.Price is not null).ToArray();
         MetricItems.Text = summary.Total.ToString();
@@ -61,6 +67,16 @@ public partial class StatisticsView : UserControl
         MoreCost.Visibility = costRows.Length > 3 ? Visibility.Visible : Visibility.Collapsed;
         MoreCost.Click += (_, _) => { WearRows.ItemsSource = costRows; MoreCost.Visibility = Visibility.Collapsed; };
     }
+    public bool MatchesCatalog(WardrobeStore store) => ReferenceEquals(store, _sourceStore) &&
+        _catalogFingerprint == Fingerprint(store.GetAll().Where(i => i.Availability != Availability.Retired), store.GetWearHistory());
+
+    private static string Fingerprint(IEnumerable<ClothingItem> items, IEnumerable<WearEntry> history) =>
+        Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            Items = items.OrderBy(item => item.Id, StringComparer.Ordinal),
+            History = history.OrderBy(entry => entry.Date).ThenBy(entry => entry.ItemId, StringComparer.Ordinal)
+        })));
+
     private void Close_Click(object sender, RoutedEventArgs e) => CloseRequested?.Invoke(this, EventArgs.Empty);
 }
 public sealed record StatisticBar(string Label, int Count, int Total, Brush Swatch);

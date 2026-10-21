@@ -26,6 +26,8 @@ internal static partial class Program
         RunReleaseCheck("settings favorites", "--integration-review-check", "favorites");
         RunReleaseCheck("settings history garment", "--integration-review-check", "calendar");
         RunReleaseCheck("statistics disclosure labels", "--integration-review-check", "statistics");
+        RunReleaseCheck("statistics view reuse", "--integration-review-check", "statistics-reuse");
+        RunReleaseCheck("statistics freshness", "--integration-review-check", "statistics-freshness");
         RunReleaseCheck("wear calendar and statistics", Path.Combine(AppContext.BaseDirectory, "artifacts", "wear-insights"), "--wear-insights-check");
         RunReleaseCheck("gallery navigation", workspace, "--navigation-check");
         RunReleaseCheck("native gallery", workspace, "--gallery-review-check");

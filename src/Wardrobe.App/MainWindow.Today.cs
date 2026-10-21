@@ -16,6 +16,7 @@ public partial class MainWindow
     private FileTodayWeatherStore? _todayWeatherStore;
     private OpenMeteoWeatherClient? _todayWeatherClient;
     private bool _todayOpen;
+    private StatisticsView? _statisticsView;
     private System.Windows.Threading.DispatcherTimer? _todayTimer;
     private ForegroundUsageRefresh? _foregroundRefresh;
     private bool _foregroundClosed;
@@ -148,7 +149,13 @@ public partial class MainWindow
     private void OpenTodayStatistics()
     {
         NavigateTo(_settingsOpen ? DesktopSection.Settings : DesktopSection.Statistics);
-        var view = new StatisticsView(_store); view.CloseRequested += ClosePhotos; view.EditRequested += EditQualityItem; ShowTodaySection(view);
+        if (_statisticsView is null || !_statisticsView.MatchesCatalog(_store))
+        {
+            _statisticsView = new StatisticsView(_store);
+            _statisticsView.CloseRequested += ClosePhotos;
+            _statisticsView.EditRequested += EditQualityItem;
+        }
+        ShowTodaySection(_statisticsView);
     }
     private void OpenWearCalendar()
     {

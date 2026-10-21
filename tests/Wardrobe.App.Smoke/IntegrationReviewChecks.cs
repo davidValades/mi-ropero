@@ -58,6 +58,46 @@ internal static partial class Program
                     ((FrameworkElement)main.FindName("DetailPanel")).IsVisible && ((ItemRow)((ListBox)main.FindName("ItemsList")).SelectedItem).Item.Id == "W901",
                     "CalendarGarmentFromSettingsShowsTheActualGarmentDetail");
             }
+            else if (scenario == "statistics-reuse")
+            {
+                Click(main, "SideNavStatisticsButton");
+                var first = (StatisticsView)((ContentControl)main.FindName("PhotoModalContent")).Content;
+                var expander = Descendants<Expander>(first).Single(e => e.Header as string == "Por tipo de prenda");
+                expander.IsExpanded = true; Pump();
+                var scroll = Descendants<ScrollViewer>(first).First(); scroll.ScrollToVerticalOffset(160); Pump();
+                var offset = scroll.VerticalOffset;
+                Require(offset > 0, "StatisticsReuseFixtureHasAnActualScrollPosition");
+                ((Button)first.FindName("CloseStatisticsButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
+                Click(main, "SideNavStatisticsButton");
+                var second = (StatisticsView)((ContentControl)main.FindName("PhotoModalContent")).Content;
+                Require(ReferenceEquals(first, second) && expander.IsExpanded && Math.Abs(scroll.VerticalOffset - offset) < 1,
+                    "StatisticsReopeningKeepsTheValidatedViewDisclosureAndScroll");
+                ((Button)second.FindName("CloseStatisticsButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
+            }
+            else if (scenario == "statistics-freshness")
+            {
+                store.Save(TodayItem("W902", "Zapatos", ColorFamily.White));
+                Click(main, "SideNavStatisticsButton");
+                var first = (StatisticsView)((ContentControl)main.FindName("PhotoModalContent")).Content;
+                ((Button)first.FindName("CloseStatisticsButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
+                var item = store.GetById("W901")!; item.Price = 20; store.Save(item);
+                pending = store.GetPendingSyncOperations().Count;
+                Click(main, "SideNavStatisticsButton");
+                var repriced = (StatisticsView)((ContentControl)main.FindName("PhotoModalContent")).Content;
+                Require(!ReferenceEquals(first, repriced) && ((TextBlock)repriced.FindName("MetricValue")).Text == "20 €",
+                    "StatisticsReopeningRefreshesChangedGarmentMetadata");
+                ((Button)repriced.FindName("CloseStatisticsButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
+                var catalogBeforeWear = System.Text.Json.JsonSerializer.Serialize(store.GetAll());
+                Require(store.RecordWear("W902", DateOnly.FromDateTime(clock.GetLocalNow().DateTime)), "StatisticsFixtureAddsADistinctHistoricalWear");
+                Require(System.Text.Json.JsonSerializer.Serialize(store.GetAll()) == catalogBeforeWear,
+                    "StatisticsHistoryFixtureChangesOnlyWearHistoryNotGarmentMetadata");
+                pending = store.GetPendingSyncOperations().Count;
+                Click(main, "SideNavStatisticsButton");
+                var worn = (StatisticsView)((ContentControl)main.FindName("PhotoModalContent")).Content;
+                Require(!ReferenceEquals(repriced, worn) && ((TextBlock)worn.FindName("MetricWears")).Text == "2",
+                    "StatisticsReopeningRefreshesChangedWearHistory");
+                ((Button)worn.FindName("CloseStatisticsButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
+            }
             else if (scenario == "statistics")
             {
                 Click(main, "SideNavStatisticsButton");
