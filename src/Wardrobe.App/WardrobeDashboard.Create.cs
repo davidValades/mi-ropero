@@ -78,10 +78,7 @@ public partial class WardrobeDashboard
             RefreshOutfits();
             ShowProposals();
         });
-        _pickerOpener = CreateFromGarmentButton;
-        DashboardContent.IsEnabled = false;
-        PickerHost.Content = picker;
-        PickerOverlay.Visibility = Visibility.Visible;
+        ShowGarmentPicker(picker, CreateFromGarmentButton);
     }
 
     // The caller owns closing the host/window. A pending continuation never survives Continue.

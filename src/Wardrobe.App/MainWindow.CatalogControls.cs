@@ -22,7 +22,16 @@ public partial class MainWindow
 
     private void ManageNavigation_Click(object sender, RoutedEventArgs e)
     {
-        ManageModeButton.IsChecked = true;
-        NewItemButton.Focus();
+        if (!IsCatalogReady || _editorOpen || _editorBusy || _mediaBusy || PhotoOverlay.Visibility == Visibility.Visible) return;
+        LeaveToday(); NavigateTo(DesktopSection.Settings);
+        if (SettingsPreferencesHost.Content is null)
+        {
+            var preferences = new PreferencesView(new(_dataRoot));
+            preferences.CloseRequested += (_, _) => Home_Click(this, new());
+            preferences.Saved += value => _todayView?.ApplyPreferences(value);
+            SettingsPreferencesHost.Content = preferences;
+        }
+        ShowNavigationPage(); RefreshSynchronizationState();
+        SettingsSections.Focus();
     }
 }

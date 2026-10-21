@@ -1,0 +1,64 @@
+import { createRequire } from 'node:module';
+import { mkdir, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import assert from 'node:assert/strict';
+
+const [previewRoot, packageRoot] = process.argv.slice(2);
+const require = createRequire(import.meta.url);
+const { chromium } = require(require.resolve('playwright', { paths: [packageRoot] }));
+const browser = await chromium.launch({ headless: true });
+const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
+const errors = [];
+page.on('pageerror', error => errors.push(error.message));
+const results = [];
+const url = pathToFileURL(path.join(previewRoot, 'index.html')).href;
+const captures = path.join(previewRoot, 'captures');
+await mkdir(captures, { recursive: true });
+try {
+  for (const width of [1024, 1280, 1440]) {
+    await page.setViewportSize({ width, height: width === 1440 ? 900 : 800 });
+    await page.goto(url);
+    await page.locator('.garment-card').first().waitFor();
+    await page.evaluate(() => Promise.all([...document.images].slice(0, 12).map(image => image.decode().catch(() => {}))));
+    const layout = await page.evaluate(() => ({ width: innerWidth, columns: getComputedStyle(document.querySelector('.gallery')).gridTemplateColumns.split(' ').length, horizontalOverflow: document.documentElement.scrollWidth > innerWidth, cards: document.querySelectorAll('.garment-card').length, visibleCards: [...document.querySelectorAll('.garment-card')].filter(card => card.getBoundingClientRect().top < innerHeight).length }));
+    assert.equal(layout.horizontalOverflow, false);
+    assert.ok(layout.columns >= 4);
+    await page.screenshot({ path: path.join(captures, `armario-${width}.png`) });
+    results.push(layout);
+  }
+  await page.getByRole('button', { name: 'Tarjetas pequeñas' }).click();
+  const smallColumns = await page.locator('.gallery').evaluate(element => getComputedStyle(element).gridTemplateColumns.split(' ').length);
+  await page.getByRole('button', { name: 'Tarjetas grandes' }).click();
+  const largeColumns = await page.locator('.gallery').evaluate(element => getComputedStyle(element).gridTemplateColumns.split(' ').length);
+  assert.ok(smallColumns > largeColumns);
+  await page.getByRole('button', { name: 'Plegar menú' }).click();
+  assert.ok(await page.locator('.app-shell').evaluate(element => element.classList.contains('collapsed')));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(url);
+  await page.locator('.card-open').first().click();
+  await page.locator('#detail').waitFor({ state: 'visible' });
+  await page.screenshot({ path: path.join(captures, 'ficha-1440.png') });
+  await page.getByRole('button', { name: 'Cerrar ficha' }).click();
+  await page.getByRole('button', { name: 'Filtros', exact: true }).click();
+  await page.screenshot({ path: path.join(captures, 'filtros-1440.png') });
+  await page.getByRole('button', { name: 'Cerrar filtros' }).click();
+  await page.locator('.card-favorite').first().focus();
+  await page.locator('.card-favorite').first().click();
+  await page.getByRole('button', { name: 'Solo favoritas' }).click();
+  assert.equal(await page.locator('.garment-card').count(), 1);
+  await page.getByRole('button', { name: 'Solo favoritas' }).click();
+  await page.getByRole('button', { name: 'Pantalones', exact: true }).click();
+  const filteredCount = await page.locator('.garment-card').count();
+  assert.ok(filteredCount > 0 && filteredCount < results[0].cards);
+  await page.getByRole('searchbox', { name: 'Buscar prendas' }).fill('no-existe-prenda-xyz');
+  assert.equal(await page.locator('.garment-card').count(), 0);
+  assert.equal(await page.locator('#empty').isVisible(), true);
+  await page.screenshot({ path: path.join(captures, 'sin-resultados.png') });
+  await page.goto(url + '?state=loading');
+  await page.screenshot({ path: path.join(captures, 'cargando.png') });
+  assert.equal(errors.length, 0, errors.join('\n'));
+  const report = { layouts: results, filteredCount, browserErrors: errors, interactions: ['open/close detail', 'open/close filters', 'category', 'search empty state', 'favorite filtering', 'card density', 'collapse sidebar'], previewOnly: true };
+  await writeFile(path.join(captures, 'review.json'), JSON.stringify(report, null, 2));
+  console.log(JSON.stringify(report));
+} finally { await browser.close(); }

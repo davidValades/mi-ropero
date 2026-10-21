@@ -10,16 +10,18 @@ namespace Wardrobe.App;
 public partial class MainWindow
 {
     private CategoryGroup? _family;
-    private bool _familyHome = true;
+    private bool _familyHome;
     private bool _detailsOpen;
     private bool _updatingNavigation;
     private bool _navigationReady;
     private bool _homeAfterEditor;
+    private bool _settingsOpen;
     private readonly PhotoPresentationScheduler _photoPresentationScheduler = new();
     private DispatcherTimer? _realizedPhotoPresentationTimer;
 
     private void Home_Click(object sender, RoutedEventArgs e)
     {
+        if (!IsCatalogReady) { _startupSection = DesktopSection.Wardrobe; return; }
         if (_editorBusy) return;
         if (_editorOpen)
         {
@@ -40,8 +42,8 @@ public partial class MainWindow
 
     private static string FamilyLabel(CategoryGroup group) => group switch
     {
-        CategoryGroup.Tops => "Parte superior", CategoryGroup.Bottoms => "Pantalones y shorts",
-        CategoryGroup.Footwear => "Calzado", CategoryGroup.Outerwear => "Chaquetas y abrigos", _ => "Otros"
+        CategoryGroup.Tops => "Arriba", CategoryGroup.Bottoms => "Pantalones",
+        CategoryGroup.Footwear => "Calzado", CategoryGroup.Outerwear => "Abrigos", _ => "Baño y otros"
     };
 
     private void InitializeNavigation()
@@ -64,7 +66,7 @@ public partial class MainWindow
 
     private async void QueuePhotoPresentation(IEnumerable<ItemRow> rows, Action? afterEachPrepared = null)
     {
-        var pending = rows.Where(row => row.PreviewPath is null && row.Item.Photos.Count > 0).Take(12).ToArray();
+        var pending = rows.Where(row => row.PreviewPath is null && row.Item.Photos.Count > 0).Take(36).ToArray();
         if (pending.Length == 0) return;
         try
         {
@@ -100,7 +102,7 @@ public partial class MainWindow
 
     private void RefreshFamilies()
     {
-        BindFamilyCards(queuePhotoPreparation: true);
+        BindFamilyCards(queuePhotoPreparation: false);
     }
 
     private void BindFamilyCards(bool queuePhotoPreparation)
@@ -171,7 +173,7 @@ public partial class MainWindow
         _family = null; _detailsOpen = false;
         NavigateTo(DesktopSection.Wardrobe);
         ClearFilters_Click(sender, e);
-        _familyHome = true; RefreshFamilies(); ShowNavigationPage();
+        _familyHome = false; RefreshFamilies(); ShowNavigationPage(); ScheduleRealizedPhotoPresentation();
     }
 
     private void BackToGallery_Click(object sender, RoutedEventArgs e)
@@ -179,12 +181,26 @@ public partial class MainWindow
 
     private void ShowNavigationPage()
     {
+        StartupSettings.Visibility = _settingsOpen ? Visibility.Visible : Visibility.Collapsed;
+        if (_settingsOpen)
+        {
+            TodayHost.Visibility = FamilyHome.Visibility = GalleryPage.Visibility = DetailPanel.Visibility = CatalogFilterPanel.Visibility = Visibility.Collapsed;
+            PageTitle.Text = "Ajustes";
+            CreateOutfitButton.Visibility = CatalogFiltersButton.Visibility = NewItemButton.Visibility = Visibility.Collapsed;
+            return;
+        }
+        NewItemButton.Visibility = _todayOpen ? Visibility.Collapsed : Visibility.Visible;
         TodayHost.Visibility = _todayOpen ? Visibility.Visible : Visibility.Collapsed;
+        PageTitle.Text = _todayOpen ? "Hoy" : "Tu armario";
+        CreateOutfitButton.Visibility = _todayOpen ? Visibility.Collapsed : Visibility.Visible;
+        CatalogFiltersButton.Visibility = _todayOpen ? Visibility.Collapsed : Visibility.Visible;
         if (_todayOpen)
         { FamilyHome.Visibility = GalleryPage.Visibility = DetailPanel.Visibility = Visibility.Collapsed; return; }
         FamilyHome.Visibility = _familyHome && !_detailsOpen ? Visibility.Visible : Visibility.Collapsed;
-        GalleryPage.Visibility = !_familyHome && !_detailsOpen ? Visibility.Visible : Visibility.Collapsed;
+        GalleryPage.Visibility = !_familyHome ? Visibility.Visible : Visibility.Collapsed;
         DetailPanel.Visibility = _detailsOpen && _selectedItem is not null ? Visibility.Visible : Visibility.Collapsed;
+        DetailPanel.Width = Math.Min(700, Math.Max(1, CatalogLayout.ActualWidth - SidebarColumn.ActualWidth - SidebarGutterColumn.ActualWidth));
+        PageTitle.Text = _todayOpen ? "Hoy" : "Tu armario";
         GalleryTitle.Text = _favoritesOnly ? "Mis favoritas" : _family is CategoryGroup group ? FamilyLabel(group) : "Todas las prendas";
         EmptyGalleryMessage.Text = _favoritesOnly && _favoriteIds.Count == 0
             ? "Tu selección empieza con una estrella. Pulsa ☆ en una prenda para guardarla aquí."
@@ -196,6 +212,9 @@ public partial class MainWindow
     private void ShowSelectedDetail()
     {
         if (_selectedItem is null) return;
+        // The collapsed detail tree can have no selected radio tab after initialization.
+        // Opening a new detail context always starts with the garment's information.
+        if (!_detailsOpen) GarmentInformationTab.IsChecked = true;
         _detailsOpen = true;
         _familyHome = false;
         if (ItemsList.SelectedItem is ItemRow row) PresentSelectedItem(row);
@@ -211,6 +230,24 @@ public partial class MainWindow
             node = VisualTreeHelper.GetParent(node);
         }
         if (e.Key == Key.Enter) { ShowSelectedDetail(); e.Handled = true; }
+        else if (e.Key is Key.Left or Key.Right or Key.Up or Key.Down)
+        {
+            var columns = FindGalleryPanel(ItemsList)?.Columns ?? 1;
+            var delta = e.Key switch { Key.Left => -1, Key.Right => 1, Key.Up => -columns, _ => columns };
+            ItemsList.SelectedIndex = Math.Clamp(ItemsList.SelectedIndex + delta, 0, Math.Max(0, ItemsList.Items.Count - 1));
+            if (ItemsList.SelectedItem is not null) ItemsList.ScrollIntoView(ItemsList.SelectedItem);
+            ItemsList.UpdateLayout();
+            if (ItemsList.ItemContainerGenerator.ContainerFromIndex(ItemsList.SelectedIndex) is ListBoxItem selected) selected.Focus();
+            e.Handled = true;
+        }
+    }
+
+    private static VirtualizingGalleryPanel? FindGalleryPanel(DependencyObject root)
+    {
+        if (root is VirtualizingGalleryPanel panel) return panel;
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+            if (FindGalleryPanel(VisualTreeHelper.GetChild(root, i)) is { } found) return found;
+        return null;
     }
 
     private void GarmentCard_Click(object sender, MouseButtonEventArgs e)

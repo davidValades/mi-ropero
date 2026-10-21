@@ -20,7 +20,7 @@ public partial class MainWindow
     private bool _closeWindowAfterEditor;
     private readonly List<string> _pendingPhotoPaths = [];
     private IInputElement? _focusBeforeEditor;
-    private bool IsManaging => ManageModeButton.IsChecked == true;
+    private bool IsManaging => true; // Local editing is contextual, not a separate global browsing mode.
 
     private void AppMode_Changed(object sender, RoutedEventArgs e)
     {
@@ -30,14 +30,12 @@ public partial class MainWindow
 
     private void ApplyMode()
     {
-        var manage = IsManaging;
-        NewItemButton.Visibility = MaintenanceButton.Visibility = ManagementActions.Visibility = manage ? Visibility.Visible : Visibility.Collapsed;
-        SyncManagementPanel.Visibility = manage ? Visibility.Visible : Visibility.Collapsed;
-        DashboardButton.Visibility = DailyActions.Visibility = WardrobeGuidance.Visibility = manage ? Visibility.Collapsed : Visibility.Visible;
-        PageTitle.Text = manage ? "Gestiona tus prendas" : "Tu armario, a tu manera";
-        CreateOutfitButton.Visibility = manage ? Visibility.Collapsed : Visibility.Visible;
-        EditItemButton.Content = manage ? "Editar ficha y fotografías" : "Editar esta prenda";
-        ReviewButton.Visibility = manage && _reviewCount > 0 ? Visibility.Visible : Visibility.Collapsed;
+        NewItemButton.Visibility = DashboardButton.Visibility = CreateOutfitButton.Visibility = Visibility.Visible;
+        ManagementActions.Visibility = SyncManagementPanel.Visibility = DailyActions.Visibility = WardrobeGuidance.Visibility = Visibility.Visible;
+        MaintenanceButton.Visibility = Visibility.Visible;
+        ReviewButton.Visibility = _reviewCount > 0 ? Visibility.Visible : Visibility.Collapsed;
+        PageTitle.Text = "Tu armario";
+        EditItemButton.Content = "Editar información";
         RefreshSynchronizationState();
     }
 

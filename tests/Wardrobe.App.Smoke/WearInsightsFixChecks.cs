@@ -31,6 +31,7 @@ internal static partial class Program
             var weather = new TodayWeatherCoordinator(identity, cache, new TodaySmokeClient(), new TodaySmokeEnvironment { Online = false }, clock);
             TodayView? view = null; Task? second = null; Task? confirmedUse = null;
             var armed = false; var reads = 0; var starts = 0; var concurrent = 0; var peak = 0;
+            var uiDispatcher = Dispatcher.CurrentDispatcher;
             Guid Profile()
             {
                 if (armed && ++reads == 2)
@@ -38,7 +39,7 @@ internal static partial class Program
                     armed = false;
                     // Real catalog Read has captured garments; the queued action runs at the
                     // controller's actual Task.Yield during incremental proposal/gap calculation.
-                    confirmedUse = Dispatcher.CurrentDispatcher.InvokeAsync(() =>
+                    confirmedUse = uiDispatcher.InvokeAsync(() =>
                     {
                         Require(store.RecordWear("T1", day), "Confirm real local use while proposal calculation is deferred");
                         second = view!.CatalogChangedAsync();
@@ -185,7 +186,7 @@ internal static partial class Program
             Dispatcher.CurrentDispatcher.UnhandledException += trap;
             try
             {
-                main.Show(); Pump(); var starts = 0;
+                main.Show(); Pump(); AwaitToday(((TodayView)((ContentControl)main.FindName("TodayHost")).Content).EnterAsync()); var starts = 0;
                 controller!.Changed += () => { if (controller.IsBusy) starts++; };
                 var firstRow = MainRows(main)[0]; var initialReads = identity.Reads;
                 Task Tick() => (Task)refreshMethod!.Invoke(main, null)!;
@@ -205,7 +206,7 @@ internal static partial class Program
                 Invoke(main, "CloseEditorCore"); AwaitToday(Tick());
                 Require(!ReferenceEquals(editingRow, MainRows(main)[0]), "Closing editor allows the deferred relevant catalog refresh");
             }
-            finally { main.Close(); AwaitToday(weather.DisposeAsync().AsTask()); Dispatcher.CurrentDispatcher.UnhandledException -= trap; }
+            finally { CloseWearWindow(main); AwaitToday(weather.DisposeAsync().AsTask()); Dispatcher.CurrentDispatcher.UnhandledException -= trap; }
         });
     }
 }

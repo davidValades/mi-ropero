@@ -10,7 +10,7 @@
    <Setter Property="Margin" Value="0,0,0,10"/>
    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Expander">
     <StackPanel>
-     <ToggleButton x:Name="HeaderToggle" IsChecked="{Binding IsExpanded, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}" Background="Transparent" BorderThickness="0" Padding="0" HorizontalContentAlignment="Stretch">
+     <ToggleButton x:Name="HeaderToggle" Content="{TemplateBinding Header}" IsChecked="{Binding IsExpanded, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}" Background="Transparent" BorderThickness="0" Padding="0" HorizontalContentAlignment="Stretch">
       <ToggleButton.Template><ControlTemplate TargetType="ToggleButton">
        <Border x:Name="Header" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="14" Padding="16,13">
         <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="22"/></Grid.ColumnDefinitions><ContentPresenter VerticalAlignment="Center"/><Path x:Name="Chevron" Grid.Column="1" Data="M 0 0 L 5 5 L 10 0" Stroke="{StaticResource AccentBrush}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" HorizontalAlignment="Right" VerticalAlignment="Center"/></Grid>

@@ -217,7 +217,9 @@ public partial class MainWindow : ISyncSetupController
     {
         if (SyncStatusText is null) return;
         var state = _store.GetLocalSyncState();
-        var pending = _store.GetPendingSyncOperations().Count;
+        var pendingOperations = _store.GetPendingSyncOperations();
+        var pending = pendingOperations.Count;
+        if (_settingsOpen) RenderPendingChanges(pendingOperations);
         var isConfigured = _pairingEndpoint is not null &&
             _desktopSyncCoordinator is not null && _desktopTokenStore?.TryRead() is not null;
         if (!isConfigured && string.IsNullOrWhiteSpace(SyncStatusText.Text))

@@ -10,7 +10,8 @@ internal static partial class Program
 {
     private static void FavoriteChecks(MainWindow main, string sandbox, string data)
     {
-        Require(main.FindName("FavoriteItemsButton") is Button { IsVisible: true }, "Favorite garments are reachable from main navigation");
+        Click(main, "SideNavArmarioButton");
+        Require(main.FindName("FavoriteItemsButton") is Button { IsVisible: true }, "Favorite garments are reachable in the gallery toolbar");
         Click(main,"AllGarmentsButton");
         var list=(ListBox)main.FindName("ItemsList");
         var row=(ItemRow)list.Items[0];
@@ -38,7 +39,7 @@ internal static partial class Program
         Click(main,"OutfitsButton");
         var dashboard=(WardrobeDashboard)((ContentControl)main.FindName("PhotoModalContent")).Content;
         var group=OutfitSlots.Resolve(row.Item.Category);
-        var pin=Descendants<CheckBox>((Panel)dashboard.FindName("BuilderSlots")).Single(c=>Equals(c.Tag,group));
+        var pin=Descendants<CheckBox>((Panel)dashboard.FindName("BuilderSlots")).Single(c=>Equals(c.Tag,group) && c.Name != "ChangePieceChoice");
         pin.IsChecked=false; pin.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
         var picker=OpenPicker(dashboard,group);
         var filter=picker.FindName("FavoriteOnlyFilter") as CheckBox;

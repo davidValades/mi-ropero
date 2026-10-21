@@ -14,7 +14,7 @@ internal static partial class Program
         var toggle = main.FindName("SidebarToggleButton") as Button;
         var sidebar = main.FindName("SidebarPanel") as FrameworkElement;
         var compactSidebar = main.FindName("CompactSidebarContent") as FrameworkElement;
-        var home = main.FindName("FamilyHome") as FrameworkElement;
+        var home = main.FindName("GalleryPage") as FrameworkElement;
         Require(toggle is not null && sidebar is not null && compactSidebar is not null && home is not null,
             "Sidebar exposes an always reachable collapse control");
 
@@ -55,6 +55,7 @@ internal static partial class Program
 
         var color = main.FindName("ColorFilter") as ComboBox;
         Require(color is not null, "Catalog keeps a color selector");
+        Click(main, "CatalogFiltersButton");
         Descendants<Expander>(main).First().IsExpanded = true;
         Pump();
         Require(color!.SelectedItem is FeatureOption { Label: "Todos los colores" },

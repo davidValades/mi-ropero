@@ -14,6 +14,39 @@ internal static partial class Program
     [STAThread]
     private static void Main(string[] args)
     {
+        ReleaseProcessJob.JoinInherited();
+        if (args.Length == 2 && args[0] == "--integration-review-check") { RunIntegrationReviewChecks(args[1]); return; }
+        if (args.Length == 2 && args[1] == "--composer-layout-check") { RunComposerLayoutChecks(Path.GetFullPath(args[0])); return; }
+        if (args.Length == 1 && args[0] == "--today-entry-owner-check") { RunTodayEntryChecks(ownership: true); return; }
+        if (args.Length == 1 && args[0] == "--today-local-first-check") { RunTodayEntryChecks(ownership: false); return; }
+        if (args.Length == 1 && args[0] == "--async-photo-check") { RunAsyncPhotoChecks(); return; }
+        if (args.Length == 1 && args[0] == "--deferred-photo-check") { RunDeferredPhotoChecks(); return; }
+        if (args.Length == 1 && args[0] == "--startup-window-check") { RunStartupWindowChecks(); return; }
+        if (args.Length == 1 && args[0] == "--startup-check")
+        {
+            RunStartupChecks().GetAwaiter().GetResult();
+            return;
+        }
+        if (args.Length == 1 && args[0] == "--thumbnail-check")
+        {
+            RunThumbnailChecks().GetAwaiter().GetResult();
+            return;
+        }
+        if (args.Length == 1 && args[0] == "--gallery-layout-check")
+        {
+            RunGalleryLayoutChecks();
+            return;
+        }
+        if (args.Length > 0 && args[0] == "--release-process-fixture")
+        {
+            ReleaseProcessFixture(args);
+            return;
+        }
+        if (args.Length == 1 && args[0] == "--release-process-check")
+        {
+            RunReleaseProcessChecksAsync().GetAwaiter().GetResult();
+            return;
+        }
         if (args.Contains("--icon-motion-check", StringComparer.Ordinal))
         {
             if (args.Length != 1) throw new ArgumentException("Uso aislado: --icon-motion-check");
@@ -153,13 +186,21 @@ internal static partial class Program
         }
         File.WriteAllText(Path.Combine(photos, ".studio-version"), Wardrobe.Media.StudioPhotoProcessor.CurrentVersion);
         Directory.SetCurrentDirectory(sandbox);
-        if (args.Length < 2 || args[1] is not ("--preview-search" or "--details-builder-check" or "--navigation-check" or "--chrome-check" or "--sync-check")) SaveServiceChecks();
+        if (args.Length < 2 || args[1] is not ("--preview-search" or "--details-builder-check" or "--navigation-check" or "--chrome-check" or "--sync-check" or "--gallery-review-check" or "--editor-check")) SaveServiceChecks();
         var app = new Wardrobe.App.App { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         app.InitializeComponent();
         SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
         var main = new MainWindow { Left = -10000, Top = -10000 };
         main.Show();
         Pump();
+        if (args.Length > 1 && args[1] == "--gallery-review-check")
+        { GalleryReviewChecks(main, sandbox); main.Close(); app.Shutdown(); return; }
+        if (args.Length > 1 && args[1] == "--editor-check")
+        {
+            Click(main, "AllGarmentsButton");
+            ((ListBox)main.FindName("ItemsList")).RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(main), 0, Key.Enter) { RoutedEvent = Keyboard.PreviewKeyDownEvent }); Pump();
+            EditorChecks(main, sandbox, data); main.Close(); app.Shutdown(); Console.WriteLine("PASS: Contextual garment editor checks."); return;
+        }
         if (args.Length > 1 && args[1] == "--manual-crop-check")
         { ManualCropReviewChecks(app, sandbox, photos); main.Close(); app.Shutdown(); Console.WriteLine("PASS: Manual crop review checks. Renders: " + sandbox); return; }
         if (args.Length > 1 && args[1] == "--sync-check")
@@ -497,13 +538,14 @@ internal static partial class Program
     private static void EditorChecks(MainWindow main, string sandbox, string data)
     {
         var browse = main.FindName("WardrobeModeButton") as RadioButton;
-        Require(browse?.IsChecked == true, "Armario is the default mode");
+        Require(browse?.IsVisible == false && ((RadioButton)main.FindName("ManageModeButton")).IsVisible == false,
+            "Local browsing and editing no longer require a separate global management mode");
         var list = (ListBox)main.FindName("ItemsList");
         var id = ((ItemRow)list.SelectedItem).Item.Id;
         var store = new WardrobeStore(Path.Combine(data, "wardrobe.db"));
         var originalBrand = store.GetById(id)!.Brand;
-        Require(!((TextBox)main.FindName("BrandBox")).IsVisible && !((Button)main.FindName("NewItemButton")).IsVisible,
-            "Daily wardrobe hides administrative form and add action");
+        Require(!((TextBox)main.FindName("BrandBox")).IsVisible && ((Button)main.FindName("NewItemButton")).IsVisible,
+            "Gallery keeps the contextual editor closed and exposes its Add garment action");
         Require(((TextBlock)main.FindName("ItemFacts")).IsVisible, "Daily wardrobe shows readable garment summary");
         Render(main, Path.Combine(sandbox, "wardrobe-mode.png"));
         Click(main, "EditItemButton");
@@ -545,9 +587,8 @@ internal static partial class Program
         Require(((TextBlock)main.FindName("FilterSummary")).Text.Contains("fuera"), "Retained edited garment is identified as outside active filters");
         Click(main, "EditItemButton"); ((ComboBox)main.FindName("CategoryBox")).SelectedValue = originalCategory; Click(main, "SaveButton");
         Click(main, "ClearFiltersButton");
-        ((RadioButton)main.FindName("ManageModeButton")).IsChecked = true; Pump();
         Require(((Button)main.FindName("NewItemButton")).IsVisible && ((Button)main.FindName("TrashButton")).IsVisible &&
-            !((FrameworkElement)main.FindName("ContextualPalettePanel")).IsVisible, "Manage mode shows admin actions instead of combinations");
+            !((FrameworkElement)main.FindName("ContextualPalettePanel")).IsVisible, "Information tab exposes contextual add/trash actions without opening outfit recommendations");
         Render(main, Path.Combine(sandbox, "manage-mode.png"));
         var count = store.GetAll().Count;
         ((TextBox)main.FindName("SearchBox")).Text = "Scalpers"; Pump();
@@ -568,7 +609,6 @@ internal static partial class Program
         Require(((TextBox)main.FindName("SearchBox")).Text == "Scalpers" && ((ItemRow)list.SelectedItem).Item.Brand == "Alta de prueba",
             "Creating garment preserves active search while showing saved item");
         Click(main, "ClearFiltersButton");
-        ((RadioButton)main.FindName("WardrobeModeButton")).IsChecked = true; Pump();
         list.SelectedItem = list.Items.Cast<ItemRow>().First(r => r.Item.Id == id);
         Click(main, "LaundryButton");
         Require(store.GetById(id)!.Availability == Availability.Laundry, "Daily laundry shortcut persists without opening editor");
@@ -583,7 +623,22 @@ internal static partial class Program
         Click(main, "ContinueEditingButton"); Click(main, "EditorCloseButton"); Click(main, "DiscardEditorButton");
     }
 
-    private static void Pump() => Dispatcher.CurrentDispatcher.Invoke(DispatcherPriority.ApplicationIdle, new Action(() => { }));
+    private static void Pump()
+    {
+        Dispatcher.CurrentDispatcher.Invoke(DispatcherPriority.ApplicationIdle, new Action(() => { }));
+        var windows = Application.Current?.Windows.OfType<MainWindow>().ToArray() ?? [];
+        foreach (var window in windows)
+        {
+            var timer = System.Diagnostics.Stopwatch.StartNew();
+            while (!window.Initialization.IsCompleted && timer.Elapsed < TimeSpan.FromSeconds(30))
+            {
+                Dispatcher.CurrentDispatcher.Invoke(DispatcherPriority.ApplicationIdle, new Action(() => { }));
+                Thread.Sleep(1);
+            }
+            if (!window.Initialization.IsCompleted) throw new TimeoutException("Desktop initialization timed out");
+            window.Initialization.GetAwaiter().GetResult();
+        }
+    }
 
     private static IEnumerable<T> Descendants<T>(DependencyObject parent) where T : DependencyObject
     {

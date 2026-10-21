@@ -1,6 +1,7 @@
 <UserControl x:Class="Wardrobe.App.WardrobeDashboard"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:Wardrobe.App"
              Background="{StaticResource CanvasBrush}" Focusable="True"
              KeyboardNavigation.TabNavigation="Cycle" KeyboardNavigation.ControlTabNavigation="Cycle"
              PreviewKeyDown="Panel_PreviewKeyDown" Loaded="Panel_Loaded">
@@ -67,14 +68,15 @@
             </Setter>
         </Style>
     </UserControl.Resources>
-    <Grid>
+    <Grid x:Name="DashboardLayout" SizeChanged="PickerLayout_SizeChanged">
+    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition x:Name="PickerColumn" Width="0"/></Grid.ColumnDefinitions>
     <Grid x:Name="DashboardContent" Margin="22">
         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
         <DockPanel Margin="0,0,0,16">
             <Button x:Name="CloseButton" Content="Cerrar · Esc" DockPanel.Dock="Right" Click="Close_Click" />
             <StackPanel>
-                <TextBlock Text="MI ARMARIO" FontSize="12" FontWeight="Bold" Foreground="{StaticResource AccentBrush}" />
-                <TextBlock Text="Combina, utiliza y cuida tu ropa" FontSize="25" FontWeight="SemiBold" Margin="0,4,0,0" />
+                <TextBlock Text="MI ROPERO" FontSize="11" Foreground="{StaticResource MutedBrush}" />
+                <TextBlock Text="Tus conjuntos" FontSize="27" FontWeight="SemiBold" Margin="0,4,0,0" />
             </StackPanel>
         </DockPanel>
         <TabControl x:Name="Sections" Grid.Row="1" Background="Transparent" BorderBrush="{StaticResource LineBrush}" SelectionChanged="Sections_SelectionChanged">
@@ -124,9 +126,18 @@
             <TabItem Header="Mis outfits">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel Margin="18">
-                        <DockPanel Margin="0,0,0,12"><Button x:Name="CreateSavedOutfitButton" Content="Crear outfit" DockPanel.Dock="Right" Click="NewOutfit_Click" Style="{StaticResource PrimaryButton}"/><TextBlock Text="Tus outfits guardados" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" /></DockPanel>
-                        <TextBlock Text="Los conjuntos se conservan aunque alguna prenda esté para lavar o en la papelera; se indica en su tarjeta." Foreground="{StaticResource MutedBrush}" Margin="0,0,0,12" />
-                        <StackPanel x:Name="FavoriteCards" />
+                        <DockPanel Margin="0,0,0,16">
+                            <Button x:Name="CreateSavedOutfitButton" Content="Crear outfit" DockPanel.Dock="Right" Click="NewOutfit_Click" Style="{StaticResource PrimaryButton}"/>
+                            <Button Content="Calendario" Click="OutfitCalendar_Click" DockPanel.Dock="Right"/>
+                            <Grid MaxWidth="340" HorizontalAlignment="Left" MinWidth="230">
+                                <TextBox x:Name="OutfitSearchBox" TextChanged="OutfitSearch_Changed" ToolTip="Buscar outfits por nombre" AutomationProperties.Name="Buscar outfits"/>
+                                <TextBlock Text="Buscar outfits…" Foreground="{StaticResource MutedBrush}" IsHitTestVisible="False" VerticalAlignment="Center" Margin="14,0,18,0">
+                                    <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=OutfitSearchBox}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+                                </TextBlock>
+                            </Grid>
+                        </DockPanel>
+                        <TextBlock x:Name="OutfitSearchStatus" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,12" AutomationProperties.LiveSetting="Polite"/>
+                        <local:AdaptiveCardPanel x:Name="FavoriteCards"/>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
@@ -181,9 +192,22 @@
                 </WrapPanel>
             </StackPanel>
         </Border>
-        <Grid x:Name="PickerOverlay" Visibility="Collapsed" KeyboardNavigation.TabNavigation="Cycle" KeyboardNavigation.ControlTabNavigation="Cycle">
+        <Border x:Name="PickerCompositionPanel" Margin="22" Visibility="Collapsed" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="18" Padding="22">
+            <Grid>
+                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                <StackPanel Margin="0,0,0,18">
+                    <TextBlock Text="TU OUTFIT" Foreground="{StaticResource MutedBrush}" FontSize="11"/>
+                    <TextBlock x:Name="PickerDraftName" FontSize="26" FontWeight="SemiBold" Margin="0,6,0,6"/>
+                    <TextBlock Text="Las demás piezas se conservan." Foreground="{StaticResource MutedBrush}"/>
+                </StackPanel>
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <ContentControl x:Name="PickerCompositionHost" HorizontalContentAlignment="Stretch"/>
+                </ScrollViewer>
+            </Grid>
+        </Border>
+        <Grid x:Name="PickerOverlay" Grid.ColumnSpan="2" Visibility="Collapsed" KeyboardNavigation.TabNavigation="Cycle" KeyboardNavigation.ControlTabNavigation="Cycle">
             <Border x:Name="PickerBackdrop" Background="#88000000" MouseLeftButtonDown="PickerBackdrop_Click" />
-            <Border Margin="28" MaxWidth="1000" Background="{StaticResource CanvasBrush}" CornerRadius="12" Padding="20">
+            <Border x:Name="PickerSurface" Margin="28" MaxWidth="1000" Background="{StaticResource CanvasBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="18" Padding="20">
                 <ContentControl x:Name="PickerHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
             </Border>
         </Grid>

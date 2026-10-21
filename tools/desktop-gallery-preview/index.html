@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Mi Ropero · propuesta de escritorio</title>
+  <link rel="stylesheet" href="preview.css">
+</head>
+<body>
+  <svg class="symbol-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
+    <symbol id="i-wardrobe" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="17" rx="2"/><path d="M12 3v17M9 9v4m6-4v4M7 20v2m10-2v2"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></symbol>
+    <symbol id="i-shirt" viewBox="0 0 24 24"><path d="m8 3-6 4 3 5 3-2v11h8V10l3 2 3-5-6-4c0 4-8 4-8 0Z"/></symbol>
+    <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20h17M7 16V9m6 7V4m6 12v-5"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><path d="m9 3-1 3-3 1-2 4 2 2v4l4 3 3-1 3 1 4-3v-4l2-2-2-4-3-1-1-3Z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-filter" viewBox="0 0 24 24"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></symbol>
+    <symbol id="i-heart" viewBox="0 0 24 24"><path d="M20 5c-3-3-7-1-8 1-2-3-5-4-8-1-5 5 4 12 8 15 4-3 13-10 8-15Z"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="m15 4 5 5M4 20l5-1L21 7l-5-5L4 14Z"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/></symbol>
+    <symbol id="i-collapse" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16m8-11-3 3 3 3"/></symbol>
+  </defs></svg>
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="Navegación principal">
+      <div class="brand"><span class="brand-mark"><svg><use href="#i-wardrobe"/></svg></span><span class="brand-name">mi ropero<span>Tu espacio personal</span></span></div>
+      <nav>
+        <button class="nav-item" data-preview-nav="Hoy" title="Hoy"><svg><use href="#i-sun"/></svg><span>Hoy</span></button>
+        <button class="nav-item active" aria-current="page" title="Armario"><svg><use href="#i-wardrobe"/></svg><span>Armario</span><span class="nav-dot"></span></button>
+        <button class="nav-item" data-preview-nav="Mis outfits" title="Mis outfits"><svg><use href="#i-shirt"/></svg><span>Mis outfits</span></button>
+        <button class="nav-item" data-preview-nav="Estadísticas" title="Estadísticas"><svg><use href="#i-chart"/></svg><span>Estadísticas</span></button>
+      </nav>
+      <div class="sidebar-bottom">
+        <button class="nav-item" data-preview-nav="Ajustes" title="Ajustes"><svg><use href="#i-settings"/></svg><span>Ajustes</span></button>
+        <div class="prototype-label"><span></span><span>Propuesta de diseño</span></div>
+        <button id="collapse" class="collapse-control" aria-label="Plegar menú" title="Plegar menú"><svg><use href="#i-collapse"/></svg><span>Plegar menú</span></button>
+      </div>
+    </aside>
+    <main>
+      <header class="page-header"><div><p class="eyebrow">TU COLECCIÓN</p><h1>Armario<span>.</span></h1></div><button id="add" class="button primary"><svg><use href="#i-plus"/></svg>Añadir prenda</button></header>
+      <section class="collection-tools" aria-label="Buscar y filtrar prendas">
+        <label class="search"><svg><use href="#i-search"/></svg><input id="search" type="search" placeholder="Busca una prenda, marca o color…" aria-label="Buscar prendas"><kbd>Ctrl K</kbd></label>
+        <button id="favorites" class="button square favorite-filter" aria-label="Solo favoritas" aria-pressed="false" title="Solo favoritas"><svg><use href="#i-heart"/></svg></button>
+        <button id="filter-open" class="button secondary"><svg><use href="#i-filter"/></svg>Filtros<span id="filter-dot" hidden></span></button>
+      </section>
+      <div class="category-tabs" role="group" aria-label="Tipo de prenda">
+        <button class="category active" data-category="all" aria-pressed="true">Todas</button>
+        <button class="category" data-category="top" aria-pressed="false">Parte de arriba</button>
+        <button class="category" data-category="bottom" aria-pressed="false">Pantalones</button>
+        <button class="category" data-category="shoes" aria-pressed="false">Calzado</button>
+        <button class="category" data-category="outer" aria-pressed="false">Abrigos</button>
+        <button class="category" data-category="swim" aria-pressed="false">Baño</button>
+      </div>
+      <div class="gallery-toolbar"><p id="count" aria-live="polite">Cargando tu colección…</p><div class="view-tools"><label class="sort-label">Ordenar <select id="sort" aria-label="Ordenar prendas"><option value="recent">Más recientes</option><option value="brand">Marca</option><option value="category">Tipo de prenda</option></select></label><span class="tool-divider"></span><div class="density" role="group" aria-label="Tamaño de tarjetas"><button data-density="small" aria-label="Tarjetas pequeñas" title="Pequeñas">▦</button><button data-density="medium" class="active" aria-pressed="true" aria-label="Tarjetas medianas" title="Medianas"><svg><use href="#i-grid"/></svg></button><button data-density="large" aria-label="Tarjetas grandes" title="Grandes">⊞</button></div></div></div>
+      <section id="gallery" class="gallery" aria-label="Tus prendas"></section>
+      <section id="empty" class="empty-state" hidden><svg><use href="#i-search"/></svg><h2>Ninguna prenda por aquí</h2><p>Prueba otro color, marca o tipo de prenda.</p><button id="reset-empty" class="button secondary">Limpiar filtros</button></section>
+    </main>
+    <aside id="detail" class="detail-panel" aria-label="Ficha de prenda" hidden></aside>
+  </div>
+  <div id="filter-backdrop" class="filter-backdrop" hidden></div>
+  <section id="filters" class="filter-panel" role="dialog" aria-modal="true" aria-labelledby="filters-title" hidden>
+    <header><div><p class="eyebrow">A TU MEDIDA</p><h2 id="filters-title">Filtrar prendas</h2></div><button id="filter-close" class="icon-button" aria-label="Cerrar filtros"><svg><use href="#i-close"/></svg></button></header>
+    <div class="filter-content"><label class="field-label">Marca<select id="filter-brand"><option value="">Todas las marcas</option></select></label><label class="field-label">Talla<select id="filter-size"><option value="">Todas las tallas</option></select></label><label class="field-label">Disponibilidad<select id="filter-availability"><option value="">Todas</option><option value="0">Disponibles</option><option value="1">En lavado</option><option value="2">En reparación</option></select></label><p class="field-label">Color</p><div id="filter-colors" class="color-filters"></div></div>
+    <footer><button id="reset" class="button secondary">Limpiar</button><button id="filter-apply" class="button primary">Ver prendas</button></footer>
+  </section>
+  <div id="toast" class="toast" role="status" hidden></div>
+  <script src="catalog.js"></script>
+  <script src="preview.js"></script>
+</body>
+</html>

@@ -31,6 +31,7 @@ internal static partial class Program
             "Switching saved outfits and editor preserves draft name and selections");
         var photo = Descendants<Button>((Panel)dashboard.FindName("BuilderSlots")).First(b => b.Tag is ItemRow && b.IsEnabled);
         photo.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
+        WaitForPhoto(host);
         ((Button)((PhotoViewer)host.Content).FindName("CloseButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
         Require(ReferenceEquals(host.Content, dashboard) && name.Text == "Borrador creación" && PickerSelection(dashboard, OutfitSlot.Base) == top.Id,
             "Nested photo back preserves unsaved outfit");
@@ -104,6 +105,7 @@ internal static partial class Program
         tabs.SelectedIndex = 0; Pump();
         photo = Descendants<Button>((Panel)dashboard.FindName("BuilderSlots")).First(b => b.Tag is ItemRow && b.IsEnabled);
         photo.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
+        WaitForPhoto(host);
         main.Close(); Pump();
         Require(main.IsVisible && ReferenceEquals(host.Content, dashboard) && ((FrameworkElement)dashboard.FindName("OutfitDiscardBar")).IsVisible,
             "Window close from nested photo protects unsaved outfit");
@@ -119,5 +121,12 @@ internal static partial class Program
         dashboard = (WardrobeDashboard)host.Content;
         Require(Descendants<TextBlock>((Panel)dashboard.FindName("FavoriteCards")).Any(t => t.Text == saved.Name), "Saved outfit survives closing and reopening list");
         Press("CloseButton"); store.DeleteOutfit(saved.Id);
+    }
+
+    private static void WaitForPhoto(ContentControl host)
+    {
+        var deadline = System.Diagnostics.Stopwatch.StartNew();
+        while (host.Content is not PhotoViewer && deadline.Elapsed < TimeSpan.FromSeconds(15)) { Pump(); Thread.Sleep(10); }
+        Require(host.Content is PhotoViewer, "Explicit early photo click prepares the photo and opens the nested viewer");
     }
 }

@@ -6,6 +6,7 @@ using System.Text.Json;
 namespace Wardrobe.App.Today;
 public sealed class DesktopTodayCatalog(WardrobeStore store, Func<Guid> profile)
 {
+    public Guid ReadProfileId() => profile();
     public TodayCatalogInput Read()
     {
         var id = profile();

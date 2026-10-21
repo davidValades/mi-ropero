@@ -18,7 +18,11 @@ public partial class TodayView : UserControl, IDisposable
     private readonly TimeProvider _clock;
     private readonly CancellationTokenSource _lifetime = new();
     private readonly List<ItemRow> _rows = [];
-    private bool _closed, _ready, _weatherAction;
+    private bool _closed, _ready, _weatherAction, _active = true;
+    private Task? _entryTask;
+    private long _entryVisit;
+    private IReadOnlyList<TodayOutfitProposal>? _renderedProposals;
+    private IReadOnlyList<ClothingItem>? _renderedGarments;
     private long _weatherActionCycle;
     private long _citySearchCycle;
     private Task? _catalogRefresh;
@@ -38,11 +42,51 @@ public partial class TodayView : UserControl, IDisposable
         _ready = true; controller.Changed += ControllerChanged; weather.Changed += WeatherChanged;
         RenderWeather(); RenderIdeas();
     }
-    public async Task EnterAsync() => await WeatherAction(() => _weather.EnterAsync(_lifetime.Token));
+    public Task EnterAsync()
+    {
+        if (_closed) return Task.CompletedTask;
+        if (_active && _entryTask is not null) return _entryTask;
+        _active = true;
+        // Keep the measured layout/scroll, but do not expose an old profile's cards before validation.
+        IdeaCards.Visibility = Visibility.Hidden;
+        GapCards.Visibility = Visibility.Hidden;
+        return _entryTask = EnterCoreAsync(++_entryVisit);
+    }
+    private bool OwnsVisit(long visit) => !_closed && _active && visit == _entryVisit;
+    private async Task EnterCoreAsync(long visit)
+    {
+        // Ensure _entryTask is assigned even when the entire visit can finish synchronously.
+        await Task.Yield();
+        try
+        {
+            if (!OwnsVisit(visit)) return;
+            await WeatherAction(async () =>
+            {
+                // Restore cached consent/weather and validate local data before optional GPS/HTTP.
+                await _weather.RefreshPresentationAsync(_lifetime.Token);
+                if (!OwnsVisit(visit)) return;
+                await _controller.ResumeAsync(TodayOccasion.SelectedValue is OutfitOccasion occasion ? occasion : OutfitOccasion.Daily, _lifetime.Token);
+                if (!OwnsVisit(visit)) return;
+                IdeaCards.Visibility = GapCards.Visibility = Visibility.Visible;
+                await _weather.EnterAsync(_lifetime.Token);
+            }, resume: true);
+        }
+        finally
+        {
+            if (OwnsVisit(visit)) { IdeaCards.Visibility = GapCards.Visibility = Visibility.Visible; _entryTask = null; }
+        }
+    }
+    public void Suspend()
+    {
+        if (_closed || !_active) return;
+        _active = false; _entryVisit++; _entryTask = null; _weatherActionCycle++; _citySearchCycle++; _weatherAction = false;
+        CityResults.Children.Clear(); _weather.Leave(); _controller.Suspend();
+    }
     public Task CatalogChangedAsync()
     {
         if (_closed) return Task.CompletedTask;
         _catalogInvalidation++;
+        if (!_active) return Task.CompletedTask;
         return _catalogRefresh ??= RefreshCatalogPresentationAsync();
     }
     private async Task RefreshCatalogPresentationAsync()
@@ -58,8 +102,8 @@ public partial class TodayView : UserControl, IDisposable
                 // received during calculation require one serialized trailing pass.
                 observed = _catalogInvalidation;
                 await _weather.RefreshPresentationAsync(_lifetime.Token);
-                if (!_closed) await RefreshAsync();
-            } while (!_closed && observed != _catalogInvalidation);
+                if (!_closed && _active) await RefreshAsync();
+            } while (!_closed && _active && observed != _catalogInvalidation);
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
         finally { _catalogRefreshing = false; _catalogRefresh = null; }
@@ -67,15 +111,15 @@ public partial class TodayView : UserControl, IDisposable
     public void ApplyPreferences(DesktopPreferences preferences) => TodayOccasion.SelectedValue = preferences.Occasion;
     public async Task RefreshAsync()
     {
-        if (_closed) return;
+        if (_closed || !_active) return;
         TodayDate.Text = _clock.GetLocalNow().ToString("dddd, d MMMM");
         await _controller.RefreshAsync(TodayOccasion.SelectedValue is OutfitOccasion occasion ? occasion : OutfitOccasion.Daily, _lifetime.Token);
     }
     private void ControllerChanged()
-    { if (_closed) return; if (!Dispatcher.CheckAccess()) { Dispatcher.BeginInvoke(ControllerChanged); return; } RenderIdeas(); }
+    { if (_closed || !_active) return; if (!Dispatcher.CheckAccess()) { Dispatcher.BeginInvoke(ControllerChanged); return; } RenderIdeas(); }
     private async void WeatherChanged()
     {
-        if (_closed) return;
+        if (_closed || !_active) return;
         if (!Dispatcher.CheckAccess()) { _ = Dispatcher.BeginInvoke(WeatherChanged); return; }
         RenderWeather(); if (!_weather.Display.IsBusy && !_weatherAction && !_catalogRefreshing) await RefreshAsync();
     }
@@ -85,21 +129,26 @@ public partial class TodayView : UserControl, IDisposable
         var display = _weather.Display; var forecast = display.Forecast;
         WeatherTitle.Text = display.Selection.Area?.Label ?? "Elige tu zona";
         WeatherSummary.Text = forecast is null ? "Tu armario también funciona sin el tiempo." :
-            $"{forecast.TemperatureC?.ToString("0") ?? "—"} °C · sensación {forecast.ApparentC?.ToString("0") ?? "—"} °C · {forecast.MinC?.ToString("0") ?? "—"}–{forecast.MaxC?.ToString("0") ?? "—"} °C";
+            $"{forecast.MinC?.ToString("0") ?? "—"}° / {forecast.MaxC?.ToString("0") ?? "—"}° · hoy";
         WeatherStatus.Text = display.Error ?? display.Status;
         LocationButton.IsEnabled = !display.IsBusy; SearchCityButton.IsEnabled = !display.IsBusy;
     }
     private void RenderIdeas()
     {
+        if (ReferenceEquals(_renderedProposals, _controller.Proposals) && ReferenceEquals(_renderedGarments, _controller.Garments))
+        { TodayStatus.Text = _controller.Status ?? ""; return; }
+        _renderedProposals = _controller.Proposals;
+        _renderedGarments = _controller.Garments;
         _rows.Clear(); IdeaCards.Children.Clear(); GapCards.Children.Clear(); LaundryCards.Children.Clear(); TodayStatus.Text = _controller.Status ?? "";
         RenderLaundryBasket();
         RenderQuality();
         foreach (var proposal in _controller.Proposals)
         {
-            var body = Card(IdeaCards); body.Children.Add(Text(proposal.Reason));
-            body.Children.Add(Text(proposal.LastWorn is { } last ? $"Último uso de sus prendas: {last:dd/MM/yyyy}" : "Sin usos registrados en sus prendas"));
+            var body = Card(IdeaCards);
             body.Children.Add(PhotoStrip(proposal.ItemIds));
-            var open = new Button { Content = "Ver y personalizar", Margin = new(0, 10, 0, 0), HorizontalAlignment = HorizontalAlignment.Left };
+            body.Children.Add(new TextBlock { Text = proposal.Reason, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new(0, 12, 0, 4) });
+            body.Children.Add(new TextBlock { Text = proposal.LastWorn is { } last ? $"Último uso: {last:dd/MM/yyyy}" : "Una nueva combinación", Foreground = (System.Windows.Media.Brush)FindResource("MutedBrush"), FontSize = 12 });
+            var open = new Button { Content = "Personalizar", Margin = new(0, 14, 0, 0), HorizontalAlignment = HorizontalAlignment.Left };
             open.Click += (_, _) => { var current = _controller.TryOpenProposal(proposal.Key); if (current is not null) ProposalRequested?.Invoke(current); };
             body.Children.Add(open);
         }
@@ -121,7 +170,7 @@ public partial class TodayView : UserControl, IDisposable
     }
     private void RenderQuality()
     {
-        var items = _store.GetAll(); var queue = WardrobeUsageInsights.GetDataQualityQueue(items);
+        var items = _controller.Garments; var queue = WardrobeUsageInsights.GetDataQualityQueue(items);
         QualitySummary.Text = $"{queue.Count} prendas con datos por completar";
         var next = queue.FirstOrDefault(); _qualityItemId = next?.GarmentId;
         QualityAction.Visibility = next is null ? Visibility.Collapsed : Visibility.Visible;
@@ -131,7 +180,7 @@ public partial class TodayView : UserControl, IDisposable
     private void RenderLaundryBasket()
     {
         var now = _clock.GetUtcNow();
-        var laundry = _store.GetAll().Where(item => item.Availability == Availability.Laundry &&
+        var laundry = _controller.Garments.Where(item => item.Availability == Availability.Laundry &&
             (item.Laundry is null || LaundryPolicy.EffectiveAvailability(item.Availability, item.Laundry, now) == Availability.Laundry)).ToArray();
         LaundryBasket.Visibility = laundry.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         if (laundry.Length == 0) return;
@@ -154,29 +203,37 @@ public partial class TodayView : UserControl, IDisposable
     {
         var body = new StackPanel(); parent.Children.Add(new Border { Child = body, Padding = new(16), Margin = new(0, 0, 0, 12), CornerRadius = new(14), Background = (System.Windows.Media.Brush)FindResource("PanelBrush") }); return body;
     }
-    private WrapPanel PhotoStrip(IEnumerable<string> ids)
+    private System.Windows.Controls.Primitives.UniformGrid PhotoStrip(IEnumerable<string> ids)
     {
-        var panel = new WrapPanel();
+        var panel = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2 };
         foreach (var id in ids)
         {
-            var item = _store.GetById(id); if (item is null) continue;
+            var item = _controller.Garments.FirstOrDefault(i => i.Id == id); if (item is null) continue;
             var row = new ItemRow(item, _photos, preparePhotoPresentation: false); _rows.Add(row);
-            var tile = new StackPanel { Width = 145, Margin = new(0, 6, 8, 0) };
-            var image = new Image { Height = 170, Stretch = System.Windows.Media.Stretch.Uniform, Tag = row };
-            image.SetBinding(Image.SourceProperty, new Binding(nameof(ItemRow.PreviewPath)) { Source = row, Converter = new PhotoPathConverter() });
-            tile.Children.Add(image); tile.Children.Add(Text(row.Title)); panel.Children.Add(tile);
+            var tile = new Border { Margin = new(3), CornerRadius = new(10), Background = (System.Windows.Media.Brush)FindResource("CanvasBrush"), ToolTip = row.Title };
+            var image = new AsyncPhoto { Height = 145, Margin = new(6), Tag = row };
+            image.SetBinding(AsyncPhoto.PhotoPathProperty, new Binding(nameof(ItemRow.PreviewPath)) { Source = row });
+            tile.Child = image; panel.Children.Add(tile);
             DeferredPhotos.Attach(tile, row);
         }
         return panel;
     }
     public void RefreshPhotoPresentation(string id)
     { foreach (var row in _rows.Where(r => r.Item.Id == id)) row.RefreshPhotoPresentation(); }
-    private async Task WeatherAction(Func<Task> action, bool supersede = false)
+    private async Task WeatherAction(Func<Task> action, bool supersede = false, bool resume = false)
     {
-        if (_closed || _weatherAction && !supersede) return;
+        if (_closed || !_active || _weatherAction && !supersede) return;
         var cycle = ++_weatherActionCycle;
         _weatherAction = true;
-        try { await action(); if (!_closed && cycle == _weatherActionCycle) await RefreshAsync(); }
+        try
+        {
+            await action();
+            if (!_closed && _active && cycle == _weatherActionCycle)
+            {
+                if (resume) await _controller.ResumeAsync(TodayOccasion.SelectedValue is OutfitOccasion occasion ? occasion : OutfitOccasion.Daily, _lifetime.Token);
+                else await RefreshAsync();
+            }
+        }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         { if (!_closed && cycle == _weatherActionCycle) WeatherStatus.Text = "No se pudo consultar el tiempo. Puedes elegir una ciudad o reintentar."; }

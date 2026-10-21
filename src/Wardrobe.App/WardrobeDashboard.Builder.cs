@@ -135,10 +135,7 @@ public partial class WardrobeDashboard
             RenderBuilder();
             FocusBuilderPicker(group);
         });
-        _pickerOpener = opener;
-        DashboardContent.IsEnabled = false;
-        PickerHost.Content = picker;
-        PickerOverlay.Visibility = Visibility.Visible;
+        ShowGarmentPicker(picker, opener);
     }
 
     private string? PickerHarmonyContext(OutfitSlot targetGroup)
@@ -158,6 +155,8 @@ public partial class WardrobeDashboard
     {
         PickerOverlay.Visibility = Visibility.Collapsed;
         PickerHost.Content = null;
+        PickerCompositionHost.Content = null;
+        UpdatePickerLayout();
         DashboardContent.IsEnabled = true;
         _pickerOpener?.Focus();
         _pickerOpener = null;

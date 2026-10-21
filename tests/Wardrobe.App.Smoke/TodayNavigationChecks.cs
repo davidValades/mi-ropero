@@ -7,6 +7,9 @@ using System.Windows.Threading;
 using Wardrobe.App;
 using Wardrobe.Domain;
 using Wardrobe.Persistence;
+using Wardrobe.Persistence.Photos;
+using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.PixelFormats;
 internal static partial class Program
 {
     private static void RunTodayNavigationSandbox(string workspace)
@@ -22,6 +25,10 @@ internal static partial class Program
             TodayItem("W903", "Zapatos", ColorFamily.White), TodayItem("W904", "Camisa", ColorFamily.Navy), TodayItem("W905", "Zapatos", ColorFamily.White),
             TodayItem("W906", "Chaqueta", ColorFamily.Navy), TodayItem("W907", "Camiseta", ColorFamily.White), TodayItem("W908", "Pantalón", ColorFamily.Black) }) store.Save(item);
         var laundry = store.GetById("W907")!; laundry.Availability = Availability.Laundry; store.Save(laundry); store.Trash("W908");
+        Directory.CreateDirectory(Path.Combine(photos, "W901"));
+        using (var image = new SixLabors.ImageSharp.Image<Rgba32>(40, 50, new Rgba32(220, 40, 40))) image.SaveAsWebp(Path.Combine(photos, "W901", "front.webp"));
+        var withPhoto = store.GetById("W901")!; withPhoto.AddPhoto(new("W901/front.webp", PhotoRole.Front, "front.webp", "front.webp")); store.Save(withPhoto);
+        new PrimaryPhotoPreferencesStore(data).Save("W901", new("W901/front.webp", PhotoVariant.Original));
         var prior = Directory.GetCurrentDirectory(); Directory.SetCurrentDirectory(root);
         var app = new Wardrobe.App.App { ShutdownMode = ShutdownMode.OnExplicitShutdown }; app.InitializeComponent();
         SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
@@ -29,13 +36,19 @@ internal static partial class Program
         try
         {
             Require(((ContentControl)main.FindName("TodayHost")).Visibility == Visibility.Visible, "Today is the native start page, with wardrobe still one click away");
+            Require(!((Button)main.FindName("NewItemButton")).IsVisible, "TodayHasOneAddGarmentActionInsteadOfDuplicatedHeaderAndWidget");
             var armario = (Button)main.FindName("SideNavArmarioButton");
             var statisticsNav = (Button)main.FindName("SideNavStatisticsButton");
             var filters = (Button)main.FindName("CatalogFiltersButton");
             var filterPanel = (FrameworkElement)main.FindName("CatalogFilterPanel");
             Require(filterPanel.Visibility == Visibility.Collapsed, "Catalogue filters stay out of sight until they are requested");
+            var retainedToday = ((ContentControl)main.FindName("TodayHost")).Content;
             armario.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
-            Require(((FrameworkElement)main.FindName("FamilyHome")).Visibility == Visibility.Visible, "Primary Armario navigation returns to the visual family chooser");
+            Require(((FrameworkElement)main.FindName("GalleryPage")).Visibility == Visibility.Visible, "Primary Armario navigation opens its photo gallery directly");
+            ((Button)main.FindName("TodayButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
+            Require(ReferenceEquals(retainedToday, ((ContentControl)main.FindName("TodayHost")).Content),
+                "TodayNavigationRetainsTheViewAcrossWardrobeVisits");
+            armario.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
             filters.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
             Require(filterPanel.Visibility == Visibility.Visible, "Armario opens its catalogue controls on demand");
             statisticsNav.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
@@ -43,6 +56,40 @@ internal static partial class Program
             ((Button)((UserControl)((ContentControl)main.FindName("PhotoModalContent")).Content!).FindName("CloseStatisticsButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
             var outboxBefore = store.GetPendingSyncOperations().Count; var catalogBefore = System.Text.Json.JsonSerializer.Serialize(store.GetAll());
             var search = (TextBox)main.FindName("SearchBox"); search.Text = "Camisa"; Pump();
+            var settingsButton = main.FindName("SettingsNavigationButton") as Button;
+            Require(settingsButton is not null, "SettingsHaveAnExplicitSidebarDestination");
+            settingsButton!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
+            var settingsPage = main.FindName("StartupSettings") as FrameworkElement;
+            Require(settingsPage?.IsVisible == true && ((Grid)main.FindName("CatalogContent")).IsEnabled,
+                "SettingsKeepSidebarNavigationAvailable");
+            Require(((TabControl)main.FindName("SettingsSections")).Items.Count == 4,
+                "SettingsGroupAppearancePreferencesSyncAndData");
+            ((TabControl)main.FindName("SettingsSections")).SelectedIndex = 2; Pump();
+            var pendingChanges = (Panel)main.FindName("SettingsPendingChanges");
+            Require(Descendants<TextBlock>(pendingChanges).Any(t => t.Text.Contains("W901") && t.Text.Contains("Camisa")),
+                "SettingsDescribeTheActualPendingGarmentInsteadOfOnlyACount");
+            var pendingPhoto = Descendants<AsyncPhoto>(pendingChanges).Single(p => p.Tag is ItemRow r && r.Item.Id == "W901");
+            pendingPhoto.BringIntoView(); Pump();
+            var photoWait = System.Diagnostics.Stopwatch.StartNew();
+            while (pendingPhoto.Source is null && photoWait.Elapsed < TimeSpan.FromSeconds(5)) { Pump(); Thread.Sleep(10); }
+            Require(pendingPhoto.Source is not null, "SettingsPendingGarmentLoadsItsActualThumbnail");
+            Directory.CreateDirectory(Path.Combine(workspace, "artifacts", "desktop-today", "native"));
+            Render(main, Path.Combine(workspace, "artifacts", "desktop-today", "native", "settings-sync.png"));
+            statisticsNav.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
+            var statisticsOverlay = (StatisticsView)((ContentControl)main.FindName("PhotoModalContent")).Content;
+            ((Button)statisticsOverlay.FindName("CloseStatisticsButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
+            Require(settingsPage!.IsVisible && ((TextBlock)main.FindName("PageTitle")).Text == "Ajustes",
+                "SettingsReturnFromStatisticsRestoresTheUnderlyingPage");
+            ((TabControl)main.FindName("SettingsSections")).SelectedIndex = 3; Pump();
+            ((Button)main.FindName("MaintenanceButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
+            var maintenanceOverlay = (WardrobeDashboard)((ContentControl)main.FindName("PhotoModalContent")).Content;
+            ((Button)maintenanceOverlay.FindName("CloseButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
+            Require(settingsPage.IsVisible && ((Grid)main.FindName("CatalogContent")).IsEnabled,
+                "SettingsReturnFromMaintenanceRestoresTheUnderlyingPage");
+            armario.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
+            Require(settingsPage?.Visibility == Visibility.Collapsed, "WardrobeNavigationLeavesSettingsWithoutAModalClose");
+            // Home intentionally clears catalog filters; reapply the fixture's context.
+            search.Text = "Camisa"; Pump();
             var sidebar = (ColumnDefinition)main.FindName("SidebarColumn"); sidebar.Width = new GridLength(310);
             ((Button)main.FindName("TodayButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
             var today = (UserControl)((ContentControl)main.FindName("TodayHost")).Content;

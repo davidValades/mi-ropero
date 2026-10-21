@@ -6,6 +6,13 @@ internal static partial class Program
 {
     private static void RunDesktopReleaseGate(string workspace)
     {
+        RunReleaseCheck("process capture", "--release-process-check");
+        RunReleaseCheck("startup", "--startup-check");
+        RunReleaseCheck("startup window", "--startup-window-check");
+        RunReleaseCheck("gallery layout", "--gallery-layout-check");
+        RunReleaseCheck("thumbnail cache", "--thumbnail-check");
+        RunReleaseCheck("async photo races", "--async-photo-check");
+        RunReleaseCheck("deferred photo restoration", "--deferred-photo-check");
         RunDesktopPerformanceBaseline();
         RunPhotoStartupChecks();
 
@@ -13,8 +20,18 @@ internal static partial class Program
         RunReleaseCheck("sidebar", "--sidebar-layout-check");
         RunReleaseCheck("shell", workspace, "--chrome-check");
         RunReleaseCheck("today", workspace, "--today-check");
+        RunReleaseCheck("today entry ownership", "--today-entry-owner-check");
+        RunReleaseCheck("today local-first", "--today-local-first-check");
         RunReleaseCheck("navigation", workspace, "--today-navigation-check");
+        RunReleaseCheck("settings favorites", "--integration-review-check", "favorites");
+        RunReleaseCheck("settings history garment", "--integration-review-check", "calendar");
+        RunReleaseCheck("statistics disclosure labels", "--integration-review-check", "statistics");
+        RunReleaseCheck("wear calendar and statistics", Path.Combine(AppContext.BaseDirectory, "artifacts", "wear-insights"), "--wear-insights-check");
+        RunReleaseCheck("gallery navigation", workspace, "--navigation-check");
+        RunReleaseCheck("native gallery", workspace, "--gallery-review-check");
         RunReleaseCheck("details and outfits", workspace, "--details-builder-check");
+        RunReleaseCheck("responsive composer", Path.Combine(AppContext.BaseDirectory, "artifacts", "composer"), "--composer-layout-check");
+        RunReleaseCheck("contextual garment editor", workspace, "--editor-check");
         RunReleaseCheck("sync", workspace, "--sync-check");
 
         Console.WriteLine("PASS: Desktop release gate completed offline-safe visual, photo, navigation and sync checks.");
@@ -30,17 +47,10 @@ internal static partial class Program
             start.ArgumentList.Add(entryAssembly);
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
 
-        using var process = Process.Start(start) ?? throw new InvalidOperationException("No se pudo iniciar la comprobación de " + name + ".");
-        var output = process.StandardOutput.ReadToEnd();
-        var errors = process.StandardError.ReadToEnd();
-        if (!process.WaitForExit((int)TimeSpan.FromMinutes(2).TotalMilliseconds))
-        {
-            process.Kill(entireProcessTree: true);
-            process.WaitForExit();
-            throw new TimeoutException("La comprobación de " + name + " superó dos minutos y se detuvo.");
-        }
-        if (process.ExitCode != 0)
-            throw new InvalidOperationException("La comprobación de " + name + " falló." + Environment.NewLine + output + errors);
+        using var process = new Process { StartInfo = start };
+        var result = ReleaseProcessRunner.RunAsync(process, TimeSpan.FromMinutes(2), CancellationToken.None).GetAwaiter().GetResult();
+        if (result.ExitCode != 0)
+            throw new InvalidOperationException("La comprobación de " + name + " falló." + Environment.NewLine + result.Output + result.Error);
 
         Console.WriteLine("PASS: Release gate " + name + ".");
     }

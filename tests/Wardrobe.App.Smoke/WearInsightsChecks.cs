@@ -113,6 +113,11 @@ internal static partial class Program
             });
             Check("DirectUseRefreshesSelectedRowTodayLaundryAndSafeUndo", () =>
             {
+                // The calendar fixture already holds T2. Add one explicit shirt hold;
+                // footwear must not be used to obtain the old two-other-garments count.
+                var fixtureDay = DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
+                Require(store.RecordWear("T1", fixtureDay) && store.GetById("T2")!.Availability == Availability.Laundry,
+                    "Direct-use fixture has exactly two other owned shirts in timed laundry");
                 using var cache = new FileTodayWeatherStore(data);
                 var identity = new TodaySmokeIdentity();
                 var weather = new TodayWeatherCoordinator(identity, cache, new TodaySmokeClient(), new TodaySmokeEnvironment { Online = false }, clock);
@@ -132,6 +137,7 @@ internal static partial class Program
                     Require(((TextBlock)main.FindName("StatusText")).Text.Contains("4 días"), "Success explains timed wash");
                     ((Button)main.FindName("TodayButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
                     var today = (TodayView)((ContentControl)main.FindName("TodayHost")).Content;
+                    AwaitToday(today.EnterAsync());
                     Require(((Expander)today.FindName("LaundryBasket")).Visibility == Visibility.Visible, "Today sees timed laundry after use");
                     Descendants<Button>(today).Single(b => b.Content as string == "Calendario").RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
                     Require(((ContentControl)main.FindName("PhotoModalContent")).Content is UserControl control && control.GetType().Name == "WearCalendarView", "Today opens same-window calendar");
@@ -142,6 +148,7 @@ internal static partial class Program
                     Require(store.GetById("T3")!.Availability == Availability.Available && ((TextBlock)main.FindName("StatusText")).Text.Contains("deshecho"), "Safe undo releases its laundry and reports success");
                     ((Button)main.FindName("TodayButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
                     var refreshedToday = (TodayView)((ContentControl)main.FindName("TodayHost")).Content;
+                    AwaitToday(refreshedToday.EnterAsync());
                     Require(((TextBlock)refreshedToday.FindName("LaundryTitle")).Text.StartsWith("2 prendas") && store.GetAll().Count(i => i.Availability == Availability.Laundry) == 2, "Today removes safely undone garment while preserving other garments' laundry");
                     var day = DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
                     var foreign = new WearLookSnapshot(Guid.NewGuid(), day, ["T3"], null, null, 1, false);
@@ -154,7 +161,7 @@ internal static partial class Program
                     Invoke(main, "UndoWear_Click", main, new RoutedEventArgs()); Pump();
                     Require(((TextBlock)main.FindName("StatusText")).Text.Contains("No se pudo") && !((TextBlock)main.FindName("StatusText")).Text.Contains("deshecho") && store.GetPendingSyncOperations().Count == pending && store.GetWearHistory().Any(h => h.ItemId == "T3" && h.Date == day), "Refused undo never reports success or deletes a protected use");
                 }
-                finally { main.Close(); AwaitToday(weather.DisposeAsync().AsTask()); }
+                finally { CloseWearWindow(main); AwaitToday(weather.DisposeAsync().AsTask()); }
             });
             Check("ExpiryAt96HoursRefreshesAvailabilityOnActivation", () =>
             {
@@ -167,6 +174,7 @@ internal static partial class Program
                     Require(MainRows(main).Single(r => r.Item.Id == "T1").Item.Availability == Availability.Laundry, "Laundry remains through final tick before96h");
                     clock.Now = clock.Now.AddTicks(1);
                     typeof(Window).GetMethod("OnActivated", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(main, [EventArgs.Empty]); Pump();
+                    AwaitToday((Task)typeof(MainWindow).GetMethod("RefreshForegroundUsageAsync", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(main, null)!);
                     Require(MainRows(main).Single(r => r.Item.Id == "T1").Item.Availability == Availability.Available, "Activation refreshes catalog exactly at96h without network");
                     Require(((Expander)today.FindName("LaundryBasket")).Visibility == Visibility.Collapsed, "Today removes expired laundry after refresh");
                 });
@@ -178,17 +186,19 @@ internal static partial class Program
                     var id = store.SaveOutfit("Hoy sintético", ["T1", "F"]);
                     Invoke(main, "ShowDashboard", 1, false); Pump();
                     var dashboard = (WardrobeDashboard)((ContentControl)main.FindName("PhotoModalContent")).Content;
-                    var wear = Descendants<Button>((Panel)dashboard.FindName("FavoriteCards")).Single(b => b.Content as string == "Me he puesto este conjunto hoy");
+                    var wear = Descendants<Button>((Panel)dashboard.FindName("FavoriteCards")).Single(b => b.Content as string == "Ponérmelo hoy");
                     wear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
-                    Require(MainRows(main).Where(r => r.Item.Id is "T1" or "F").All(r => r.Item.Availability == Availability.Laundry), "Outfit notification refreshes catalog before overlay closes");
-                    Require(((TextBlock)dashboard.FindName("PanelStatus")).Text.Contains("4 días") && Descendants<Button>((Panel)dashboard.FindName("FavoriteCards")).Where(b => b.Content as string == "Me he puesto este conjunto hoy").All(b => !b.IsEnabled), "Fresh outfit cards disable duplicate wear and explain laundry");
+                    Require(MainRows(main).Single(r => r.Item.Id == "T1").Item.Availability == Availability.Laundry &&
+                        MainRows(main).Single(r => r.Item.Id == "F").Item.Availability == Availability.Available,
+                        "Outfit notification refreshes shirt laundry without automatically washing footwear");
+                    Require(((TextBlock)dashboard.FindName("PanelStatus")).Text.Contains("4 días") && Descendants<Button>((Panel)dashboard.FindName("FavoriteCards")).Where(b => b.Content as string == "Ponérmelo hoy").All(b => !b.IsEnabled), "Fresh outfit cards disable duplicate wear and explain laundry");
                     ((TabControl)dashboard.FindName("Sections")).SelectedIndex = 2; Pump();
                     var protectedUndo = Descendants<Button>((Panel)dashboard.FindName("HistoryCards")).First(b => b.Content as string == "Deshacer este uso" && !b.IsEnabled);
                     var pendingBeforeRefusal = store.GetPendingSyncOperations().Count;
                     protectedUndo.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
                     Require(((TextBlock)dashboard.FindName("PanelStatus")).Text.StartsWith("No se pudo") && store.GetPendingSyncOperations().Count == pendingBeforeRefusal, "Dashboard protected undo rechecks source and reports refusal without writes");
                     ((TabControl)dashboard.FindName("Sections")).SelectedIndex = 1; Pump();
-                    Descendants<Button>((Panel)dashboard.FindName("FavoriteCards")).Single(b => b.Content as string == "Calendario").RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
+                    Descendants<Button>(dashboard).Single(b => b.Content as string == "Calendario").RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
                     Require(((ContentControl)main.FindName("PhotoModalContent")).Content is WearCalendarView, "Saved outfits route opens existing overlay calendar");
                     Require(store.GetWearLooks(DateOnly.FromDateTime(clock.GetLocalNow().DateTime), DateOnly.FromDateTime(clock.GetLocalNow().DateTime)).Any(l => l.SourceOutfitId == id && l.ItemIds.SequenceEqual(new[] { "T1", "F" })), "Outfit flow records captured ordered look");
                 });
@@ -238,7 +248,10 @@ internal static partial class Program
                 {
                     window.Show(); Pump(); AwaitToday(photoRow.RefreshPhotoPresentationAsync()); Pump();
                     var photo = Descendants<System.Windows.Controls.Image>(view).Single(i => i.Tag is ItemRow r && r.Item.Id == "PHOTO");
-                    Require(photo.Source is BitmapSource bitmap && bitmap.PixelWidth == 480 && bitmap.PixelHeight == 640, "Calendar requests reduced480 bitmap rather than full1200 source");
+                    var untilPhoto = System.Diagnostics.Stopwatch.StartNew();
+                    while (photo.Source is null && untilPhoto.Elapsed < TimeSpan.FromSeconds(5)) { Pump(); Thread.Sleep(10); }
+                    Require(photo.Source is BitmapSource bitmap && bitmap.PixelWidth is > 0 and <= 768 && bitmap.PixelHeight * 3 == bitmap.PixelWidth * 4,
+                        "Calendar requests a bounded reduced bitmap rather than full1200 source and preserves aspect ratio");
                     var text = Descendants<TextBlock>(view).Select(t => t.Text).ToArray();
                     Require(text.Contains("Sin outfit guardado") && text.Contains("Esperando confirmación"), "Legacy uses remain separate from captured awaiting history");
                     File.Delete(source); view.SelectDay(new(2024, 2, 29)); Pump();
@@ -289,7 +302,7 @@ internal static partial class Program
                 {
                     window.Show(); Pump();
                     Require(controller.Proposals.Count > 0 && controller.Proposals.Any(p => p.LastWorn == new DateOnly(2024, 2, 29)), "Adapter passes real last wear to shared proposal service");
-                    Require(Descendants<TextBlock>((Panel)view.FindName("IdeaCards")).Any(t => t.Text == "Último uso de sus prendas: 29/02/2024"), "Today card displays shared LastWorn without inventing outfit history");
+                    Require(Descendants<TextBlock>((Panel)view.FindName("IdeaCards")).Any(t => t.Text == "Último uso: 29/02/2024"), "Today card displays shared LastWorn without inventing outfit history");
                     var impact = controller.Gaps!.Ideas.First(i => i.Impact is not null).Impact!;
                     Require(Descendants<TextBlock>((Panel)view.FindName("GapCards")).Any(t => t.Text.Contains($"{impact.VerifiedCombinationCount} combinaciones comprobadas") && t.Text.Contains($"{impact.CoveredGarmentCount} prendas propias")), "Real purchase cards show observed counts separately from displayed examples");
                     Render(window, Path.Combine(outputRoot, "today-insights.png"));
@@ -347,8 +360,16 @@ internal static partial class Program
         var weather = new TodayWeatherCoordinator(identity, cache, new TodaySmokeClient(), new TodaySmokeEnvironment { Online = false }, clock);
         TodayView Factory(WardrobeStore s, string p, TimeProvider c) => new(new(new(s, () => identity.Id), weather, c), weather, new(new FakeDesktopLocation(), c), s, p, c);
         var main = new MainWindow(data, secure, clock, Factory) { ShowActivated = false, ShowInTaskbar = false, Left = -20000, Top = -20000 };
-        try { main.Show(); Pump(); check(main, (TodayView)((ContentControl)main.FindName("TodayHost")).Content); }
-        finally { main.Close(); AwaitToday(weather.DisposeAsync().AsTask()); }
+        try { main.Show(); Pump(); var today = (TodayView)((ContentControl)main.FindName("TodayHost")).Content; AwaitToday(today.EnterAsync()); check(main, today); }
+        finally { CloseWearWindow(main); AwaitToday(weather.DisposeAsync().AsTask()); }
+    }
+    private static void CloseWearWindow(MainWindow main)
+    {
+        // This fixture owns the draft and weather service. Complete WPF's deferred close
+        // before disposing that service, so another test never pumps a half-closed owner.
+        if ((bool)typeof(MainWindow).GetField("_editorOpen", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(main)!) Invoke(main, "CloseEditorCore");
+        main.Close(); Pump();
+        Require(!main.IsVisible, "Synthetic main window closes before its injected weather service is disposed");
     }
 }
 internal sealed class WearInsightsClock : TimeProvider

@@ -7,7 +7,7 @@ namespace Wardrobe.App;
 
 public partial class MainWindow
 {
-    private const double DefaultSidebarWidth = 238;
+    private const double DefaultSidebarWidth = 200;
     private const double MinimumSidebarWidth = 160;
     private const double MaximumSidebarWidth = 720;
     private string _sidebarPreferencesPath = "";

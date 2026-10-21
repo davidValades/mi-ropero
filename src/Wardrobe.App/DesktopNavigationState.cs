@@ -6,7 +6,8 @@ public enum DesktopSection
     Wardrobe,
     Outfits,
     Favorites,
-    Statistics
+    Statistics,
+    Settings
 }
 
 public sealed record DesktopNavigationState(DesktopSection Section, bool IsManaging, long Generation);

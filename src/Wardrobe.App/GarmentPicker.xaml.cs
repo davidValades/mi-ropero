@@ -73,10 +73,16 @@ public partial class GarmentPicker : UserControl
     public void FocusSearch() => SearchBox.Focus();
     public void ShowError(string message) => ResultsText.Text = message;
 
+    private void Picker_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        // Expanded filters/help must not push the candidate list or Cancel out of view.
+        PickerFiltersScroll.MaxHeight = Math.Max(80, Math.Min(ActualHeight * .6, ActualHeight - 240));
+    }
+
     private void SetManualMode(bool manual)
     {
         _manual = manual;
-        StrategyHeading.Visibility = PickerStrategyFilters.Visibility = manual ? Visibility.Collapsed : Visibility.Visible;
+        PickerStrategyFilters.Visibility = manual ? Visibility.Collapsed : Visibility.Visible;
         RenderTiles();
     }
 
@@ -102,9 +108,9 @@ public partial class GarmentPicker : UserControl
                 (color is null || GarmentColor.For(item) == color) &&
                 $"{item.Brand} {item.Model} {item.Colors}".Contains(query, StringComparison.OrdinalIgnoreCase);
         }).ToArray();
-        var ordering = _usesHarmonyOrdering && !_manual ? " · ordenadas por estilo y compatibilidad cromática" : "";
+        var ordering = _usesHarmonyOrdering && !_manual ? " · por estilo y compatibilidad cromática" : "";
         ResultsText.Text = matches.Length == 0 ? $"0 prendas{ordering} · No hay coincidencias. Prueba otros filtros." :
-            $"{matches.Length} prendas disponibles{ordering}";
+            $"{matches.Length} {(matches.Length == 1 ? "prenda" : "prendas")}{ordering}";
         if (_usesHarmonyOrdering && !_manual)
         {
             if (_candidates.Count == 0) ResultsText.Text = "Faltan prendas revisadas para esta combinación. Puedes usar Ver todas las prendas.";
@@ -118,7 +124,7 @@ public partial class GarmentPicker : UserControl
     {
         _allStrategyFilter = StrategyFilter("Todas", "all", "Abrir las tres estrategias para compararlas");
         foreach (var intent in StrategyIntents)
-            _strategyFilterButtons.Add(intent, StrategyFilter(StrategyTitle(intent), intent, "Mostrar " + StrategyTitle(intent)));
+            _strategyFilterButtons.Add(intent, StrategyFilter(intent switch { PaletteIntent.Balanced => "Fácil", PaletteIntent.Related => "Tonal", _ => "Contraste" }, intent, "Mostrar " + StrategyTitle(intent)));
     }
 
     private RadioButton StrategyFilter(string label, object tag, string toolTip)

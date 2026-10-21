@@ -104,8 +104,8 @@ public partial class WearCalendarView : UserControl
         if (item is not null)
         {
             var row = new ItemRow(item, _photos, preparePhotoPresentation: false);
-            var image = new Image { Height = 110, Stretch = Stretch.Uniform, Tag = row };
-            image.SetBinding(Image.SourceProperty, new Binding(nameof(ItemRow.PreviewPath)) { Source = row, Converter = new PhotoPathConverter() });
+            var image = new AsyncPhoto { Height = 110, Tag = row };
+            image.SetBinding(AsyncPhoto.PhotoPathProperty, new Binding(nameof(ItemRow.PreviewPath)) { Source = row });
             body.Children.Insert(0, image);
             var placeholder = Label("Sin foto disponible"); body.Children.Insert(1, placeholder);
             row.PropertyChanged += (_, args) => { if (args.PropertyName == nameof(ItemRow.PreviewPath)) placeholder.Visibility = row.PreviewPath is null ? Visibility.Visible : Visibility.Collapsed; };

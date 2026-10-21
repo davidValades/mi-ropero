@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Threading;
 using System.Windows.Controls;
+using System.Windows.Media;
 using Wardrobe.Domain;
 
 namespace Wardrobe.App;
@@ -32,31 +33,58 @@ internal static class DeferredPhotos
         if (element is Panel panel) panel.Children.Add(error);
         else if (element is ContentControl { Content: Panel body }) body.Children.Add(error);
         System.Windows.Automation.AutomationProperties.SetLiveSetting(error, System.Windows.Automation.AutomationLiveSetting.Polite);
-        RoutedEventHandler? loaded = null;
-        loaded = async (_, _) =>
+        var prepared = false;
+        var running = false;
+        var generation = 0;
+        void Arm(object? sender, EventArgs args)
         {
-            element.Loaded -= loaded;
+            if (prepared || !element.IsLoaded) return;
+            element.LayoutUpdated -= TryStart;
+            element.LayoutUpdated += TryStart;
+            TryStart(sender, args);
+        }
+        async void TryStart(object? sender, EventArgs args)
+        {
+            if (prepared || running || !element.IsLoaded || !element.IsVisible || !WithinViewport(element)) return;
+            running = true;
+            var lease = generation;
+            element.LayoutUpdated -= TryStart;
             try
             {
-                // Func<Task<bool>>, never an async-void dispatcher Action. Unwrap observes preparation faults.
+                // The operation belongs to this load, not to a later restoration of the same view.
                 var operation = element.Dispatcher.InvokeAsync(async () =>
                 {
-                    if (!element.IsLoaded) return false;
-                    await row.RefreshPhotoPresentationAsync();
-                    return true;
+                    if (!element.IsLoaded || !element.IsVisible || lease != generation) return null;
+                    return await row.PrepareThumbnailPresentationAsync();
                 }, DispatcherPriority.ContextIdle);
-                completion.TrySetResult(await operation.Task.Unwrap());
+                var result = await operation.Task.Unwrap();
+                if (result is not null && element.IsLoaded && lease == generation)
+                { row.ApplyPhotoPresentation(result); prepared = true; completion.TrySetResult(true); }
             }
             catch (Exception ex)
             {
                 const string notice = "Foto no disponible. No se pudo preparar la imagen; vuelve a abrir la ficha para reintentar.";
                 row.ApplyPhotoPresentation(new(null, notice, []));
                 error.Text = notice; error.Visibility = Visibility.Visible;
+                prepared = true;
                 System.Diagnostics.Trace.TraceError("Photo preparation failed for {0}: {1}", row.Item.Id, ex);
                 completion.TrySetResult(false);
             }
-        };
-        element.Loaded += loaded;
+            finally { running = false; if (!prepared && element.IsLoaded) Arm(null, EventArgs.Empty); }
+        }
+        element.Loaded += Arm;
+        element.Unloaded += (_, _) => { generation++; element.LayoutUpdated -= TryStart; completion.TrySetResult(false); };
         return completion.Task;
+    }
+
+    private static bool WithinViewport(FrameworkElement element)
+    {
+        for (DependencyObject? parent = VisualTreeHelper.GetParent(element); parent is not null; parent = VisualTreeHelper.GetParent(parent))
+        {
+            if (parent is not ScrollViewer scroll || scroll.ActualWidth <= 0 || scroll.ActualHeight <= 0) continue;
+            var bounds = element.TransformToAncestor(scroll).TransformBounds(new Rect(element.RenderSize));
+            if (!bounds.IntersectsWith(new Rect(0, 0, scroll.ActualWidth, scroll.ActualHeight))) return false;
+        }
+        return true;
     }
 }

@@ -32,7 +32,16 @@ internal static partial class Program
         var identity = new TodaySmokeIdentity(); var client = new TodaySmokeClient(); var environment = new TodaySmokeEnvironment();
         var clock = new TodaySmokeClock(); using var cache = new FileTodayWeatherStore(root);
         var weather = new TodayWeatherCoordinator(identity, cache, client, environment, clock);
-        var catalog = new DesktopTodayCatalog(store, () => identity.Id);
+        var callerThread = Environment.CurrentManagedThreadId;
+        var readThreads = new System.Collections.Concurrent.ConcurrentBag<int>();
+        using var workerStarted = new ManualResetEventSlim(); using var workerRelease = new ManualResetEventSlim();
+        var pauseWorker = false;
+        var catalog = new DesktopTodayCatalog(store, () =>
+        {
+            readThreads.Add(Environment.CurrentManagedThreadId);
+            if (pauseWorker && Environment.CurrentManagedThreadId != callerThread) { workerStarted.Set(); workerRelease.Wait(TimeSpan.FromSeconds(10)); }
+            return identity.Id;
+        });
         var app = new Wardrobe.App.App { ShutdownMode = ShutdownMode.OnExplicitShutdown }; app.InitializeComponent();
         SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
         using var controller = new DesktopTodayController(catalog, weather, clock);
@@ -45,17 +54,41 @@ internal static partial class Program
         // Saved outfit IDs are random; tie-breaking by those IDs does not promise creation order.
         Require(controller.Proposals.Select(p => string.Join(',', p.ItemIds)).Order(StringComparer.Ordinal).SequenceEqual(expected),
             "TodayPreservesExactSelectionsRegardlessOfSavedIdOrder");
+        var picturedIdeas = controller.Proposals;
+        weather.Leave(); AwaitToday(weather.EnterAsync(default));
+        AwaitToday(controller.ResumeAsync(OutfitOccasion.Smart, default));
+        Require(ReferenceEquals(picturedIdeas, controller.Proposals), "TodayResumeReusesValidatedIdeasWithoutRecomposition");
+        var changed = store.GetById("T3")!; changed.Model = "Updated while hidden"; store.Save(changed);
+        AwaitToday(controller.ResumeAsync(OutfitOccasion.Smart, default));
+        Require(!ReferenceEquals(picturedIdeas, controller.Proposals) && controller.Proposals.Count == 3,
+            "TodayResumeRebuildsAfterHiddenCatalogEdit");
+        var refreshedIdeas = controller.Proposals;
+        AwaitToday(controller.ResumeAsync(OutfitOccasion.Daily, default));
+        Require(!ReferenceEquals(refreshedIdeas, controller.Proposals), "TodayResumeInvalidatesChangedOccasion");
+        AwaitToday(controller.RefreshAsync(OutfitOccasion.Smart, default));
+        // The catalog edit above is a fixture setup step, not a write caused by navigation.
+        pendingBefore = store.GetPendingSyncOperations().Count;
         var viewType = typeof(MainWindow).Assembly.GetType("Wardrobe.App.TodayView");
         Require(viewType is not null, "Native Today route provides a visual view");
         var nativeEnvironment = new DesktopWeatherEnvironment(new FakeDesktopLocation(), clock);
         using var viewController = new DesktopTodayController(catalog, weather, clock); AwaitToday(viewController.RefreshAsync(OutfitOccasion.Smart, default));
         var view = (UserControl)Activator.CreateInstance(viewType!, viewController, weather, nativeEnvironment, store, photos, clock)!;
         var window = new Window { Content = view, Width = 760, Height = 600, Left = -10000, Top = -10000 }; window.Show(); Pump();
+        window.Width = 1180; Pump();
+        var ideaCards = (Panel)view.FindName("IdeaCards");
+        var firstIdea = (FrameworkElement)ideaCards.Children[0]; var nextIdea = (FrameworkElement)ideaCards.Children[1];
+        var firstPosition = firstIdea.TranslatePoint(new(0, 0), ideaCards); var nextPosition = nextIdea.TranslatePoint(new(0, 0), ideaCards);
+        Require(nextPosition.X > firstPosition.X + firstIdea.ActualWidth && Math.Abs(nextPosition.Y - firstPosition.Y) < 1,
+            "TodayIdeasShareAVisualRowAtDesktopWidth");
+        window.Width = 760; Pump();
         var zoneOptions = Descendants<Expander>(view).Single(e => e.Header as string == "Cambiar zona");
         zoneOptions.IsExpanded = true; Pump();
         Require(Descendants<TextBlock>(view).Any(t => t.Text.Contains("solo al abrir Hoy") && t.Text.Contains("no hay seguimiento en segundo plano")), "Native location consent discloses reuse before activation without background tracking");
         zoneOptions.IsExpanded = false; Pump();
         var photo = Descendants<System.Windows.Controls.Image>(view).FirstOrDefault(i => i.Tag is ItemRow r && r.Item.Id == "T1");
+        photo?.BringIntoView(); Pump();
+        var photoDeadline = System.Diagnostics.Stopwatch.StartNew();
+        while (photo?.Source is null && photoDeadline.Elapsed < TimeSpan.FromSeconds(5)) { Pump(); Thread.Sleep(10); }
         Require(photo?.Source is BitmapSource bitmap && IsPrimaryRed(bitmap), "PhotoChoiceUsedOnTodayCards");
         var target = Path.Combine(outputRoot, "artifacts", "desktop-today", "native"); Directory.CreateDirectory(target);
         Render(window, Path.Combine(target, "today-small.png"));
@@ -83,8 +116,25 @@ internal static partial class Program
         Require(string.Join(',', composer.Build().Items.Select(i => i.Id).Order()) == "B,F,T1", "Native editor has exactly the proposed IDs, not generated replacements");
         Require(store.GetPendingSyncOperations().Count == pendingBefore && store.GetOutfits().Count == outfitsBefore && store.GetWearStats(store.GetById("T1")!).Count == 0,
             "Opening Today ideas saves no favorites, wear or outbox operations");
+        var outfitGallery = new WardrobeDashboard(store, photos, null, 1);
+        var outfitWindow = new Window { Content = outfitGallery, Width = 1180, Height = 760, Left = -10000, Top = -10000 }; outfitWindow.Show(); Pump();
+        var outfitsPanel = (Panel)outfitGallery.FindName("FavoriteCards");
+        var savedCards = outfitsPanel.Children.OfType<Border>().ToArray();
+        Require(savedCards.Length == 3 && savedCards[1].TranslatePoint(new(0, 0), outfitsPanel).X > savedCards[0].ActualWidth &&
+            Math.Abs(savedCards[1].TranslatePoint(new(0, 0), outfitsPanel).Y - savedCards[0].TranslatePoint(new(0, 0), outfitsPanel).Y) < 1,
+            "SavedOutfitsFormAGridInsteadOfFullWidthRows");
+        var wearButton = Descendants<Button>(savedCards[0]).Single(b => b.Content as string is "Me he puesto este conjunto hoy" or "Ponérmelo hoy");
+        Require(wearButton.TranslatePoint(new(0, wearButton.ActualHeight), outfitWindow).Y < outfitWindow.ActualHeight - 24,
+            "SavedOutfitWearActionFitsInTheFirstDesktopViewport");
+        var outfitSearch = outfitGallery.FindName("OutfitSearchBox") as TextBox;
+        Require(outfitSearch is not null, "SavedOutfitsOfferSearch"); outfitSearch!.Text = "Segundo"; Pump();
+        Require(savedCards.Count(c => c.IsVisible) == 1 && Descendants<TextBlock>(savedCards.Single(c => c.IsVisible)).Any(t => t.Text == "Segundo"),
+            "OutfitSearchFiltersTheVisibleCardsWithoutChangingSavedData");
+        outfitSearch.Clear(); Pump(); Require(savedCards.All(c => c.IsVisible), "OutfitSearchRestoresAllCards");
+        Render(outfitWindow, Path.Combine(target, "outfits-gallery.png")); outfitWindow.Close();
         environment.Online = false; AwaitToday(weather.RefreshAsync(default)); AwaitToday(controller.RefreshAsync(OutfitOccasion.Smart, default));
         Require(controller.Proposals.Count == 3, "OfflineStillCreatesOutfits");
+        Require(readThreads.Any(thread => thread != callerThread), "Today catalogue reads and fingerprinting run outside the UI caller");
         var previousKey = controller.Proposals[0].Key; clock.Now = clock.Now.AddDays(1);
         Require(controller.TryOpenProposal(previousKey) is null, "Midnight invalidates a pictured climate proposal even without a catalog edit");
         AwaitToday(controller.RefreshAsync(OutfitOccasion.Smart, default));
@@ -99,6 +149,11 @@ internal static partial class Program
         var idea = controller.Gaps.Ideas[0]; var example = controller.TryOpenGapExample(idea.Key, 0)!;
         Require(example.ItemIds.All(id => store.GetById(id)?.Availability == Availability.Available) && controller.TryOpenGapExample(idea.Key, -1) is null && controller.TryOpenGapExample(idea.Key, 999) is null,
             "GapExampleOpensOnlyCurrentItems and validates captured bounds");
+        pauseWorker = true; var switched = controller.RefreshAsync(OutfitOccasion.Smart, default);
+        Require(workerStarted.Wait(TimeSpan.FromSeconds(5)), "Profile switch barrier reached before the worker captures its catalogue identity");
+        var originalProfile = identity.Id; identity.Id = Guid.NewGuid(); workerRelease.Set(); AwaitToday(switched); pauseWorker = false;
+        Require(controller.Proposals.Count == 0, "A new worker profile cannot inherit the previous profile's captured weather");
+        identity.Id = originalProfile; AwaitToday(controller.RefreshAsync(OutfitOccasion.Smart, default));
         store.Trash(example.ItemIds[0]); Require(controller.TryOpenGapExample(idea.Key, 0) is null, "Removed garments invalidate old gap examples");
         var task = controller.RefreshAsync(OutfitOccasion.Smart, default); identity.Id = Guid.NewGuid(); AwaitToday(task);
         Require(controller.Proposals.Count == 0, "Changing profile drops proposals from the previous identity");
@@ -125,8 +180,8 @@ internal static partial class Program
             Require(todayHost?.Content is UserControl && todayHost.Visibility == Visibility.Visible, "Today route hosts the native view inside the current window");
             var wardrobeAction = (Button)main.FindName("SideNavArmarioButton");
             wardrobeAction.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
-            Require(todayHost.Visibility == Visibility.Collapsed && ((FrameworkElement)main.FindName("FamilyHome")).Visibility == Visibility.Visible,
-                "Native Today returns to wardrobe families");
+            Require(todayHost.Visibility == Visibility.Collapsed && ((FrameworkElement)main.FindName("GalleryPage")).Visibility == Visibility.Visible,
+                "Native Today returns directly to the wardrobe gallery");
             main.Close();
         }
         finally { Directory.SetCurrentDirectory(priorDirectory); }

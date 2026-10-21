@@ -13,10 +13,10 @@ internal static partial class Program
     {
         // La aplicación abre Hoy por defecto; esta batería comprueba el flujo específico del armario.
         Click(main, "HomeButton");
-        var home = main.FindName("FamilyHome") as FrameworkElement;
+        var home = main.FindName("GalleryPage") as FrameworkElement;
         Require(home?.IsVisible == true && !((FrameworkElement)main.FindName("DetailPanel")).IsVisible,
-            "Wardrobe starts with family cards instead of all garments and an automatic detail");
-        var cards = main.FindName("FamilyCards") as ItemsControl;
+            "Wardrobe starts directly with its full gallery without an automatic detail");
+        var cards = main.FindName("FamilyNav") as ItemsControl;
         Require(cards is not null && cards.Items.Count >= 4, "Main wardrobe offers its four broad garment families");
         Render(main, Path.Combine(sandbox, "families-home.png"));
         Descendants<Button>(cards!).Single(b => Equals(b.Tag, CategoryGroup.Footwear)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
@@ -36,13 +36,13 @@ internal static partial class Program
         Require(list.Items.Count > 0 && list.Items.Cast<ItemRow>().All(i => i.Item.Category == "Zapatos"), "Subtype chip narrows gallery to shoes");
         Render(main, Path.Combine(sandbox, "footwear-gallery.png"));
         list.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(main), 0, Key.Enter) { RoutedEvent = Keyboard.PreviewKeyDownEvent }); Pump();
-        Require(((FrameworkElement)main.FindName("DetailPanel")).IsVisible && !list.IsVisible, "Choosing a garment opens its detail view");
+        Require(((FrameworkElement)main.FindName("DetailPanel")).IsVisible && list.IsVisible, "Choosing a garment opens internal details while retaining gallery context");
         var selectedId = ((ItemRow)list.SelectedItem).Item.Id;
         Click(main, "BackToGalleryButton");
         Require(list.IsVisible && Equals(categories.SelectedValue, "Zapatos") && ((ItemRow)list.SelectedItem).Item.Id == selectedId,
             "Back to gallery retains subtype and garment selection");
         Click(main, "FamilyHomeButton");
-        Require(home!.IsVisible, "Families button returns to uncluttered home");
+        Require(home!.IsVisible && categories.SelectedValue is null, "Clear returns to all garments");
         ((TextBox)main.FindName("SearchBox")).Text = "zzzz-no-result"; Pump();
         Require(list.IsVisible && list.Items.Count == 0 && ((FrameworkElement)main.FindName("EmptyGalleryMessage")).IsVisible,
             "Search from home displays honest empty state in gallery");
@@ -53,18 +53,18 @@ internal static partial class Program
         Require(((FrameworkElement)main.FindName("DetailPanel")).IsVisible, "All garments remains accessible with explicit detail selection");
         Require(main.FindName("HomeButton") is Button { IsVisible: true }, "Home shortcut is visible from garment details");
         Click(main, "HomeButton");
-        Require(home.IsVisible, "Home shortcut returns directly to family menu");
+        Require(home.IsVisible && !((FrameworkElement)main.FindName("DetailPanel")).IsVisible, "Home shortcut returns directly to gallery");
         Click(main, "AllGarmentsButton");
         Click(main, "EditItemButton");
         var brand = (TextBox)main.FindName("BrandBox");
         var originalBrand = brand.Text;
         brand.Text = "Unsaved home test";
         Click(main, "EditorHomeButton");
-        Require(((FrameworkElement)main.FindName("EditorDiscardBar")).IsVisible && !home.IsVisible,
+        Require(((FrameworkElement)main.FindName("EditorDiscardBar")).IsVisible && ((FrameworkElement)main.FindName("EditorOverlay")).IsVisible,
             "Home asks before leaving a dirty editor");
         Click(main, "ContinueEditingButton");
         Click(main, "EditorCloseButton"); Click(main, "DiscardEditorButton");
-        Require(!home.IsVisible, "Continue editing cancels the pending home navigation");
+        Require(!((FrameworkElement)main.FindName("EditorOverlay")).IsVisible, "Continue then explicit discard closes the editor without carrying pending navigation");
         Click(main, "EditItemButton"); brand.Text = "Discard home test";
         Click(main, "EditorHomeButton"); Click(main, "DiscardEditorButton");
         Require(home.IsVisible && store.GetById(((ItemRow)list.SelectedItem).Item.Id)!.Brand == originalBrand,

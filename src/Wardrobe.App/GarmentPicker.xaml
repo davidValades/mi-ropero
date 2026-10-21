@@ -1,7 +1,7 @@
 <UserControl x:Class="Wardrobe.App.GarmentPicker"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             Focusable="True" KeyboardNavigation.TabNavigation="Cycle" KeyboardNavigation.ControlTabNavigation="Cycle">
+             Focusable="True" KeyboardNavigation.TabNavigation="Cycle" KeyboardNavigation.ControlTabNavigation="Cycle" SizeChanged="Picker_SizeChanged">
     <UserControl.Resources>
         <Style x:Key="PickerStrategyChip" TargetType="RadioButton">
             <Setter Property="Margin" Value="0,0,8,8"/><Setter Property="Padding" Value="13,8"/>
@@ -59,23 +59,30 @@
         </Style>
     </UserControl.Resources>
     <Grid>
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <ScrollViewer x:Name="PickerFiltersScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
-        <TextBlock x:Name="TitleText" FontSize="24" FontWeight="SemiBold" />
-        <WrapPanel Grid.Row="1" Margin="0,10,0,0">
+        <TextBlock x:Name="TitleText" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap" />
+        <Grid Grid.Row="1" Margin="0,4,0,0">
+            <TextBox x:Name="SearchBox" MaxLength="150" AutomationProperties.Name="Buscar por marca, modelo o color"/>
+            <TextBlock Text="Buscar marca, modelo o color" Foreground="{StaticResource MutedBrush}" IsHitTestVisible="False" Margin="14,0,20,0" VerticalAlignment="Center">
+                <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=SearchBox}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+            </TextBlock>
+        </Grid>
+        <Expander x:Name="PickerFilters" Header="Filtros · color, tipo y favoritas" Grid.Row="2" Margin="0,6,0,6">
+        <StackPanel>
+            <WrapPanel>
             <StackPanel>
-                <TextBlock Text="Buscar por marca, modelo o color"/>
-                <TextBox x:Name="SearchBox" Width="280" MaxLength="150" AutomationProperties.Name="Buscar por marca, modelo o color" />
-            </StackPanel>
-            <StackPanel Margin="8,0,0,0">
                 <TextBlock Text="Color principal"/>
                 <ComboBox x:Name="ColorFilter" Width="175" Padding="8" Margin="0,6,0,6" AutomationProperties.Name="Color principal" />
             </StackPanel>
             <CheckBox x:Name="FavoriteOnlyFilter" Content="★ Solo favoritas" Margin="20,24,0,0" VerticalAlignment="Center" AutomationProperties.Name="Mostrar solo prendas favoritas"/>
         </WrapPanel>
-        <WrapPanel x:Name="SubtypeChips" Grid.Row="2" Margin="0,8,0,8">
+        <WrapPanel x:Name="SubtypeChips" Margin="0,8,0,8">
             <WrapPanel.Resources>
                 <Style TargetType="RadioButton">
                     <Setter Property="Margin" Value="0,0,8,8"/><Setter Property="Padding" Value="12,8"/>
@@ -96,25 +103,30 @@
                 </Style>
             </WrapPanel.Resources>
         </WrapPanel>
-        <Border x:Name="HarmonyGuide" Grid.Row="3" Margin="0,0,0,8" Padding="12" Background="#F3F0EA" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="8">
+        </StackPanel>
+        </Expander>
+        <Expander x:Name="HarmonyGuide" Header="Cómo combinar" Grid.Row="3" Margin="0,0,0,8">
+        <Border Margin="0,8,0,0" Padding="12" Background="#F3F0EA" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="8">
             <TextBlock x:Name="HarmonyGuideText" TextWrapping="Wrap" Foreground="{StaticResource InkBrush}"/>
         </Border>
+        </Expander>
         <StackPanel x:Name="PickerStrategyPanel" Grid.Row="4" Margin="0,0,0,4" Visibility="Collapsed">
             <WrapPanel Margin="0,0,0,8">
                 <RadioButton x:Name="RecommendationsButton" Content="Recomendadas" GroupName="picker-mode" Style="{StaticResource PickerStrategyChip}" />
                 <RadioButton x:Name="ManualCatalogButton" Content="Ver todas las prendas" GroupName="picker-mode" Style="{StaticResource PickerStrategyChip}" />
             </WrapPanel>
-            <TextBlock x:Name="StrategyHeading" Text="Elige cómo quieres combinar" FontWeight="SemiBold" Margin="0,0,0,8"/>
             <WrapPanel x:Name="PickerStrategyFilters"/>
         </StackPanel>
-        <TextBlock x:Name="ResultsText" Grid.Row="5" Margin="0,0,0,8" AutomationProperties.LiveSetting="Polite"/>
-        <ScrollViewer Grid.Row="6" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        </Grid>
+        </ScrollViewer>
+        <TextBlock x:Name="ResultsText" Grid.Row="1" Margin="0,6,0,8" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel>
                 <StackPanel x:Name="PickerStrategyGroups"/>
                 <WrapPanel x:Name="GarmentTiles"/>
             </StackPanel>
         </ScrollViewer>
-        <DockPanel Grid.Row="7" Margin="0,8,0,0">
+        <DockPanel Grid.Row="3" Margin="0,8,0,0">
             <Button x:Name="CancelButton" Content="Cancelar · Esc" DockPanel.Dock="Right" HorizontalAlignment="Right"/>
             <TextBlock Text="Solo se cambia esta pieza al pulsar Elegir." VerticalAlignment="Center"/>
         </DockPanel>

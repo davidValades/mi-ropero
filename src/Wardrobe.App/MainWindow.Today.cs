@@ -27,7 +27,7 @@ public partial class MainWindow
         _todayTimer = new(TimeSpan.FromMinutes(1), System.Windows.Threading.DispatcherPriority.Background,
             (_, _) => { if (IsActive) RefreshForegroundUsage(); }, Dispatcher);
         _todayTimer.Start(); Activated += (_, _) => RefreshForegroundUsage();
-        Closed += (_, _) => { _foregroundClosed = true; _todayTimer.Stop(); LeaveToday(); };
+        Closed += (_, _) => { _foregroundClosed = true; _todayTimer.Stop(); DisposeToday(); };
     }
     private void ScheduleForegroundAvailability()
     {
@@ -69,6 +69,7 @@ public partial class MainWindow
     }
     private async void Today_Click(object sender, RoutedEventArgs e)
     {
+        if (!IsCatalogReady) { _startupSection = DesktopSection.Today; return; }
         if (_editorOpen || _editorBusy || _mediaBusy || PhotoOverlay.Visibility == Visibility.Visible) return;
         var navigation = NavigateTo(DesktopSection.Today);
         if (_todayOpen)
@@ -79,6 +80,12 @@ public partial class MainWindow
         }
         try
         {
+            if (_todayView is { } retained)
+            {
+                _todayOpen = true; ShowNavigationPage();
+                await retained.EnterAsync();
+                return;
+            }
             if (_todayFactory is not null)
             {
                 AttachToday(_todayFactory(_store, _photosRoot, _clock));
@@ -101,7 +108,7 @@ public partial class MainWindow
             if (!_navigation.IsCurrent(navigation.Generation)) return;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.Security.Cryptography.CryptographicException)
-        { LeaveToday(); ShowNavigationPage(); NavigationStatus.Text = "No se pudo abrir Hoy. Tu armario sigue disponible."; }
+        { DisposeToday(); ShowNavigationPage(); NavigationStatus.Text = "No se pudo abrir Hoy. Tu armario sigue disponible."; }
     }
     private void AttachToday(TodayView view)
     {
@@ -112,6 +119,12 @@ public partial class MainWindow
     private void LeaveToday()
     {
         _todayOpen = false;
+        _todayView?.Suspend();
+        TodayHost.Visibility = Visibility.Collapsed;
+    }
+    private void DisposeToday()
+    {
+        LeaveToday();
         if (_todayView is { } view)
         { view.ActionRequested -= TodayAction; view.ProposalRequested -= OpenTodayProposal; view.GapRequested -= OpenTodayGap; view.EditRequested -= EditQualityItem; view.Dispose(); }
         _todayView = null; TodayHost.Content = null; TodayHost.Visibility = Visibility.Collapsed;
@@ -134,7 +147,7 @@ public partial class MainWindow
     }
     private void OpenTodayStatistics()
     {
-        NavigateTo(DesktopSection.Statistics);
+        NavigateTo(_settingsOpen ? DesktopSection.Settings : DesktopSection.Statistics);
         var view = new StatisticsView(_store); view.CloseRequested += ClosePhotos; view.EditRequested += EditQualityItem; ShowTodaySection(view);
     }
     private void OpenWearCalendar()
@@ -146,6 +159,7 @@ public partial class MainWindow
     {
         var item = _store.GetById(id); if (item is null) return;
         ClosePhotos(this, EventArgs.Empty); LeaveToday();
+        NavigateTo(DesktopSection.Wardrobe);
         ClearFilters_Click(this, new()); _family = null; _favoritesOnly = false; LoadCatalog();
         ItemsList.SelectedItem = _allRows.FirstOrDefault(r => r.Item.Id == id); ShowSelectedDetail();
     }
@@ -185,8 +199,8 @@ public partial class MainWindow
         {
             var row = new ItemRow(item!, _photosRoot, preparePhotoPresentation: false);
             var tile = new StackPanel { Width = 180, Margin = new(0, 0, 10, 10) };
-            var image = new Image { Height = 220, Stretch = System.Windows.Media.Stretch.Uniform };
-            image.SetBinding(Image.SourceProperty, new System.Windows.Data.Binding(nameof(ItemRow.PreviewPath)) { Source = row, Converter = new PhotoPathConverter() });
+            var image = new AsyncPhoto { Height = 220 };
+            image.SetBinding(AsyncPhoto.PhotoPathProperty, new System.Windows.Data.Binding(nameof(ItemRow.PreviewPath)) { Source = row });
             tile.Children.Add(image);
             tile.Children.Add(new TextBlock { Text = row.Title, TextWrapping = TextWrapping.Wrap }); photos.Children.Add(tile);
             DeferredPhotos.Attach(tile, row);

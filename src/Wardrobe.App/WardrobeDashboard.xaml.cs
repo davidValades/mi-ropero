@@ -47,9 +47,9 @@ public partial class WardrobeDashboard : UserControl
         _backupRoot = Path.Combine(Path.GetDirectoryName(photosRoot)!, "backups");
         InitializeComponent();
         OccasionBox.ItemsSource = FeatureOptions.Occasions;
-        _ready = true;
         MaintenanceTab.Visibility = management ? Visibility.Visible : Visibility.Collapsed;
         Sections.SelectedIndex = !management && selectedTab == 3 ? 1 : selectedTab;
+        _ready = true;
         BackupLocation.Text = "Destino: " + _backupRoot;
         RefreshSelectedSection();
     }
@@ -293,20 +293,21 @@ public partial class WardrobeDashboard : UserControl
     private void RefreshFavorites()
     {
         FavoriteCards.Children.Clear();
-        FavoriteCards.Children.Add(ActionButton("Calendario", () => CalendarRequested?.Invoke()));
         var favorites = _store.GetOutfits();
         if (favorites.Count == 0) FavoriteCards.Children.Add(Label("Aún no tienes outfits guardados. Pulsa Crear outfit para empezar."));
         var active = _store.GetAll().Select(i => i.Id).ToHashSet();
         foreach (var favorite in favorites)
         {
             var body = Card(FavoriteCards);
-            body.Children.Add(Label(favorite.Name, 17, true));
+            ((FrameworkElement)body.Parent).Tag = favorite.Name;
             var items = favorite.ItemIds.Select(id => _store.GetById(id, includeDeleted: true)).OfType<ClothingItem>().ToList();
-            body.Children.Add(PhotoStrip(items, active));
+            body.Children.Add(PhotoStrip(items, active, compact: true));
+            body.Children.Add(Label(favorite.Name, 17, true));
+            body.Children.Add(Label($"{items.Count} prendas", 12));
             if (items.Count < favorite.ItemIds.Count) body.Children.Add(Label("Alguna prenda ya no existe en este catálogo."));
             var actions = new WrapPanel();
             var usable = items.Count == favorite.ItemIds.Count && items.Count > 0 && items.All(i => active.Contains(i.Id) && i.Availability == Availability.Available);
-            var wear = ActionButton("Me he puesto este conjunto hoy", () =>
+            var wear = ActionButton("Ponérmelo hoy", () =>
             {
                 var count = _store.RecordOutfitWear(favorite.Id, DateOnly.FromDateTime(_clock.GetLocalNow().DateTime));
                 CatalogChanged = count > 0 || CatalogChanged; RefreshAll(); UsageChanged?.Invoke();
@@ -315,7 +316,7 @@ public partial class WardrobeDashboard : UserControl
             wear.IsEnabled = usable;
             wear.ToolTip = usable ? "Un uso por prenda y día. Las prendas pasan a lavar durante 4 días (96 horas)." : "Hay prendas no disponibles o en la papelera.";
             actions.Children.Add(wear);
-            var remove = ActionButton("Quitar favorito", () =>
+            var remove = ActionButton("Eliminar", () =>
             {
                 _store.DeleteOutfit(favorite.Id);
                 RefreshFavorites();
@@ -333,6 +334,21 @@ public partial class WardrobeDashboard : UserControl
             actions.Children.Add(remove);
             body.Children.Add(actions);
         }
+        FilterSavedOutfits();
+    }
+
+    private void OutfitCalendar_Click(object sender, RoutedEventArgs e) => CalendarRequested?.Invoke();
+    private void OutfitSearch_Changed(object sender, TextChangedEventArgs e) { if (_ready) FilterSavedOutfits(); }
+    private void FilterSavedOutfits()
+    {
+        var query = OutfitSearchBox.Text.Trim(); var count = 0;
+        foreach (var card in FavoriteCards.Children.OfType<FrameworkElement>())
+        {
+            var matches = card.Tag is not string name || name.Contains(query, StringComparison.CurrentCultureIgnoreCase);
+            card.Visibility = matches ? Visibility.Visible : Visibility.Collapsed;
+            if (matches && card.Tag is string) count++;
+        }
+        OutfitSearchStatus.Text = count == 0 && query.Length > 0 ? "No hay conjuntos con ese nombre." : count == 1 ? "1 outfit" : $"{count} outfits";
     }
 
     private void RefreshActivity()
@@ -394,25 +410,24 @@ public partial class WardrobeDashboard : UserControl
         }
     }
 
-    private WrapPanel PhotoStrip(IEnumerable<ClothingItem> items, HashSet<string>? active = null)
+    private Panel PhotoStrip(IEnumerable<ClothingItem> items, HashSet<string>? active = null, bool compact = false)
     {
-        var strip = new WrapPanel { Margin = new Thickness(0, 10, 0, 8) };
+        Panel strip = compact ? new System.Windows.Controls.Primitives.UniformGrid { Columns = 2 } : new WrapPanel { Margin = new Thickness(0, 10, 0, 8) };
         foreach (var item in items)
         {
             var row = new ItemRow(item, _photosRoot, preparePhotoPresentation: false);
             _photoRows.Add(new(row));
-            var column = new StackPanel { Width = 155, Margin = new Thickness(0, 0, 12, 8) };
-            var button = new Button { Width = 150, Height = 187.5, Padding = new Thickness(0), Tag = row,
+            var column = new StackPanel { Width = compact ? double.NaN : 155, Margin = compact ? new Thickness(3) : new Thickness(0, 0, 12, 8) };
+            var button = new Button { Width = compact ? double.NaN : 150, Height = compact ? 105 : 187.5, Padding = new Thickness(0), Tag = row,
                 Background = (Brush)FindResource("CanvasBrush"), ToolTip = "Ampliar " + row.Title };
-            var image = new Image { Stretch = Stretch.Uniform };
-            image.SetBinding(Image.SourceProperty, new System.Windows.Data.Binding(nameof(ItemRow.PreviewPath))
-                { Source = row, Converter = new PhotoPathConverter() });
+            System.Windows.Automation.AutomationProperties.SetName(button, "Ampliar " + row.Title);
+            var image = new AsyncPhoto();
+            image.SetBinding(AsyncPhoto.PhotoPathProperty, new System.Windows.Data.Binding(nameof(ItemRow.PreviewPath)) { Source = row });
             button.Content = image;
             button.IsEnabled = item.Photos.Count > 0;
             button.Click += (_, _) => PhotoRequested?.Invoke(this, row);
             column.Children.Add(button);
-            column.Children.Add(Label($"{item.Id} · {row.Title}", 12, true));
-            column.Children.Add(Label(row.Subtitle, 12));
+            if (!compact) { column.Children.Add(Label($"{item.Id} · {row.Title}", 12, true)); column.Children.Add(Label(row.Subtitle, 12)); }
             if (active is not null && !active.Contains(item.Id)) column.Children.Add(Label("En la papelera", 12, true));
             else if (item.Availability != Availability.Available) column.Children.Add(Label(FeatureOptions.AvailabilityLabel(item.Availability), 12, true));
             strip.Children.Add(column);

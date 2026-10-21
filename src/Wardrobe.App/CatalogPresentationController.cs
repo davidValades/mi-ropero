@@ -37,7 +37,7 @@ public sealed class CatalogPresentationController
             if (generation != _activeGeneration()) return;
             if (row.PreviewPath is not null || row.Item.Photos.Count == 0) continue;
 
-            var presentation = await row.PreparePhotoPresentationAsync().ConfigureAwait(true);
+            var presentation = await row.PrepareThumbnailPresentationAsync().ConfigureAwait(true);
             cancellationToken.ThrowIfCancellationRequested();
             if (generation != _activeGeneration()) return;
 

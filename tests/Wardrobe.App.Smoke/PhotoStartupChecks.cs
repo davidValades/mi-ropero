@@ -183,6 +183,10 @@ internal static partial class Program
             var webpPreview = (BitmapImage)load.Invoke(null, [webpPath, 160])!;
             Require(webpPreview.PixelWidth == 160 && webpPreview.PixelHeight == 200,
                 "Portrait WebP thumbnail preserves its literal 4:5 dimensions");
+            var encodedPreview = ((MemoryStream)webpPreview.StreamSource).ToArray();
+            Require(System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(encodedPreview.AsSpan(16, 4)) <= 160 &&
+                System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(encodedPreview.AsSpan(20, 4)) <= 200,
+                "WebP thumbnail encodes reduced pixels before WPF retains its PNG source");
             var item = ClothingItem.Create(id, "Camisa");
             item.AddPhoto(new(id + "/front.webp", PhotoRole.Front, "front.webp", "front.webp"));
             rows.Add(item);
@@ -201,7 +205,11 @@ internal static partial class Program
         lazyRows[2].RefreshPhotoPresentationAsync().GetAwaiter().GetResult();
         Require(lazyRows[2].PreviewPath is not null && lazyRows[2].Photos.Single().OriginalAvailable,
             "Deferred card can complete its photo presentation without a synchronous constructor read");
+        var superseded = lazyRows[0].PrepareThumbnailPresentationAsync().GetAwaiter().GetResult();
         lazyRows[0].RefreshPhotoPresentation();
+        var currentPhoto = lazyRows[0].PreviewPath;
+        lazyRows[0].ApplyPhotoPresentation(superseded with { PreviewPath = "stale-photo-must-not-appear" });
+        Require(lazyRows[0].PreviewPath == currentPhoto, "Changing photo preference rejects an older queued thumbnail presentation");
         Require(lazyRows[0].PreviewPath is not null && lazyRows[0].Photos.Single().OriginalAvailable,
             "Displayed garment still validates and exposes its full photo choices");
         var timer = Stopwatch.StartNew();

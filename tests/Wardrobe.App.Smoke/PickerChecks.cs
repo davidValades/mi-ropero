@@ -44,7 +44,7 @@ internal static partial class Program
         var strategyGroups = strategyGroupsHost?.Children.OfType<Expander>().ToArray() ?? [];
         Require(strategyFilters is not null && strategyGroupsHost is not null &&
             strategyFilters.Children.OfType<RadioButton>().Select(button => button.Content).OfType<string>().ToHashSet().SetEquals(
-                new[] { "Todas", "Fácil y equilibrada", "Tonal y análoga", "Contraste medido" }) &&
+                new[] { "Todas", "Fácil", "Tonal", "Contraste" }) &&
             strategyGroups.Select(group => group.Tag).OfType<PaletteIntent>().Order().SequenceEqual(
                 new[] { PaletteIntent.Balanced, PaletteIntent.Related, PaletteIntent.Accent }.Order()),
             "Picker divides chromatic recommendations into the same three strategies as proposals");
@@ -110,6 +110,7 @@ internal static partial class Program
         Render(main, System.IO.Path.Combine(sandbox, "visual-picker.png"));
         var photo = Descendants<Button>(picker).First(b => b.Tag is ItemRow && b.IsEnabled);
         photo.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
+        WaitForPhoto((ContentControl)main.FindName("PhotoModalContent"));
         var viewer = (PhotoViewer)((ContentControl)main.FindName("PhotoModalContent")).Content;
         ((Button)viewer.FindName("CloseButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
         Require(ReferenceEquals(((ContentControl)dashboard.FindName("PickerHost")).Content, picker) && picker.IsKeyboardFocusWithin &&

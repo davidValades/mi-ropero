@@ -31,9 +31,20 @@ public partial class MainWindow : Window
     private readonly DesktopPerformanceProbe _performanceProbe = new();
     private readonly DesktopNavigationCoordinator _navigation = new();
     private readonly CatalogPresentationController _catalogPresentation;
+    private readonly DesktopStartupCoordinator _startup;
+    private bool _windowClosed;
+    private long _photoOpenRequest;
+    private DesktopSection _startupSection = DesktopSection.Today;
+    public bool IsCatalogReady => _startup.State == DesktopStartupState.Ready;
+    public Task Initialization { get; private set; } = Task.CompletedTask;
 
     internal DesktopPerformanceSnapshot PerformanceSnapshot => _performanceProbe.Snapshot();
-    private DesktopNavigationState NavigateTo(DesktopSection section) => _navigation.Navigate(section, IsManaging);
+    private DesktopNavigationState NavigateTo(DesktopSection section)
+    {
+        _settingsOpen = section == DesktopSection.Settings;
+        if (!_settingsOpen) StartupSettings.Visibility = Visibility.Collapsed;
+        return _navigation.Navigate(section, IsManaging);
+    }
 
     public MainWindow() : this(null, null, TimeProvider.System, null) { }
 
@@ -51,9 +62,7 @@ public partial class MainWindow : Window
         Directory.CreateDirectory(_photosRoot);
         InitializeSidebar(_dataRoot);
         _store = new WardrobeStore(Path.Combine(_dataRoot, "wardrobe.db"), clock);
-        _store.Initialize();
         InitializePhotoPreferences();
-        InitializeSynchronization();
         Closed += (_, _) => _syncHttpClient?.Dispose();
         Closed += (_, _) => _navigation.Dispose();
         Closed += (_, _) =>
@@ -61,20 +70,20 @@ public partial class MainWindow : Window
             _realizedPhotoPresentationTimer?.Stop();
             _photoPresentationScheduler.Dispose();
         };
-        WardrobeSeedData.ImportInto(_store, _photosRoot);
 
         CategoryFilter.ItemsSource = CategoryOptions.AllWithAll;
         ConditionFilter.ItemsSource = ConditionOptions.AllWithAll;
         CategoryBox.ItemsSource = CategoryOptions.All;
         ConditionBox.ItemsSource = ConditionOptions.All;
         ColorGuideList.ItemsSource = ColorGuideOptions.All;
-        InitializeFeatures();
-        LoadCatalog();
         InitializeNavigation();
-        InitializeTodayNavigation();
-        ApplyMode();
+        ItemsList.SizeChanged += (_, _) => ScheduleRealizedPhotoPresentation();
+        CatalogLayout.SizeChanged += (_, _) => { if (_detailsOpen) ShowNavigationPage(); };
+        _startup = new DesktopStartupCoordinator(InitializeCatalogAsync);
+        Closed += (_, _) => { _windowClosed = true; _photoOpenRequest++; _startup.Dispose(); };
+        SetStartupActionsEnabled(false);
         _performanceProbe.MarkShellReady();
-        StatusText.Text = "Catálogo listo. Las fotos existentes se conservan sin cambios.";
+        StatusText.Text = CatalogSummary.Text = "Preparando tu armario…";
     }
 
     // Pure validation: no path discovery, file access, credentials or factory invocation.
@@ -86,25 +95,71 @@ public partial class MainWindow : Window
             throw new ArgumentException("Usa la sesión predeterminada completa o indica todas las dependencias de la sesión local.");
     }
 
-    private void Window_Loaded(object sender, RoutedEventArgs e)
+    private async void Window_Loaded(object sender, RoutedEventArgs e)
     {
+        if (IsCatalogReady) return;
+        RetryStartupButton.Visibility = Visibility.Collapsed;
         try
         {
-            UpdateReviewState(new StudioReviewStore().Load(_photosRoot).Count);
+            await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Render);
+            if (_windowClosed) return;
+            Initialization = _startup.InitializeAsync();
+            await Initialization;
+            SetStartupActionsEnabled(true);
+            try { UpdateReviewState(new StudioReviewStore().Load(_photosRoot).Count); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // An optional photo-review report is not the catalogue initialization.
+                CatalogSummary.Text += " · revisión de fotos pendiente";
+                StudioReviewText.Text = "No se pudo leer la revisión de fotos. Tus prendas siguen disponibles.";
+            }
+            if (_startupSection == DesktopSection.Today) Today_Click(this, e);
+            else Home_Click(this, e);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        { StatusText.Text = "No se pudo leer la lista de fotos pendientes: " + ex.Message; }
-        Today_Click(this, e);
+        catch (OperationCanceledException) when (_startup.State == DesktopStartupState.Stopped) { }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException)
+        {
+            StatusText.Text = CatalogSummary.Text = "No se pudo abrir el catálogo local. Tus datos no se han borrado.";
+            RetryStartupButton.Visibility = Visibility.Visible;
+            System.Diagnostics.Trace.TraceError("Desktop initialization failed: {0}", ex);
+        }
     }
 
-    private void LoadCatalog(bool refreshToday = true)
+    private async Task InitializeCatalogAsync(CancellationToken ct)
+    {
+        var snapshot = await Task.Run(() =>
+        {
+            ct.ThrowIfCancellationRequested();
+            _store.Initialize();
+            ct.ThrowIfCancellationRequested();
+            WardrobeSeedData.ImportInto(_store, _photosRoot);
+            ct.ThrowIfCancellationRequested();
+            return (Items: _store.GetAll(), Favorites: _store.GetFavoriteItemIds());
+        }, ct);
+        ct.ThrowIfCancellationRequested();
+        InitializeSynchronization();
+        InitializeFeatures();
+        LoadCatalog(initialItems: snapshot.Items, initialFavorites: snapshot.Favorites);
+        InitializeTodayNavigation();
+        ApplyMode();
+        StatusText.Text = "";
+    }
+
+    private void SetStartupActionsEnabled(bool enabled)
+    {
+        foreach (var action in new UIElement[] { NewItemButton, CreateOutfitButton, DashboardButton, CompactOutfitsButton,
+            SideNavStatisticsButton, CompactStatisticsButton, CatalogFiltersButton, MaintenanceButton, ReviewButton }) action.IsEnabled = enabled;
+        StartupSettings.IsEnabled = enabled;
+    }
+
+    private void LoadCatalog(bool refreshToday = true, IReadOnlyList<ClothingItem>? initialItems = null, HashSet<string>? initialFavorites = null)
     {
         _allRows.Clear();
-        _favoriteIds = _store.GetFavoriteItemIds();
+        _favoriteIds = initialFavorites ?? _store.GetFavoriteItemIds();
         // Catalogue metadata is enough to show the shell. Photo validation is deliberately
         // deferred until the garment is selected or its tile is reached on an idle turn.
-        foreach (var item in _store.GetAll()) _allRows.Add(new ItemRow(item, _photosRoot, preparePhotoPresentation: false) { IsFavorite = _favoriteIds.Contains(item.Id) });
-        FavoriteItemsButton.Content = $"☆  Mis favoritas · {_favoriteIds.Count}";
+        foreach (var item in initialItems ?? _store.GetAll()) _allRows.Add(new ItemRow(item, _photosRoot, preparePhotoPresentation: false) { IsFavorite = _favoriteIds.Contains(item.Id) });
+        FavoriteItemsButton.Content = $"☆ Favoritas · {_favoriteIds.Count}";
         RefreshFamilies();
         ApplyFilters(retainEdited: true);
         CatalogSummary.Text = $"{_allRows.Count} prendas · datos y fotos guardados en local";
@@ -278,8 +333,16 @@ public partial class MainWindow : Window
             OpenPhotos(suggestion.Row, suggestion.PreviewPath);
     }
 
-    private void OpenPhotos(ItemRow row, string? selectedPath)
+    private async void OpenPhotos(ItemRow row, string? selectedPath)
     {
+        var owner = PhotoModalContent.Content;
+        var navigation = _navigation.State.Generation;
+        var request = ++_photoOpenRequest;
+        try { if (row.Photos.Count == 0) await row.RefreshPhotoPresentationAsync(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        { StatusText.Text = "No se pudo abrir la foto. Puedes reintentarlo."; return; }
+        // Closing or replacing the host while loading must not reopen an abandoned viewer.
+        if (_windowClosed || request != _photoOpenRequest || navigation != _navigation.State.Generation || !ReferenceEquals(PhotoModalContent.Content, owner)) return;
         if (row.Photos.Count == 0) return;
         if (PhotoModalContent.Content is PhotoViewer) return;
         if (PhotoModalContent.Content is WardrobeDashboard dashboard) _dashboardBehindPhoto = dashboard;
@@ -298,6 +361,7 @@ public partial class MainWindow : Window
 
     private void ClosePhotos(object? sender, EventArgs e)
     {
+        _photoOpenRequest++;
         if (PhotoModalContent.Content is PhotoPreparationReview review) { review.Cancel(); return; }
         if (_mediaBusy) return;
         if (PhotoModalContent.Content is PhotoViewer viewer) viewer.CloseRequested -= ClosePhotos;
@@ -386,10 +450,14 @@ public partial class MainWindow : Window
     private static string? NullIfEmpty(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }
 
-public sealed record PreparedPhotoPresentation(string? PreviewPath, string? PhotoNotice, IReadOnlyList<PhotoCard> Photos);
+public sealed record PreparedPhotoPresentation(string? PreviewPath, string? PhotoNotice, IReadOnlyList<PhotoCard> Photos, bool ThumbnailOnly = false, long Version = 0);
 
 public sealed class ItemRow : System.ComponentModel.INotifyPropertyChanged
 {
+    private static readonly SemaphoreSlim PreparationSlot = new(1);
+    private Task<PreparedPhotoPresentation>? _preparation;
+    private Task<PreparedPhotoPresentation>? _thumbnailPreparation;
+    private long _photoVersion;
     private readonly string _photosRoot;
     private bool _isFavorite;
     public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
@@ -419,7 +487,16 @@ public sealed class ItemRow : System.ComponentModel.INotifyPropertyChanged
 
     public static string TitleFor(ClothingItem item) => string.IsNullOrWhiteSpace(item.Brand) ? item.Category : $"{item.Brand} · {item.Category}";
 
-    public Task<PreparedPhotoPresentation> PreparePhotoPresentationAsync() => Task.Run(BuildPhotoPresentation);
+    public Task<PreparedPhotoPresentation> PreparePhotoPresentationAsync() => _preparation ??= PrepareBoundedAsync();
+    public Task<PreparedPhotoPresentation> PrepareThumbnailPresentationAsync() => _thumbnailPreparation ??= PrepareBoundedAsync(thumbnailOnly: true);
+
+    private async Task<PreparedPhotoPresentation> PrepareBoundedAsync(bool thumbnailOnly = false)
+    {
+        var version = _photoVersion;
+        await PreparationSlot.WaitAsync().ConfigureAwait(false);
+        try { return (await Task.Run(() => BuildPhotoPresentation(thumbnailOnly)).ConfigureAwait(false)) with { Version = version }; }
+        finally { PreparationSlot.Release(); }
+    }
 
     public async Task RefreshPhotoPresentationAsync()
     {
@@ -427,7 +504,9 @@ public sealed class ItemRow : System.ComponentModel.INotifyPropertyChanged
         ApplyPhotoPresentation(presentation);
     }
 
-    private PreparedPhotoPresentation BuildPhotoPresentation()
+    public async Task RefreshThumbnailPresentationAsync() => ApplyPhotoPresentation(await PrepareThumbnailPresentationAsync());
+
+    private PreparedPhotoPresentation BuildPhotoPresentation(bool thumbnailOnly = false)
     {
         var preferences = new PrimaryPhotoPreferencesStore(Path.GetDirectoryName(_photosRoot)!);
         var choice = preferences.Read(Item.Id);
@@ -445,6 +524,7 @@ public sealed class ItemRow : System.ComponentModel.INotifyPropertyChanged
             try { previewPath = new PrimaryPhotoResolver(new(_photosRoot), PhotoBitmapLoader.CanLoad).Resolve(Item, _photosRoot, null).DisplayPath; }
             catch (Exception fallbackError) when (fallbackError is IOException or UnauthorizedAccessException) { }
         }
+        if (thumbnailOnly) return new(previewPath, photoNotice, [], ThumbnailOnly: true);
         var photos = Item.Photos.Select(photo => new PhotoCard(photo, _photosRoot, Item.Id,
             choice?.RelativePath.Equals(photo.RelativePath, StringComparison.OrdinalIgnoreCase) == true ? choice.Variant : PhotoVariant.Studio)).ToList();
         return new(previewPath, photoNotice, photos);
@@ -453,19 +533,26 @@ public sealed class ItemRow : System.ComponentModel.INotifyPropertyChanged
     public void ApplyPhotoPresentation(PreparedPhotoPresentation presentation)
     {
         ArgumentNullException.ThrowIfNull(presentation);
+        if (presentation.Version != _photoVersion) return;
         PreviewPath = presentation.PreviewPath;
         PhotoNotice = presentation.PhotoNotice;
-        Photos = presentation.Photos;
+        if (!presentation.ThumbnailOnly) Photos = presentation.Photos;
         foreach (var name in new[] { nameof(PreviewPath), nameof(Photos), nameof(PhotoNotice) })
             PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(name));
     }
 
-    public void RefreshPhotoPresentation() => ApplyPhotoPresentation(BuildPhotoPresentation());
+    public void RefreshPhotoPresentation()
+    {
+        _preparation = _thumbnailPreparation = null;
+        _photoVersion++;
+        ApplyPhotoPresentation(BuildPhotoPresentation() with { Version = _photoVersion });
+    }
 
     public ClothingItem Item { get; }
     public string? PreviewPath { get; private set; }
     public string? PhotoNotice { get; private set; }
     public string Title { get; }
+    public string CardTitle => Item.Brand ?? Item.Category;
     public string Subtitle { get; }
     public string ConditionLabel { get; }
     public string PhotoSummary { get; }
@@ -518,7 +605,7 @@ public sealed class SuggestionRow : System.ComponentModel.INotifyPropertyChanged
     public SuggestionRow(OutfitSuggestion suggestion, string photosRoot)
     {
         Row = new ItemRow(suggestion.Item, photosRoot, preparePhotoPresentation: false);
-        _ = Row.RefreshPhotoPresentationAsync();
+        _ = Row.RefreshThumbnailPresentationAsync();
         Row.PropertyChanged += (_, changed) =>
         {
             if (changed.PropertyName != nameof(ItemRow.PreviewPath)) return;
