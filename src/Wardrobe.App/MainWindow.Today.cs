@@ -156,6 +156,7 @@ public partial class MainWindow
             _statisticsView.EditRequested += EditQualityItem;
         }
         ShowTodaySection(_statisticsView);
+        ShowSidebarModalSection(DesktopSection.Statistics);
     }
     private void OpenWearCalendar()
     {

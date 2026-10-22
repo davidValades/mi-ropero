@@ -6,16 +6,38 @@
         Background="{StaticResource CanvasBrush}" WindowStartupLocation="CenterScreen" Loaded="Window_Loaded" PreviewKeyDown="Window_PreviewKeyDown" Closing="Window_Closing">
     <Window.Resources>
         <local:PhotoPathConverter x:Key="PhotoPathConverter" />
+        <SolidColorBrush x:Key="SidebarBrush" Color="#EEEEE7" />
         <Style x:Key="DesktopNavigationButton" TargetType="Button" BasedOn="{StaticResource QuietButton}">
             <Setter Property="HorizontalContentAlignment" Value="Left" />
-            <Setter Property="Padding" Value="14,12" />
-            <Setter Property="Margin" Value="0,0,0,6" />
-            <Setter Property="MinHeight" Value="46" />
+            <Setter Property="Padding" Value="12,10" />
+            <Setter Property="Margin" Value="0,0,0,5" />
+            <Setter Property="MinHeight" Value="44" />
             <Setter Property="FontSize" Value="14" />
+            <Setter Property="FontWeight" Value="Normal" />
             <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+                <Border x:Name="NavigationSurface" Background="{TemplateBinding Background}" CornerRadius="12" Padding="{TemplateBinding Padding}"
+                        BorderThickness="1" BorderBrush="Transparent">
+                    <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" />
+                </Border>
+                <ControlTemplate.Triggers>
+                    <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="NavigationSurface" Property="BorderBrush" Value="{StaticResource AccentBrush}" /></Trigger>
+                    <Trigger Property="IsPressed" Value="True"><Setter TargetName="NavigationSurface" Property="Opacity" Value="0.7" /></Trigger>
+                    <Trigger Property="IsEnabled" Value="False"><Setter TargetName="NavigationSurface" Property="Opacity" Value="0.5" /></Trigger>
+                </ControlTemplate.Triggers>
+            </ControlTemplate></Setter.Value></Setter>
             <Style.Triggers>
-                <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{StaticResource SurfaceBrush}" /></Trigger>
+                <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{StaticResource PanelBrush}" /></Trigger>
+                <Trigger Property="Selector.IsSelected" Value="True">
+                    <Setter Property="Background" Value="{StaticResource SoftAccentBrush}" />
+                    <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
+                    <Setter Property="FontWeight" Value="SemiBold" />
+                </Trigger>
             </Style.Triggers>
+        </Style>
+        <Style x:Key="SidebarIconButton" TargetType="Button" BasedOn="{StaticResource DesktopNavigationButton}">
+            <Setter Property="Width" Value="40" /><Setter Property="Height" Value="44" /><Setter Property="Padding" Value="0" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
         </Style>
         <Style x:Key="ModeButton" TargetType="RadioButton">
             <Setter Property="Padding" Value="18,9" /><Setter Property="Margin" Value="3,0" />
@@ -104,7 +126,7 @@
         <Style x:Key="SidebarSplitter" TargetType="GridSplitter">
             <Setter Property="Width" Value="14" /><Setter Property="Background" Value="Transparent" />
             <Setter Property="Cursor" Value="SizeWE" /><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="GridSplitter">
-                <Grid Background="Transparent"><Border x:Name="Grip" Width="2" Background="{StaticResource LineBrush}" CornerRadius="1" HorizontalAlignment="Center" /></Grid>
+                <Grid Background="Transparent"><Border x:Name="Grip" Width="2" Background="Transparent" CornerRadius="1" HorizontalAlignment="Center" /></Grid>
                 <ControlTemplate.Triggers>
                     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Grip" Property="Width" Value="3" /><Setter TargetName="Grip" Property="Background" Value="{StaticResource AccentBrush}" /></Trigger>
                     <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Grip" Property="Width" Value="3" /><Setter TargetName="Grip" Property="Background" Value="{StaticResource AccentBrush}" /></Trigger>
@@ -114,103 +136,112 @@
     </Window.Resources>
 
     <Grid>
-    <Grid x:Name="CatalogContent" Margin="24">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="20" />
-            <RowDefinition Height="*" />
-        </Grid.RowDefinitions>
-
-        <Grid Grid.Row="0">
-            <StackPanel>
-                <Button x:Name="HomeButton" Content="MI ROPERO" Style="{StaticResource QuietButton}" HorizontalAlignment="Left" Padding="0,2" ToolTip="Abrir tu armario" Click="Home_Click" />
-                <TextBlock x:Name="PageTitle" Text="Tu armario" FontSize="28" FontWeight="SemiBold" Margin="0,4,0,0" />
-                <TextBlock x:Name="CatalogSummary" Text="Cargando catálogo local..." Foreground="{StaticResource MutedBrush}" Margin="0,5,0,0" />
-                <Button x:Name="RetryStartupButton" Content="Reintentar" Click="Window_Loaded" Visibility="Collapsed" HorizontalAlignment="Left" Margin="0,8,0,0"/>
-            </StackPanel>
-            <StackPanel HorizontalAlignment="Right" VerticalAlignment="Center">
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,0,10" Visibility="Collapsed">
-                    <RadioButton x:Name="WardrobeModeButton" Content="Armario" GroupName="AppMode" IsChecked="True" Checked="AppMode_Changed" Style="{StaticResource ModeButton}" />
-                    <RadioButton x:Name="ManageModeButton" Content="Gestionar" GroupName="AppMode" Checked="AppMode_Changed" Style="{StaticResource ModeButton}" />
-                </StackPanel>
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                    <Button x:Name="CatalogFiltersButton" Content="Filtros" Margin="0,0,10,0" Click="CatalogFilters_Click" />
-                    <Button x:Name="CreateOutfitButton" Style="{StaticResource PrimaryButton}" Margin="0,0,10,0" Click="CreateOutfit_Click" AutomationProperties.Name="Crear outfit"><StackPanel Orientation="Horizontal"><local:AnimatedIcon Kind="Outfits" Foreground="White" Width="18" Height="18" Margin="0,0,6,0"/><TextBlock Text="Crear outfit" Foreground="White" VerticalAlignment="Center"/></StackPanel></Button>
-                    <Button x:Name="NewItemButton" Content="Añadir prenda" Visibility="Collapsed" Click="NewItem_Click" />
-                </StackPanel>
-            </StackPanel>
-        </Grid>
-
-        <Grid x:Name="CatalogLayout" Grid.Row="2">
+    <Grid x:Name="CatalogContent" Margin="0,0,24,0">
+        <Grid x:Name="CatalogLayout">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition x:Name="SidebarColumn" Width="200" MinWidth="64" MaxWidth="720" />
                 <ColumnDefinition x:Name="SidebarGutterColumn" Width="18" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="20" /><RowDefinition Height="*" /></Grid.RowDefinitions>
 
-            <Border x:Name="SidebarPanel" Grid.Column="0" Background="{StaticResource PanelBrush}" BorderThickness="0" CornerRadius="18" Padding="10,18">
+        <Grid x:Name="HeaderLayout" Grid.Column="2" Grid.Row="0" Margin="12,24,0,0" SizeChanged="HeaderLayout_SizeChanged">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+            <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+            <StackPanel x:Name="HeaderTitle" Margin="0,0,16,0">
+                <TextBlock x:Name="PageTitle" Text="Tu armario" FontSize="28" FontWeight="SemiBold" />
+                <TextBlock x:Name="CatalogSummary" Text="Cargando catálogo local..." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="0,5,0,0" />
+                <Button x:Name="RetryStartupButton" Content="Reintentar" Click="Window_Loaded" Visibility="Collapsed" HorizontalAlignment="Left" Margin="0,8,0,0"/>
+            </StackPanel>
+            <StackPanel x:Name="HeaderActions" Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,0,10" Visibility="Collapsed">
+                    <RadioButton x:Name="WardrobeModeButton" Content="Armario" GroupName="AppMode" IsChecked="True" Checked="AppMode_Changed" Style="{StaticResource ModeButton}" />
+                    <RadioButton x:Name="ManageModeButton" Content="Gestionar" GroupName="AppMode" Checked="AppMode_Changed" Style="{StaticResource ModeButton}" />
+                </StackPanel>
+                <WrapPanel Orientation="Horizontal">
+                    <Button x:Name="CatalogFiltersButton" Margin="0,0,8,6" Click="CatalogFilters_Click" AutomationProperties.Name="Filtros">
+                        <StackPanel Orientation="Horizontal"><Path Data="M2,5 L18,5 M5,10 L15,10 M8,15 L12,15" Stroke="{StaticResource AccentBrush}" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Width="18" Height="18" Margin="0,0,7,0" VerticalAlignment="Center" /><TextBlock Text="Filtros" VerticalAlignment="Center" /></StackPanel>
+                    </Button>
+                    <Button x:Name="CreateOutfitButton" Style="{StaticResource PrimaryButton}" Margin="0,0,8,6" Click="CreateOutfit_Click" AutomationProperties.Name="Crear outfit"><StackPanel Orientation="Horizontal"><local:AnimatedIcon Kind="Outfits" Foreground="White" Width="18" Height="18" Margin="0,0,6,0"/><TextBlock Text="Crear outfit" Foreground="White" VerticalAlignment="Center"/></StackPanel></Button>
+                    <Button x:Name="NewItemButton" Margin="0,0,0,6" Visibility="Collapsed" Click="NewItem_Click" AutomationProperties.Name="Añadir prenda">
+                        <StackPanel Orientation="Horizontal"><Path Data="M9,2 L9,16 M2,9 L16,9" Stroke="{StaticResource AccentBrush}" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Width="18" Height="18" Margin="0,0,7,0" VerticalAlignment="Center" /><TextBlock Text="Añadir prenda" VerticalAlignment="Center" /></StackPanel>
+                    </Button>
+                </WrapPanel>
+            </StackPanel>
+        </Grid>
+
+            <Border x:Name="SidebarPanel" Grid.Column="0" Grid.RowSpan="3" Background="{StaticResource SidebarBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,1,0" Padding="12,24,12,16">
                 <Grid>
-                <Grid x:Name="ExpandedSidebarContent">
-                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-                    <StackPanel>
-                        <Button x:Name="TodayButton" Click="Today_Click" AutomationProperties.Name="Hoy">
-                            <Button.Style><Style TargetType="Button" BasedOn="{StaticResource DesktopNavigationButton}"><Style.Triggers>
-                                <DataTrigger Binding="{Binding Visibility, ElementName=TodayHost}" Value="Visible"><Setter Property="Background" Value="{StaticResource SoftAccentBrush}"/><Setter Property="Foreground" Value="{StaticResource AccentBrush}"/></DataTrigger>
-                            </Style.Triggers></Style></Button.Style>
-                            <StackPanel Orientation="Horizontal"><local:AnimatedIcon Kind="Today" Margin="0,0,6,0"/><TextBlock Text="Hoy"/></StackPanel>
-                        </Button>
-                        <Button x:Name="SideNavArmarioButton" Click="Home_Click" AutomationProperties.Name="Armario">
-                            <Button.Style><Style TargetType="Button" BasedOn="{StaticResource DesktopNavigationButton}"><Style.Triggers>
-                                <MultiDataTrigger><MultiDataTrigger.Conditions>
-                                    <Condition Binding="{Binding Visibility, ElementName=GalleryPage}" Value="Visible"/>
-                                    <Condition Binding="{Binding Background, ElementName=FavoriteItemsButton}" Value="{StaticResource PanelBrush}"/>
-                                </MultiDataTrigger.Conditions><Setter Property="Background" Value="{StaticResource SoftAccentBrush}"/></MultiDataTrigger>
-                            </Style.Triggers></Style></Button.Style>
-                            <StackPanel Orientation="Horizontal"><local:AnimatedIcon Kind="Wardrobe" Margin="0,0,6,0"/><TextBlock Text="Armario"/></StackPanel>
-                        </Button>
-                        <Button x:Name="DashboardButton" Click="Dashboard_Click" Style="{StaticResource DesktopNavigationButton}" AutomationProperties.Name="Mis outfits"><StackPanel Orientation="Horizontal"><local:AnimatedIcon Kind="Outfits" Margin="0,0,6,0"/><TextBlock Text="Mis outfits"/></StackPanel></Button>
-                        <Button x:Name="SideNavStatisticsButton" Click="StatisticsNavigation_Click" Style="{StaticResource DesktopNavigationButton}" AutomationProperties.Name="Estadísticas"><StackPanel Orientation="Horizontal"><local:AnimatedIcon Kind="Statistics" Margin="0,0,6,0"/><TextBlock Text="Estadísticas"/></StackPanel></Button>
+                <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+                <Button x:Name="HomeButton" Style="{StaticResource QuietButton}" HorizontalContentAlignment="Left" Padding="0" Margin="0,0,0,34" ToolTip="Abrir tu armario" AutomationProperties.Name="Mi Ropero · abrir armario" Click="Home_Click">
+                    <StackPanel Orientation="Horizontal">
+                        <Border Width="38" Height="38" CornerRadius="12" Background="{StaticResource AccentBrush}"><local:AnimatedIcon Kind="Wardrobe" Foreground="White" Width="21" Height="21" /></Border>
+                        <TextBlock x:Name="SidebarBrandText" Text="Mi Ropero" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" Margin="10,0,0,0" />
                     </StackPanel>
-                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" VerticalContentAlignment="Bottom">
-                        <StackPanel VerticalAlignment="Bottom">
-                            <Border Height="1" Background="{StaticResource LineBrush}" Margin="2,12,2,12"/>
+                </Button>
+                <Grid x:Name="ExpandedSidebarContent" Grid.Row="1">
+                    <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel>
+                        <Button x:Name="TodayButton" Click="Today_Click" Style="{StaticResource DesktopNavigationButton}" AutomationProperties.Name="Hoy">
+                            <StackPanel Orientation="Horizontal"><local:AnimatedIcon Kind="Today" Width="21" Height="21" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Margin="0,0,12,0"/><TextBlock Text="Hoy" VerticalAlignment="Center" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" /></StackPanel>
+                        </Button>
+                        <Button x:Name="SideNavArmarioButton" Click="Home_Click" Style="{StaticResource DesktopNavigationButton}" AutomationProperties.Name="Armario">
+                            <StackPanel Orientation="Horizontal"><local:AnimatedIcon Kind="Wardrobe" Width="21" Height="21" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Margin="0,0,12,0"/><TextBlock Text="Armario" VerticalAlignment="Center" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" /></StackPanel>
+                        </Button>
+                        <Button x:Name="DashboardButton" Click="Dashboard_Click" Style="{StaticResource DesktopNavigationButton}" AutomationProperties.Name="Mis outfits"><StackPanel Orientation="Horizontal"><local:AnimatedIcon Kind="Outfits" Width="21" Height="21" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Margin="0,0,12,0"/><TextBlock Text="Mis outfits" VerticalAlignment="Center" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" /></StackPanel></Button>
+                        <Button x:Name="SideNavStatisticsButton" Click="StatisticsNavigation_Click" Style="{StaticResource DesktopNavigationButton}" AutomationProperties.Name="Estadísticas"><StackPanel Orientation="Horizontal"><local:AnimatedIcon Kind="Statistics" Width="21" Height="21" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Margin="0,0,12,0"/><TextBlock Text="Estadísticas" VerticalAlignment="Center" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" /></StackPanel></Button>
+                    </StackPanel></ScrollViewer>
+                        <StackPanel Grid.Row="1">
+                            <Border Height="1" Background="{StaticResource LineBrush}" Margin="12,16,12,12"/>
                             <Button x:Name="SettingsNavigationButton" Click="ManageNavigation_Click" Style="{StaticResource DesktopNavigationButton}" AutomationProperties.Name="Ajustes">
-                                <StackPanel Orientation="Horizontal"><local:AnimatedIcon Kind="Settings" Margin="0,0,6,0"/><TextBlock Text="Ajustes"/></StackPanel>
+                                <StackPanel Orientation="Horizontal"><local:AnimatedIcon Kind="Settings" Width="21" Height="21" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Margin="0,0,12,0"/><TextBlock Text="Ajustes" VerticalAlignment="Center" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" /></StackPanel>
+                            </Button>
+                            <Button x:Name="SidebarSyncButton" Style="{StaticResource QuietButton}" Click="SidebarSync_Click" AutomationProperties.Name="Abrir sincronización y cambios pendientes" HorizontalContentAlignment="Left" Padding="12,8" ToolTip="Abrir sincronización">
+                                <StackPanel Orientation="Horizontal"><Ellipse x:Name="SidebarSyncDot" Width="6" Height="6" Fill="{StaticResource MutedBrush}" Margin="0,0,8,0" /><TextBlock x:Name="SidebarSyncLabel" Text="Solo en este equipo" FontSize="11" Foreground="{StaticResource MutedBrush}" TextTrimming="CharacterEllipsis" /></StackPanel>
                             </Button>
                         </StackPanel>
-                    </ScrollViewer>
                 </Grid>
-                <StackPanel x:Name="CompactSidebarContent" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Top">
-                    <Button x:Name="CompactTodayButton" Click="Today_Click" Style="{StaticResource DesktopIconButton}" ToolTip="Hoy" AutomationProperties.Name="Hoy">
-                        <local:AnimatedIcon Kind="Today" Foreground="{StaticResource AccentBrush}" />
+                <Grid x:Name="CompactSidebarContent" Grid.Row="1" Visibility="Collapsed" HorizontalAlignment="Center">
+                  <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel>
+                    <Button x:Name="CompactTodayButton" Click="Today_Click" Style="{StaticResource SidebarIconButton}" ToolTip="Hoy" AutomationProperties.Name="Hoy">
+                        <local:AnimatedIcon Kind="Today" Width="21" Height="21" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
                     </Button>
-                    <Button Click="Home_Click" Style="{StaticResource DesktopIconButton}" ToolTip="Mi armario" AutomationProperties.Name="Mi armario">
-                        <local:AnimatedIcon Kind="Wardrobe" />
+                    <Button x:Name="CompactWardrobeButton" Click="Home_Click" Style="{StaticResource SidebarIconButton}" ToolTip="Mi armario" AutomationProperties.Name="Mi armario">
+                        <local:AnimatedIcon Kind="Wardrobe" Width="21" Height="21" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
                     </Button>
-                    <Button x:Name="CompactFavoritesButton" Click="FavoriteItems_Click" Style="{StaticResource DesktopIconButton}" ToolTip="Favoritas" AutomationProperties.Name="Favoritas">
-                        <Path Data="M12,3 L14.8,8.7 L21,9.6 L16.5,14 L17.6,20.2 L12,17.3 L6.4,20.2 L7.5,14 L3,9.6 L9.2,8.7 Z" Stroke="{StaticResource InkBrush}" StrokeThickness="1.8" StrokeLineJoin="Round" />
+                    <Button x:Name="CompactOutfitsButton" Click="Dashboard_Click" Style="{StaticResource SidebarIconButton}" ToolTip="Mis outfits" AutomationProperties.Name="Mis outfits">
+                        <local:AnimatedIcon Kind="Outfits" Width="21" Height="21" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
                     </Button>
-                    <Button x:Name="CompactOutfitsButton" Click="Dashboard_Click" Style="{StaticResource DesktopIconButton}" ToolTip="Mis outfits" AutomationProperties.Name="Mis outfits">
-                        <local:AnimatedIcon Kind="Outfits" />
+                    <Button x:Name="CompactStatisticsButton" Click="StatisticsNavigation_Click" Style="{StaticResource SidebarIconButton}" ToolTip="Estadísticas" AutomationProperties.Name="Estadísticas">
+                        <local:AnimatedIcon Kind="Statistics" Width="21" Height="21" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
                     </Button>
-                    <Button x:Name="CompactStatisticsButton" Click="StatisticsNavigation_Click" Style="{StaticResource DesktopIconButton}" ToolTip="Estadísticas" AutomationProperties.Name="Estadísticas">
-                        <local:AnimatedIcon Kind="Statistics" />
+                    <Button x:Name="CompactFavoritesButton" Click="FavoriteItems_Click" Style="{StaticResource SidebarIconButton}" ToolTip="Favoritas" AutomationProperties.Name="Favoritas" Margin="0,16,0,0">
+                        <Path Data="M12,3 L14.8,8.7 L21,9.6 L16.5,14 L17.6,20.2 L12,17.3 L6.4,20.2 L7.5,14 L3,9.6 L9.2,8.7 Z" Stroke="{StaticResource MutedBrush}" StrokeThickness="1.7" StrokeLineJoin="Round" Width="21" Height="21" Stretch="Uniform" />
                     </Button>
-                    <Button x:Name="CompactSettingsButton" Click="ManageNavigation_Click" Style="{StaticResource DesktopIconButton}" ToolTip="Ajustes" AutomationProperties.Name="Ajustes" Margin="0,24,0,0">
-                        <local:AnimatedIcon Kind="Settings"/>
+                  </StackPanel></ScrollViewer>
+                  <StackPanel Grid.Row="1">
+                    <Button x:Name="CompactSettingsButton" Click="ManageNavigation_Click" Style="{StaticResource SidebarIconButton}" ToolTip="Ajustes" AutomationProperties.Name="Ajustes">
+                        <local:AnimatedIcon Kind="Settings" Width="21" Height="21" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
                     </Button>
-                </StackPanel>
+                    <Button Style="{StaticResource SidebarIconButton}" Click="SidebarSync_Click" ToolTip="{Binding ToolTip, ElementName=SidebarSyncButton}" AutomationProperties.Name="Abrir sincronización y cambios pendientes">
+                        <Ellipse Width="7" Height="7" Fill="{Binding Fill, ElementName=SidebarSyncDot}" />
+                    </Button>
+                  </StackPanel>
+                </Grid>
                 </Grid>
             </Border>
 
-            <GridSplitter x:Name="SidebarResizeHandle" Grid.Column="1" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+            <GridSplitter x:Name="SidebarResizeHandle" Grid.Column="1" Grid.RowSpan="3" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
                           ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" DragCompleted="SidebarResizeHandle_DragCompleted"
                           ToolTip="Arrastra para cambiar el ancho del panel lateral" Style="{StaticResource SidebarSplitter}" />
-            <Button x:Name="SidebarToggleButton" Grid.Column="1" Panel.ZIndex="1" Content="‹" Width="32" Height="32" Padding="0"
-                    HorizontalAlignment="Center" VerticalAlignment="Top" ToolTip="Contraer panel lateral"
-                    AutomationProperties.Name="Contraer panel lateral" Click="SidebarToggle_Click" />
+            <Button x:Name="SidebarToggleButton" Grid.Column="1" Panel.ZIndex="1" Width="26" Height="32" MinHeight="32" Padding="0" Margin="0,27,0,0"
+                    Background="{StaticResource SidebarBrush}" HorizontalAlignment="Left" VerticalAlignment="Top" ToolTip="Contraer panel lateral"
+                    AutomationProperties.Name="Contraer panel lateral" Click="SidebarToggle_Click">
+                <Path x:Name="SidebarToggleGlyph" Data="M14,4 L7,11 L14,18" Width="9" Height="14" Stretch="Uniform" Stroke="{StaticResource AccentBrush}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+            </Button>
 
-            <Grid x:Name="StartupSettings" Grid.Column="2" Visibility="Collapsed" Margin="8,0,0,0" Panel.ZIndex="2">
+            <Grid x:Name="StartupSettings" Grid.Column="2" Grid.Row="2" Visibility="Collapsed" Margin="8,0,0,20" Panel.ZIndex="2">
                 <TabControl x:Name="SettingsSections" Background="Transparent" BorderThickness="0">
                     <TabControl.Resources><Style TargetType="TabItem" BasedOn="{StaticResource ModernTab}"/></TabControl.Resources>
                     <TabItem Header="Apariencia">
@@ -260,7 +291,7 @@
                     </TabItem>
                 </TabControl>
             </Grid>
-            <Border x:Name="CatalogFilterPanel" Grid.Column="2" Panel.ZIndex="4" Width="368" MaxHeight="640" HorizontalAlignment="Right" VerticalAlignment="Top"
+            <Border x:Name="CatalogFilterPanel" Grid.Column="2" Grid.Row="2" Panel.ZIndex="4" Width="368" MaxHeight="640" HorizontalAlignment="Right" VerticalAlignment="Top"
                     Visibility="Collapsed" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="16" Padding="16" Margin="18">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel>
@@ -286,8 +317,8 @@
                 </ScrollViewer>
             </Border>
 
-            <ContentControl x:Name="TodayHost" Grid.Column="2" Visibility="Collapsed"/>
-            <Border x:Name="FamilyHome" Grid.Column="2" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="16" Padding="20">
+            <ContentControl x:Name="TodayHost" Grid.Column="2" Grid.Row="2" Margin="0,0,0,20" Visibility="Collapsed"/>
+            <Border x:Name="FamilyHome" Grid.Column="2" Grid.Row="2" Margin="0,0,0,20" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="16" Padding="20">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel>
                         <TextBlock Text="Tu armario" FontSize="28" FontWeight="SemiBold" Margin="8,4,0,6" />
@@ -308,23 +339,25 @@
                 </ScrollViewer>
             </Border>
 
-            <Border x:Name="GalleryPage" Grid.Column="2" Visibility="Collapsed" Background="Transparent" BorderThickness="0" Padding="0">
+            <Border x:Name="GalleryPage" Grid.Column="2" Grid.Row="2" Margin="0,0,0,20" Visibility="Collapsed" Background="Transparent" BorderThickness="0" Padding="0">
                 <Grid>
                     <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-                    <DockPanel Margin="0,0,0,12">
-                        <Button x:Name="FamilyHomeButton" Content="Limpiar" Click="FamilyHome_Click" DockPanel.Dock="Right" Style="{StaticResource QuietButton}" Margin="10,0,0,0"/>
-                        <ComboBox x:Name="GalleryDensityBox" DockPanel.Dock="Right" Width="124" SelectedIndex="1" SelectedValuePath="Tag" ToolTip="Tamaño de las fotografías" AutomationProperties.Name="Tamaño de las fotografías">
+                    <Grid Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                        <Button x:Name="FamilyHomeButton" Content="Limpiar" Click="FamilyHome_Click" Grid.Column="2" Style="{StaticResource QuietButton}" Margin="10,0,0,0"/>
+                        <ComboBox x:Name="GalleryDensityBox" Grid.Column="1" Width="124" SelectedIndex="1" SelectedValuePath="Tag" ToolTip="Tamaño de las fotografías" AutomationProperties.Name="Tamaño de las fotografías">
                             <ComboBoxItem Content="Pequeñas" Tag="{x:Static local:GalleryDensity.Small}"/>
                             <ComboBoxItem Content="Medianas" Tag="{x:Static local:GalleryDensity.Medium}"/>
                             <ComboBoxItem Content="Grandes" Tag="{x:Static local:GalleryDensity.Large}"/>
                         </ComboBox>
-                        <Grid MaxWidth="480" HorizontalAlignment="Left" Width="380" Margin="0,0,16,0">
-                            <TextBox x:Name="SearchBox" Height="40" ToolTip="Buscar por marca, modelo, tipo o color" AutomationProperties.Name="Buscar prendas" TextChanged="SearchBox_TextChanged"/>
-                            <TextBlock Text="Buscar prendas…" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="12,0,0,0" IsHitTestVisible="False">
+                        <Grid x:Name="SearchArea" Margin="0,0,16,0"><Grid MaxWidth="480" Width="{Binding ActualWidth, ElementName=SearchArea}" HorizontalAlignment="Left">
+                            <TextBox x:Name="SearchBox" Height="40" Padding="38,9,12,9" ToolTip="Buscar por marca, modelo, tipo o color" AutomationProperties.Name="Buscar prendas" TextChanged="SearchBox_TextChanged"/>
+                            <Path Data="M13,7 A6,6 0 1 1 1,7 A6,6 0 1 1 13,7 M11.5,11.5 L17,17" Width="18" Height="18" Margin="12,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center" Stroke="{StaticResource MutedBrush}" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" IsHitTestVisible="False" />
+                            <TextBlock Text="Buscar prendas…" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="38,0,0,0" IsHitTestVisible="False">
                                 <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=SearchBox}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
                             </TextBlock>
-                        </Grid>
-                    </DockPanel>
+                        </Grid></Grid>
+                    </Grid>
                     <WrapPanel Grid.Row="1" Margin="0,0,0,8">
                         <Button x:Name="AllGarmentsButton" Content="Todas" Style="{StaticResource FamilyButton}" Click="AllGarments_Click" Padding="12,8" Margin="0,0,6,6"/>
                         <ItemsControl x:Name="FamilyNav">
@@ -374,7 +407,7 @@
                 </Grid>
             </Border>
 
-            <Border x:Name="DetailPanel" Grid.Column="2" Panel.ZIndex="3" HorizontalAlignment="Right" Visibility="Collapsed" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="18" Padding="20">
+            <Border x:Name="DetailPanel" Grid.Column="2" Grid.Row="2" Margin="0,0,0,20" Panel.ZIndex="3" HorizontalAlignment="Right" Visibility="Collapsed" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="18" Padding="20">
                 <DockPanel>
                     <Button x:Name="BackToGalleryButton" Content="← Volver a las prendas" Click="BackToGallery_Click" DockPanel.Dock="Top" HorizontalAlignment="Left" Margin="0,0,0,16" />
                 <ScrollViewer x:Name="DetailsScroll" VerticalScrollBarVisibility="Auto">

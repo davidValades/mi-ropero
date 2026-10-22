@@ -118,6 +118,7 @@ public partial class MainWindow
             panel.UsageChanged += RefreshUsagePresentation;
             panel.CalendarRequested += DashboardCalendarRequested;
             PhotoModalContent.Content = panel;
+            ShowSidebarModalSection(DesktopSection.Outfits);
             CatalogContent.IsEnabled = false;
             PhotoOverlay.Visibility = Visibility.Visible;
         });

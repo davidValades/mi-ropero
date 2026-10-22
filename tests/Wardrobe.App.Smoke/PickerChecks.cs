@@ -80,7 +80,11 @@ internal static partial class Program
         ((RadioButton)picker.FindName("ManualCatalogButton")).IsChecked = true; Pump();
         var cancel = (Button)picker.FindName("CancelButton");
         cancel.Focus(); cancel.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next)); Pump();
-        Require(picker.IsKeyboardFocusWithin, "Tab after the last picker control stays in the modal");
+        var composition = (FrameworkElement)dashboard.FindName("PickerCompositionPanel");
+        Console.WriteLine($"Picker focus diagnostic: picker={picker.IsKeyboardFocusWithin}; composition={composition.IsKeyboardFocusWithin}; split={composition.IsVisible}; dashboard={dashboard.ActualWidth:F0}x{dashboard.ActualHeight:F0}; target={(Keyboard.FocusedElement as FrameworkElement)?.GetType().Name}/{(Keyboard.FocusedElement as FrameworkElement)?.Name}");
+        Require((picker.IsKeyboardFocusWithin || composition.IsVisible && composition.IsKeyboardFocusWithin) &&
+            dashboard.IsKeyboardFocusWithin && !content.IsEnabled && !content.IsKeyboardFocusWithin,
+            "PickerTabStaysWithinTheSelectorOrItsVisibleSplitCompositionNotTheUnderlyingEditor");
         string[] VisibleIds() => Descendants<Button>(picker).Where(b => Equals(b.Content, "Elegir")).Select(b => (string)b.Tag).ToArray();
         Require(VisibleIds().ToHashSet().SetEquals(expected.Select(i => i.Id)), "Picker only offers available garments in this slot group");
         Require(chips.Children.OfType<RadioButton>().Select(b => (string)b.Content).ToHashSet().SetEquals(expected.Select(i => i.Category).Append("Todos")),

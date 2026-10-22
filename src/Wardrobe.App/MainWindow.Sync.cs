@@ -234,6 +234,7 @@ public partial class MainWindow : ISyncSetupController
             .ToArray();
         if (lastResult is not null && lastResult.LastSuccessfulSyncAtUtc is not null)
             SyncPendingText.Text += " · última sincronización correcta";
+        UpdateSidebarSyncSummary(pending, isConfigured);
     }
 
     void ISyncSetupController.SimulateCancelledPairingForTest()

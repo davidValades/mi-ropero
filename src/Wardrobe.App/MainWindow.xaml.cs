@@ -43,6 +43,7 @@ public partial class MainWindow : Window
     {
         _settingsOpen = section == DesktopSection.Settings;
         if (!_settingsOpen) StartupSettings.Visibility = Visibility.Collapsed;
+        UpdateSidebarSelection(section);
         return _navigation.Navigate(section, IsManaging);
     }
 
@@ -165,6 +166,7 @@ public partial class MainWindow : Window
         CatalogSummary.Text = $"{_allRows.Count} prendas · datos y fotos guardados en local";
         ScheduleForegroundAvailability();
         if (refreshToday && _todayView is not null) RefreshTodayCatalogFromEvent();
+        if (initialItems is null) RefreshSidebarPendingChanges();
     }
 
     private void ApplyFilters(bool retainEdited = false)
@@ -383,12 +385,15 @@ public partial class MainWindow : Window
             if (panel.CatalogChanged) RefreshPreservingDraft();
             else UpdateWearSummary();
         }
+        if (PhotoModalContent.Content is PreferencesView) RefreshSidebarPendingChanges();
         PhotoModalContent.Content = null;
         PhotoOverlay.Visibility = Visibility.Collapsed;
         CatalogContent.IsEnabled = !_editorOpen;
         EditorOverlay.IsEnabled = true;
         if (_focusBeforePhoto is not null) Keyboard.Focus(_focusBeforePhoto);
         _focusBeforePhoto = null;
+        _sidebarModalSection = null;
+        UpdateSidebarSelection(_settingsOpen ? DesktopSection.Settings : _todayOpen ? DesktopSection.Today : DesktopSection.Wardrobe);
     }
 
     private void PhotoBackdrop_Click(object sender, MouseButtonEventArgs e)

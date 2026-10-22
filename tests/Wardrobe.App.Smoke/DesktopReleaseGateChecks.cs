@@ -18,6 +18,7 @@ internal static partial class Program
 
         RunReleaseCheck("motion", "--motion-check");
         RunReleaseCheck("sidebar", "--sidebar-layout-check");
+        RunReleaseCheck("integrated sidebar shell", "--sidebar-shell-check", Path.Combine(AppContext.BaseDirectory, "artifacts", "sidebar"));
         RunReleaseCheck("shell", workspace, "--chrome-check");
         RunReleaseCheck("today", workspace, "--today-check");
         RunReleaseCheck("today entry ownership", "--today-entry-owner-check");

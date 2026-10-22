@@ -181,6 +181,7 @@ public partial class MainWindow
 
     private void ShowNavigationPage()
     {
+        UpdateSidebarSelection(_settingsOpen ? DesktopSection.Settings : _todayOpen ? DesktopSection.Today : DesktopSection.Wardrobe);
         StartupSettings.Visibility = _settingsOpen ? Visibility.Visible : Visibility.Collapsed;
         if (_settingsOpen)
         {

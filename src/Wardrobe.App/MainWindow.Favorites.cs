@@ -42,6 +42,7 @@ public partial class MainWindow
             UpdateFavoriteDetail();
             FavoriteItemsButton.Content = $"☆  Mis favoritas · {_favoriteIds.Count}";
             NavigationStatus.Text = favorite ? "Prenda guardada en favoritas." : "Prenda quitada de favoritas.";
+            RefreshSidebarPendingChanges();
         }
         catch (Exception ex) when (ex is InvalidOperationException or Microsoft.Data.Sqlite.SqliteException)
         { NavigationStatus.Text = "No se pudo actualizar el favorito: " + ex.Message; }

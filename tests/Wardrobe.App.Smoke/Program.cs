@@ -15,6 +15,7 @@ internal static partial class Program
     private static void Main(string[] args)
     {
         ReleaseProcessJob.JoinInherited();
+        if (args.Length == 2 && args[0] == "--sidebar-shell-check") { RunSidebarShellChecks(Path.GetFullPath(args[1])); return; }
         if (args.Length == 2 && args[0] == "--integration-review-check") { RunIntegrationReviewChecks(args[1]); return; }
         if (args.Length == 2 && args[1] == "--composer-layout-check") { RunComposerLayoutChecks(Path.GetFullPath(args[0])); return; }
         if (args.Length == 1 && args[0] == "--today-entry-owner-check") { RunTodayEntryChecks(ownership: true); return; }
