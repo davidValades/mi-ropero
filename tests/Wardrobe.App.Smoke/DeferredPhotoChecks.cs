@@ -15,7 +15,7 @@ internal static partial class Program
         using (var image = new Image<Rgba32>(40, 50)) image.SaveAsWebp(Path.Combine(root, "D1", "front.webp"));
         var item = ClothingItem.Create("D1", "Camisa"); item.AddPhoto(new("D1/front.webp", PhotoRole.Front, "front.webp", "front.webp"));
         var row = new ItemRow(item, root, false);
-        var app = new Wardrobe.App.App { ShutdownMode = ShutdownMode.OnExplicitShutdown }; app.InitializeComponent();
+        var app = CreateSmokeApplication();
         var body = new StackPanel(); body.Children.Add(new Border { Height = 1500 });
         var tile = new StackPanel { Width = 160, Height = 200 }; body.Children.Add(tile);
         typeof(MainWindow).Assembly.GetType("Wardrobe.App.DeferredPhotos")!.GetMethod("Attach")!.Invoke(null, [tile, row]);

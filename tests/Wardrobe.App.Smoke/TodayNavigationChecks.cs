@@ -30,7 +30,7 @@ internal static partial class Program
         var withPhoto = store.GetById("W901")!; withPhoto.AddPhoto(new("W901/front.webp", PhotoRole.Front, "front.webp", "front.webp")); store.Save(withPhoto);
         new PrimaryPhotoPreferencesStore(data).Save("W901", new("W901/front.webp", PhotoVariant.Original));
         var prior = Directory.GetCurrentDirectory(); Directory.SetCurrentDirectory(root);
-        var app = new Wardrobe.App.App { ShutdownMode = ShutdownMode.OnExplicitShutdown }; app.InitializeComponent();
+        var app = CreateSmokeApplication();
         SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
         var main = new MainWindow { Left = -10000, Top = -10000 }; main.Show(); Pump();
         try

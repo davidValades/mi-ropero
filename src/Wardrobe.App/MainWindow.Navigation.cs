@@ -66,7 +66,9 @@ public partial class MainWindow
 
     private async void QueuePhotoPresentation(IEnumerable<ItemRow> rows, Action? afterEachPrepared = null)
     {
-        var pending = rows.Where(row => row.PreviewPath is null && row.Item.Photos.Count > 0).Take(36).ToArray();
+        // The caller supplies only realized cards (or the few category covers).
+        // Preparation is already serialized; a fixed cap strands larger viewports.
+        var pending = rows.Where(row => row.IsThumbnailPresentationPending && row.Item.Photos.Count > 0).ToArray();
         if (pending.Length == 0) return;
         try
         {
@@ -200,7 +202,7 @@ public partial class MainWindow
         FamilyHome.Visibility = _familyHome && !_detailsOpen ? Visibility.Visible : Visibility.Collapsed;
         GalleryPage.Visibility = !_familyHome ? Visibility.Visible : Visibility.Collapsed;
         DetailPanel.Visibility = _detailsOpen && _selectedItem is not null ? Visibility.Visible : Visibility.Collapsed;
-        DetailPanel.Width = Math.Min(700, Math.Max(1, CatalogLayout.ActualWidth - SidebarColumn.ActualWidth - SidebarGutterColumn.ActualWidth));
+        DetailPanel.Width = Math.Min(900, Math.Max(1, CatalogLayout.ActualWidth - SidebarColumn.ActualWidth - SidebarGutterColumn.ActualWidth));
         PageTitle.Text = _todayOpen ? "Hoy" : "Tu armario";
         GalleryTitle.Text = _favoritesOnly ? "Mis favoritas" : _family is CategoryGroup group ? FamilyLabel(group) : "Todas las prendas";
         EmptyGalleryMessage.Text = _favoritesOnly && _favoriteIds.Count == 0
@@ -215,10 +217,12 @@ public partial class MainWindow
         if (_selectedItem is null) return;
         // The collapsed detail tree can have no selected radio tab after initialization.
         // Opening a new detail context always starts with the garment's information.
-        if (!_detailsOpen) GarmentInformationTab.IsChecked = true;
+        var opening = !_detailsOpen;
+        if (opening) GarmentInformationTab.IsChecked = true;
         _detailsOpen = true;
         _familyHome = false;
-        if (ItemsList.SelectedItem is ItemRow row) PresentSelectedItem(row);
+        // SelectionChanged already presents a newly selected row in an open detail.
+        if (opening && ItemsList.SelectedItem is ItemRow row) PresentSelectedItem(row);
         ShowNavigationPage();
     }
 

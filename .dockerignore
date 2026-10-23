@@ -12,6 +12,7 @@ artifacts/
 !**/.env.example
 **/*.pem
 **/*.key
+**/*.[lL][iI][cC]
 **/*secret*
 **/*credential*
 **/.DS_Store

@@ -42,8 +42,7 @@ internal static partial class Program
         }
         File.WriteAllText(Path.Combine(photos, ".studio-version"), Wardrobe.Media.StudioPhotoProcessor.CurrentVersion);
         Directory.SetCurrentDirectory(sandbox);
-        var app = new Wardrobe.App.App { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-        app.InitializeComponent();
+        var app = CreateSmokeApplication();
         SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
         var main = new MainWindow { Left = -10000, Top = -10000 };
         try

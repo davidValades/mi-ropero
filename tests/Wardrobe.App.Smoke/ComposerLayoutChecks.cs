@@ -17,10 +17,10 @@ internal static partial class Program
         var photos = Directory.CreateDirectory(Path.Combine(root, "photos")).FullName;
         var store = new WardrobeStore(Path.Combine(root, "wardrobe.db")); store.Initialize();
         foreach (var item in new[] { TodayItem("TOP", "Camisa", ColorFamily.Navy), TodayItem("BOTTOM", "Chino", ColorFamily.Beige), TodayItem("SHOES", "Zapatos", ColorFamily.White) }) store.Save(item);
-        using (var image = new Image<Rgba32>(8, 10, Color.Gray)) image.SaveAsPng(Path.Combine(photos, "top.png"));
+        using (var image = new Image<Rgba32>(8, 10, Color.Gray.ToPixel<Rgba32>())) image.SaveAsPng(Path.Combine(photos, "top.png"));
         var photographed = store.GetById("TOP")!; photographed.AddPhoto(new("top.png", PhotoRole.Front, "top.png", "top.png")); store.Save(photographed);
         var pending = store.GetPendingSyncOperations().Count;
-        var app = new Wardrobe.App.App { ShutdownMode = ShutdownMode.OnExplicitShutdown }; app.InitializeComponent();
+        var app = CreateSmokeApplication();
         SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
         var dashboard = new WardrobeDashboard(store, photos, store.GetById("TOP"), 0);
         var window = new Window { Content = dashboard, Width = 1360, Height = 900, Left = -10000, Top = -10000 };
@@ -38,6 +38,11 @@ internal static partial class Program
             Require(composition.IsVisible && composition.TranslatePoint(new(composition.ActualWidth, 0), dashboard).X <=
                 surface.TranslatePoint(new(0, 0), dashboard).X,
                 "WideComposerShowsTheSelectedOutfitWithoutOverlap");
+            Require(Descendants<Button>(composition).Where(button => button.Tag is ItemRow).All(button => button.Height <= 150),
+                "ComposerContextKeepsChosenPhotosCompact");
+            var contextCards = ((System.Windows.Controls.Primitives.UniformGrid)((ContentControl)dashboard.FindName("PickerCompositionHost")).Content).Children.OfType<Border>().ToArray();
+            Require(contextCards.Length > 0 && contextCards.All(card => card.ActualHeight <= 300),
+                "ComposerContextCardsDoNotStretchToFillAnOtherwiseEmptyPane");
             Require(Descendants<TextBlock>(composition).Any(t => t.Text == name.Text) &&
                 Descendants<Button>(composition).Any(b => b.Tag is ItemRow row && row.Item.Id == "TOP"),
                 "PickerContextReflectsTheActualDraftNameAndChosenGarments");

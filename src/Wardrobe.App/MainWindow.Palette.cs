@@ -8,10 +8,12 @@ namespace Wardrobe.App;
 public partial class MainWindow
 {
     private ColorFamily? _paletteColor;
+    private bool _paletteNeedsRefresh = true;
 
     private void RefreshPalette()
     {
         if (_selectedItem is null) return;
+        _paletteNeedsRefresh = false;
         var baseColor = GarmentColor.For(_selectedItem);
         var swatch = ColorGuideOptions.All.FirstOrDefault(c => c.Family == baseColor);
         PaletteBaseSwatch.Background = swatch?.Swatch ?? Brushes.Transparent;

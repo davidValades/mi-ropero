@@ -32,7 +32,7 @@ internal static partial class Program
         var choice = new PrimaryPhotoChoice("W901/front.webp", PhotoVariant.Original);
         if (finding != 2) new PrimaryPhotoPreferencesStore(data).Save(item.Id, choice);
         var oldCwd = Directory.GetCurrentDirectory(); Directory.SetCurrentDirectory(sandbox);
-        var app = new Wardrobe.App.App { ShutdownMode = ShutdownMode.OnExplicitShutdown }; app.InitializeComponent();
+        var app = CreateSmokeApplication();
         SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
         MainWindow? main = null; var flags = BindingFlags.NonPublic | BindingFlags.Instance;
         try

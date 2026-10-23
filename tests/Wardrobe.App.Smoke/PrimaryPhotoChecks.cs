@@ -27,7 +27,7 @@ internal static partial class Program
         var item = ClothingItem.Create("W901", "Camisa"); item.PrimaryColor = ColorFamily.White;
         item.AddPhoto(new("W901/front.webp", PhotoRole.Front, "front.webp", "front.webp")); store.Save(item);
         var oldCwd = Directory.GetCurrentDirectory(); Directory.SetCurrentDirectory(sandbox);
-        var app = new Wardrobe.App.App { ShutdownMode = ShutdownMode.OnExplicitShutdown }; app.InitializeComponent();
+        var app = CreateSmokeApplication();
         SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
         var main = new MainWindow { Left = -10000, Top = -10000 };
         var flags = BindingFlags.Instance | BindingFlags.NonPublic;

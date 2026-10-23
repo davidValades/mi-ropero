@@ -30,8 +30,7 @@ internal static partial class Program
         store.Save(ClothingItem.Create("W901", "Camisa"));
         var oldCwd = Directory.GetCurrentDirectory();
         Directory.SetCurrentDirectory(sandbox);
-        var app = new Wardrobe.App.App { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-        app.InitializeComponent();
+        var app = CreateSmokeApplication();
         SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
         var main = new MainWindow { Left = -10000, Top = -10000 };
         try

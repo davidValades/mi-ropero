@@ -16,7 +16,7 @@ internal static partial class Program
         Require(GalleryLayout.Calculate(300, GalleryDensity.Large).Columns == 1 &&
             GalleryLayout.Calculate(1000, GalleryDensity.Small).Columns > GalleryLayout.Calculate(1000, GalleryDensity.Large).Columns,
             "Density adapts without horizontal overflow");
-        var app = new Wardrobe.App.App { ShutdownMode = ShutdownMode.OnExplicitShutdown }; app.InitializeComponent();
+        var app = CreateSmokeApplication();
         var list = new ListBox { ItemsSource = Enumerable.Range(0, 1000).ToArray() };
         list.ItemsPanel = new ItemsPanelTemplate(new FrameworkElementFactory(typeof(VirtualizingGalleryPanel)));
         ScrollViewer.SetCanContentScroll(list, true);

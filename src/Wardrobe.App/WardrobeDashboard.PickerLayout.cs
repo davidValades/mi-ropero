@@ -23,19 +23,29 @@ public partial class WardrobeDashboard
 
     private Panel PickerComposition(IReadOnlyList<Wardrobe.Domain.ClothingItem> items)
     {
-        var grid = new UniformGrid { Columns = items.Count == 1 ? 1 : 2 };
+        var grid = new UniformGrid { Columns = items.Count > 4 ? 3 : items.Count == 1 ? 1 : 2, VerticalAlignment = VerticalAlignment.Top };
         foreach (var item in items)
         {
             var body = Card(grid);
             ((FrameworkElement)body.Parent).Margin = new Thickness(4);
+            ((FrameworkElement)body.Parent).MaxWidth = 220;
+            ((FrameworkElement)body.Parent).VerticalAlignment = VerticalAlignment.Top;
             body.Children.Add(Label(item.Category, 14, true));
             var strip = (UniformGrid)PhotoStrip([item], compact: true);
             strip.Columns = 1;
-            foreach (var button in DescendantPhotoButtons(strip)) button.Height = items.Count == 1 ? 300 : 175;
+            foreach (var button in DescendantPhotoButtons(strip)) button.Height = 140;
             body.Children.Add(strip);
             body.Children.Add(Label(string.IsNullOrWhiteSpace(item.Brand) ? item.Id : item.Brand, 12));
         }
         return grid;
+    }
+
+    private Panel PickerPhoto(Wardrobe.Domain.ClothingItem item)
+    {
+        var strip = (UniformGrid)PhotoStrip([item], compact: true);
+        strip.Columns = 1;
+        foreach (var button in DescendantPhotoButtons(strip)) button.Height = 140;
+        return strip;
     }
 
     private static IEnumerable<Button> DescendantPhotoButtons(Panel strip) =>

@@ -115,6 +115,7 @@ public partial class MainWindow
     {
         _todayView = view; view.ActionRequested += TodayAction; view.ProposalRequested += OpenTodayProposal;
         view.GapRequested += OpenTodayGap; view.EditRequested += EditQualityItem;
+        view.UsageChanged += RefreshUsagePresentation;
         _todayOpen = true; TodayHost.Content = view; ShowNavigationPage(); _todayTimer?.Start();
     }
     private void LeaveToday()

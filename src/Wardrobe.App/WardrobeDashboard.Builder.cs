@@ -119,7 +119,7 @@ public partial class WardrobeDashboard
         var manual = _composer.EligibleCandidates(group).Where(item => current.TryGetValue(item.Id, out var latest) &&
             latest.Availability == Availability.Available && OutfitSlots.Resolve(latest.Category) == group).Select(item => current[item.Id]).ToArray();
         var picker = new GarmentPicker(candidates, _composer.Selected(group)?.Id, GroupLabel(group),
-            item => PhotoStrip([item]), _store.GetFavoriteItemIds(), PickerHarmonyContext(group), manual);
+            PickerPhoto, _store.GetFavoriteItemIds(), PickerHarmonyContext(group), manual);
         picker.CancelRequested += (_, _) => TryDismissGarmentPicker();
         picker.ChooseRequested += (_, id) => BuilderAction(() =>
         {

@@ -29,7 +29,7 @@ internal static partial class Program
         var weather = new TodayWeatherCoordinator(identity, cache, new TodaySmokeClient(), new TodaySmokeEnvironment { Online = false }, clock);
         TodayView Factory(WardrobeStore s, string p, TimeProvider c) => new(new(new(s, () => identity.Id), weather, c), weather,
             new(new FakeDesktopLocation(), c), s, p, c);
-        var app = new Wardrobe.App.App { ShutdownMode = ShutdownMode.OnExplicitShutdown }; app.InitializeComponent();
+        var app = CreateSmokeApplication();
         SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
         var main = new MainWindow(data, secure, clock, Factory) { Left = -10000, Top = -10000, ShowInTaskbar = false };
         try
@@ -47,7 +47,7 @@ internal static partial class Program
                     brand.TranslatePoint(new(0, 0), main).X < title.TranslatePoint(new(0, 0), main).X,
                     "SidebarBrandOccupiesTheIntegratedRailNotTheContentHeader");
                 var search = (FrameworkElement)main.FindName("SearchBox");
-                var density = (FrameworkElement)main.FindName("GalleryDensityBox");
+                var density = (FrameworkElement)main.FindName("GalleryDensityChoices");
                 Require(search.ActualWidth >= 160 && search.TransformToAncestor(main).TransformBounds(new Rect(search.RenderSize)).Right <=
                     density.TranslatePoint(new(0, 0), main).X,
                     "SearchAndPhotoSizeRemainSeparateAtSupportedWindowWidths");

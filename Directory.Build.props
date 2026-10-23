@@ -1,0 +1,8 @@
+<Project>
+  <!-- A license is a build input, never application content or a checked-in secret. -->
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Wardrobe.Media' or '$(MSBuildProjectName)' == 'Wardrobe.Domain.Tests'">
+    <SixLaborsLicenseFile Condition="'$(SixLaborsLicenseFile)' == '' and '$(SIXLABORS_LICENSE_FILE)' != ''">$(SIXLABORS_LICENSE_FILE)</SixLaborsLicenseFile>
+    <SixLaborsLicenseKey Condition="'$(SixLaborsLicenseKey)' == '' and '$(SixLaborsLicenseFile)' == '' and '$(SIXLABORS_LICENSE_KEY)' != ''">$(SIXLABORS_LICENSE_KEY)</SixLaborsLicenseKey>
+    <SixLaborsLicenseFile Condition="'$(SixLaborsLicenseFile)' == '' and '$(SixLaborsLicenseKey)' == '' and '$(LocalAppData)' != ''">$(LocalAppData)/MiRopero/licensing/sixlabors.lic</SixLaborsLicenseFile>
+  </PropertyGroup>
+</Project>

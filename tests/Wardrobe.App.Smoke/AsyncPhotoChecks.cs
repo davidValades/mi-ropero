@@ -9,7 +9,7 @@ internal static partial class Program
 {
     private static void RunAsyncPhotoChecks()
     {
-        var app = new Wardrobe.App.App { ShutdownMode = ShutdownMode.OnExplicitShutdown }; app.InitializeComponent();
+        var app = CreateSmokeApplication();
         SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
         BitmapImage Image(byte color)
         {

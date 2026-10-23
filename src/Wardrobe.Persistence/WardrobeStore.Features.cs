@@ -142,6 +142,18 @@ public sealed partial class WardrobeStore
         return count;
     }
 
+    // Uses the same atomic usage manifest and laundry policy as a saved outfit.
+    // No saved-outfit record is created for an on-the-day selection.
+    public int RecordLookWear(IReadOnlyList<string> itemIds, DateOnly day)
+    {
+        ArgumentNullException.ThrowIfNull(itemIds);
+        using var connection = OpenConnection();
+        using var transaction = connection.BeginTransaction();
+        var count = RecordUsage(connection, transaction, itemIds, day, null, null, true);
+        transaction.Commit();
+        return count;
+    }
+
     public IReadOnlyList<WearEntry> GetWearHistory()
     {
         using var connection = OpenConnection();

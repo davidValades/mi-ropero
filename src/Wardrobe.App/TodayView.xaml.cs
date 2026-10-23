@@ -32,6 +32,7 @@ public partial class TodayView : UserControl, IDisposable
     public event Action<TodayOutfitProposal>? ProposalRequested;
     public event Action<GapIdea, GapExample>? GapRequested;
     public event Action<string>? EditRequested;
+    public event Action? UsageChanged;
     private string? _qualityItemId;
     public TodayView(DesktopTodayController controller, TodayWeatherCoordinator weather, DesktopWeatherEnvironment environment,
         WardrobeStore store, string photos, TimeProvider clock)
@@ -55,6 +56,7 @@ public partial class TodayView : UserControl, IDisposable
     private bool OwnsVisit(long visit) => !_closed && _active && visit == _entryVisit;
     private async Task EnterCoreAsync(long visit)
     {
+        using var batch = PhotoBatch.Prepare(TodayLoadingSurface);
         // Ensure _entryTask is assigned even when the entire visit can finish synchronously.
         await Task.Yield();
         try
@@ -68,6 +70,9 @@ public partial class TodayView : UserControl, IDisposable
                 await _controller.ResumeAsync(TodayOccasion.SelectedValue is OutfitOccasion occasion ? occasion : OutfitOccasion.Daily, _lifetime.Token);
                 if (!OwnsVisit(visit)) return;
                 IdeaCards.Visibility = GapCards.Visibility = Visibility.Visible;
+                // Local structure/photos share one reveal; optional weather HTTP
+                // must never keep a usable offline wardrobe behind a skeleton.
+                batch.Dispose();
                 await _weather.EnterAsync(_lifetime.Token);
             }, resume: true);
         }
@@ -112,6 +117,7 @@ public partial class TodayView : UserControl, IDisposable
     public async Task RefreshAsync()
     {
         if (_closed || !_active) return;
+        using var batch = PhotoBatch.Prepare(TodayLoadingSurface);
         TodayDate.Text = _clock.GetLocalNow().ToString("dddd, d MMMM");
         await _controller.RefreshAsync(TodayOccasion.SelectedValue is OutfitOccasion occasion ? occasion : OutfitOccasion.Daily, _lifetime.Token);
     }
@@ -127,10 +133,12 @@ public partial class TodayView : UserControl, IDisposable
     {
         TodayDate.Text = _clock.GetLocalNow().ToString("dddd, d MMMM");
         var display = _weather.Display; var forecast = display.Forecast;
-        WeatherTitle.Text = display.Selection.Area?.Label ?? "Elige tu zona";
-        WeatherSummary.Text = forecast is null ? "Tu armario también funciona sin el tiempo." :
+        WeatherTitle.Text = display.Selection.Area?.Label ?? "Tiempo de hoy";
+        WeatherSummary.Text = forecast is null
+            ? display.Selection.Area is null ? "Elige tu zona" : display.IsBusy ? "Consultando el tiempo" : "Tiempo no disponible"
+            :
             $"{forecast.MinC?.ToString("0") ?? "—"}° / {forecast.MaxC?.ToString("0") ?? "—"}° · hoy";
-        WeatherStatus.Text = display.Error ?? display.Status;
+        WeatherStatus.Text = display.Error ?? (display.Status == "Elige tu zona" ? "" : display.Status);
         LocationButton.IsEnabled = !display.IsBusy; SearchCityButton.IsEnabled = !display.IsBusy;
     }
     private void RenderIdeas()
@@ -148,9 +156,38 @@ public partial class TodayView : UserControl, IDisposable
             body.Children.Add(PhotoStrip(proposal.ItemIds));
             body.Children.Add(new TextBlock { Text = proposal.Reason, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new(0, 12, 0, 4) });
             body.Children.Add(new TextBlock { Text = proposal.LastWorn is { } last ? $"Último uso: {last:dd/MM/yyyy}" : "Una nueva combinación", Foreground = (System.Windows.Media.Brush)FindResource("MutedBrush"), FontSize = 12 });
-            var open = new Button { Content = "Personalizar", Margin = new(0, 14, 0, 0), HorizontalAlignment = HorizontalAlignment.Left };
+            var actions = new WrapPanel { Margin = new(0, 12, 0, 0) };
+            var wear = new Button { Content = "Me lo pongo hoy", Tag = proposal.Key, Style = (Style)FindResource("PrimaryButton"), Margin = new(0, 0, 6, 6) };
+            var open = new Button { Content = "Ajustar outfit", Margin = new(0, 0, 0, 6) };
             open.Click += (_, _) => { var current = _controller.TryOpenProposal(proposal.Key); if (current is not null) ProposalRequested?.Invoke(current); };
-            body.Children.Add(open);
+            actions.Children.Add(wear); actions.Children.Add(open); body.Children.Add(actions);
+            var confirmation = new StackPanel { Visibility = Visibility.Collapsed, Margin = new(0, 10, 0, 0) };
+            confirmation.Children.Add(Text("Se registrará el uso sin guardar el outfit. Solo las prendas de lavado frecuente irán a la cesta durante 4 días."));
+            var confirmActions = new WrapPanel { Margin = new(0, 8, 0, 0) };
+            var confirm = new Button { Content = "Confirmar uso", Style = (Style)FindResource("PrimaryButton"), Margin = new(0, 0, 6, 6) };
+            var cancel = new Button { Content = "Cancelar uso", Margin = new(0, 0, 0, 6) };
+            var message = Text(""); message.TextWrapping = TextWrapping.Wrap;
+            confirmActions.Children.Add(confirm); confirmActions.Children.Add(cancel);
+            confirmation.Children.Add(confirmActions); confirmation.Children.Add(message); body.Children.Add(confirmation);
+            wear.Click += (_, _) => { actions.Visibility = Visibility.Collapsed; confirmation.Visibility = Visibility.Visible; confirm.Focus(); };
+            cancel.Click += (_, _) => { confirmation.Visibility = Visibility.Collapsed; actions.Visibility = Visibility.Visible; message.Text = ""; wear.Focus(); };
+            confirm.Click += async (_, _) =>
+            {
+                if (_closed || !_active || !confirm.IsEnabled) return;
+                confirm.IsEnabled = false;
+                try
+                {
+                    var current = _controller.TryOpenProposal(proposal.Key);
+                    if (current is null) { message.Text = "La propuesta ha cambiado. Cancela y actualiza las ideas antes de registrar el uso."; return; }
+                    var count = _store.RecordLookWear(current.ItemIds, DateOnly.FromDateTime(_clock.GetLocalNow().DateTime));
+                    if (count > 0) UsageChanged?.Invoke();
+                    await CatalogChangedAsync();
+                    if (!_closed && _active) TodayStatus.Text = count > 0 ? "Uso registrado sin guardar el outfit." : "Este uso ya estaba registrado.";
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or Microsoft.Data.Sqlite.SqliteException)
+                { if (!_closed) message.Text = "No se pudo registrar el uso. Revisa la disponibilidad de las prendas y vuelve a intentarlo."; }
+                finally { if (!_closed) confirm.IsEnabled = true; }
+            };
         }
         foreach (var idea in _controller.Gaps?.Ideas ?? [])
         {
@@ -205,13 +242,14 @@ public partial class TodayView : UserControl, IDisposable
     }
     private System.Windows.Controls.Primitives.UniformGrid PhotoStrip(IEnumerable<string> ids)
     {
-        var panel = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2 };
-        foreach (var id in ids)
+        var selectedIds = ids.ToArray();
+        var panel = new System.Windows.Controls.Primitives.UniformGrid { Columns = selectedIds.Length > 4 ? 3 : 2 };
+        foreach (var id in selectedIds)
         {
             var item = _controller.Garments.FirstOrDefault(i => i.Id == id); if (item is null) continue;
             var row = new ItemRow(item, _photos, preparePhotoPresentation: false); _rows.Add(row);
             var tile = new Border { Margin = new(3), CornerRadius = new(10), Background = (System.Windows.Media.Brush)FindResource("CanvasBrush"), ToolTip = row.Title };
-            var image = new AsyncPhoto { Height = 145, Margin = new(6), Tag = row };
+            var image = new AsyncPhoto { Height = 96, Margin = new(5), Tag = row };
             image.SetBinding(AsyncPhoto.PhotoPathProperty, new Binding(nameof(ItemRow.PreviewPath)) { Source = row });
             tile.Child = image; panel.Children.Add(tile);
             DeferredPhotos.Attach(tile, row);
@@ -230,7 +268,11 @@ public partial class TodayView : UserControl, IDisposable
             await action();
             if (!_closed && _active && cycle == _weatherActionCycle)
             {
-                if (resume) await _controller.ResumeAsync(TodayOccasion.SelectedValue is OutfitOccasion occasion ? occasion : OutfitOccasion.Daily, _lifetime.Token);
+                if (resume)
+                {
+                    using var batch = PhotoBatch.Prepare(TodayLoadingSurface);
+                    await _controller.ResumeAsync(TodayOccasion.SelectedValue is OutfitOccasion occasion ? occasion : OutfitOccasion.Daily, _lifetime.Token);
+                }
                 else await RefreshAsync();
             }
         }
@@ -244,7 +286,22 @@ public partial class TodayView : UserControl, IDisposable
     private async void WeatherRefresh_Click(object sender, RoutedEventArgs e) => await WeatherAction(() => _weather.RefreshAsync(_lifetime.Token));
     private async void Forget_Click(object sender, RoutedEventArgs e) => await WeatherAction(() => _weather.ForgetAsync(_lifetime.Token), supersede: true);
     private async void IdeasRefresh_Click(object sender, RoutedEventArgs e) => await RefreshAsync();
-    private async void Occasion_Changed(object sender, SelectionChangedEventArgs e) { if (_ready) await RefreshAsync(); }
+    private async void Occasion_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (TodayDailyChoice is not null && TodaySmartChoice is not null && TodaySportChoice is not null)
+        {
+            var occasion = TodayOccasion.SelectedValue is OutfitOccasion selected ? selected : OutfitOccasion.Daily;
+            TodayDailyChoice.IsChecked = occasion == OutfitOccasion.Daily;
+            TodaySmartChoice.IsChecked = occasion == OutfitOccasion.Smart;
+            TodaySportChoice.IsChecked = occasion == OutfitOccasion.Sport;
+        }
+        if (_ready) await RefreshAsync();
+    }
+    private void OccasionChoice_Checked(object sender, RoutedEventArgs e)
+    {
+        if (TodayOccasion is not null && sender is RadioButton { Tag: OutfitOccasion occasion } &&
+            !Equals(TodayOccasion.SelectedValue, occasion)) TodayOccasion.SelectedValue = occasion;
+    }
     private void Action_Click(object sender, RoutedEventArgs e) { if (sender is Button { Tag: string action }) ActionRequested?.Invoke(action); }
     private async void SearchCity_Click(object sender, RoutedEventArgs e)
     {

@@ -79,7 +79,8 @@
                 <TextBlock Text="Tus conjuntos" FontSize="27" FontWeight="SemiBold" Margin="0,4,0,0" />
             </StackPanel>
         </DockPanel>
-        <TabControl x:Name="Sections" Grid.Row="1" Background="Transparent" BorderBrush="{StaticResource LineBrush}" SelectionChanged="Sections_SelectionChanged">
+        <local:PhotoBatch Grid.Row="1">
+        <TabControl x:Name="Sections" Background="Transparent" BorderBrush="{StaticResource LineBrush}" SelectionChanged="Sections_SelectionChanged">
             <TabItem Header="Editor outfit">
                 <Grid Margin="14">
                     <StackPanel x:Name="CreateChoicePanel" Visibility="Collapsed" VerticalAlignment="Top">
@@ -181,6 +182,7 @@
                 </ScrollViewer>
             </TabItem>
         </TabControl>
+        </local:PhotoBatch>
         <TextBlock x:Name="PanelStatus" Grid.Row="2" Margin="0,12,0,0" Foreground="{StaticResource AccentBrush}" />
     </Grid>
         <Border x:Name="OutfitDiscardBar" Visibility="Collapsed" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="12" Padding="24" Margin="24" MaxWidth="560" VerticalAlignment="Center" Panel.ZIndex="2" KeyboardNavigation.TabNavigation="Cycle">

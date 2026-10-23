@@ -62,7 +62,7 @@ public partial class WardrobeDashboard
     {
         var candidates = _store.GetAll().Where(i => i.Availability == Availability.Available &&
             OutfitComposer.Slots.Contains(OutfitSlots.Resolve(i.Category))).ToArray();
-        var picker = new GarmentPicker(candidates, null, "prenda base", item => PhotoStrip([item]), _store.GetFavoriteItemIds());
+        var picker = new GarmentPicker(candidates, null, "prenda base", PickerPhoto, _store.GetFavoriteItemIds());
         picker.CancelRequested += (_, _) => CloseGarmentPicker();
         picker.ChooseRequested += (_, id) => BuilderAction(() =>
         {

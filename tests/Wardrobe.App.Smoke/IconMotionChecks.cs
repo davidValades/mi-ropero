@@ -12,8 +12,7 @@ internal static partial class Program
     // No MainWindow, catalog, photos, filesystem writes or application startup services.
     private static void RunIconMotionChecks()
     {
-        var app = new Wardrobe.App.App { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-        app.InitializeComponent();
+        var app = CreateSmokeApplication();
         try
         {
             var type = typeof(Wardrobe.App.UiMotion).Assembly.GetType("Wardrobe.App.AnimatedIcon");

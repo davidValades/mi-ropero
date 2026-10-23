@@ -34,6 +34,7 @@ public partial class MainWindow : Window
     private readonly DesktopStartupCoordinator _startup;
     private bool _windowClosed;
     private long _photoOpenRequest;
+    private long _detailPhotoRequest;
     private DesktopSection _startupSection = DesktopSection.Today;
     public bool IsCatalogReady => _startup.State == DesktopStartupState.Ready;
     public Task Initialization { get; private set; } = Task.CompletedTask;
@@ -226,13 +227,13 @@ public partial class MainWindow : Window
             return;
         }
         if (ItemsList.SelectedItem is not ItemRow row) return;
+        if (!ReferenceEquals(_selectedItem, row.Item)) _photoOpenRequest++;
         _selectedItem = row.Item;
         if (_detailsOpen) PresentSelectedItem(row);
     }
 
     private void PresentSelectedItem(ItemRow row)
     {
-        row.RefreshPhotoPresentation();
         _selectedItem = row.Item;
         UpdateFavoriteDetail();
         ItemIdentifier.Text = row.Item.Id;
@@ -241,15 +242,50 @@ public partial class MainWindow : Window
         if (!_editorOpen) PopulateEditor(row.Item);
         UpdateItemFacts();
         UpdateWearSummary();
-        PhotoSummary.Text = row.PhotoSummary + (row.PhotoNotice is null ? "" : " · " + row.PhotoNotice);
-        HeroImage.Source = LoadPreview(row.PreviewPath);
-        if (HeroImage.Source is null && row.Photos.Count > 0) PhotoSummary.Text += " · Foto no disponible; puedes revisar las demás en el visor.";
-        HeroPhotoButton.IsEnabled = row.Photos.Count > 0;
-        PhotoGallery.ItemsSource = row.Photos;
         _paletteColor = null;
-        RefreshPalette();
+        _paletteNeedsRefresh = true;
+        RecommendationsList.ItemsSource = null;
+        PaletteGroups.ItemsSource = null;
         UpdateGarmentDetailsTabs();
         StatusText.Text = "";
+        var request = BeginDetailPhotoPresentation(row);
+        _ = PresentDetailPhotosAsync(row, request, row.PreparePhotoPresentationAsync(refresh: true));
+    }
+
+    private long BeginDetailPhotoPresentation(ItemRow row)
+    {
+        PhotoSummary.Text = row.PhotoSummary + (row.Item.Photos.Count > 0 ? " · Cargando fotos…" : "");
+        HeroImage.Source = null;
+        HeroPhotoButton.IsEnabled = false;
+        PhotoGallery.ItemsSource = null;
+        return ++_detailPhotoRequest;
+    }
+
+    // Temporary outfit/statistics overlays do not end the retained detail's lifetime.
+    private bool IsCurrentDetailPhoto(ItemRow row, long request) => !_windowClosed && _detailsOpen && !_todayOpen && !_settingsOpen &&
+        request == _detailPhotoRequest && ReferenceEquals(ItemsList.SelectedItem, row);
+
+    private async Task PresentDetailPhotosAsync(ItemRow row, long request, Task<PreparedPhotoPresentation> preparation)
+    {
+        using var batch = PhotoBatch.Prepare(DetailLoadingSurface);
+        try
+        {
+            var presentation = await preparation;
+            if (!IsCurrentDetailPhoto(row, request) || presentation.Version != row.PhotoPresentationVersion) return;
+            row.ApplyPhotoPresentation(presentation);
+            PhotoSummary.Text = row.PhotoSummary + (row.PhotoNotice is null ? "" : " · " + row.PhotoNotice);
+            PhotoGallery.ItemsSource = row.Photos;
+            HeroPhotoButton.IsEnabled = GarmentInformationTab.IsChecked == true && row.Photos.Count > 0;
+            var path = row.PreviewPath;
+            var preview = path is null ? null : await GalleryThumbnailStore.Shared.GetOrCreateAsync(path, 640);
+            if (IsCurrentDetailPhoto(row, request) && presentation.Version == row.PhotoPresentationVersion && row.PreviewPath == path)
+                HeroImage.Source = preview;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
+        {
+            if (IsCurrentDetailPhoto(row, request)) PhotoSummary.Text = row.PhotoSummary + " · No se pudo cargar la foto. Vuelve a abrir la ficha para reintentarlo.";
+            System.Diagnostics.Trace.TraceWarning("Garment detail photo unavailable: {0}", ex.Message);
+        }
     }
 
     private async void Save_Click(object sender, RoutedEventArgs e)
@@ -346,6 +382,7 @@ public partial class MainWindow : Window
         // Closing or replacing the host while loading must not reopen an abandoned viewer.
         if (_windowClosed || request != _photoOpenRequest || navigation != _navigation.State.Generation || !ReferenceEquals(PhotoModalContent.Content, owner)) return;
         if (row.Photos.Count == 0) return;
+        selectedPath ??= row.PreviewPath;
         if (PhotoModalContent.Content is PhotoViewer) return;
         if (PhotoModalContent.Content is WardrobeDashboard dashboard) _dashboardBehindPhoto = dashboard;
         else _focusBeforePhoto = Keyboard.FocusedElement;
@@ -486,13 +523,25 @@ public sealed class ItemRow : System.ComponentModel.INotifyPropertyChanged
         Title = TitleFor(item);
         Subtitle = item.Colors ?? item.Category;
         ConditionLabel = ConditionOptions.LabelFor(item.Condition);
-        PhotoSummary = item.Photos.Count == 0 ? "Todavía no hay fotos asignadas." : $"{item.Photos.Count} foto(s) local(es): " + string.Join(", ", item.Photos.Select(photo => photo.Role.ToString().ToLowerInvariant()));
+        PhotoSummary = item.Photos.Count switch { 0 => "Todavía no hay fotos asignadas.", 1 => "1 foto", _ => $"{item.Photos.Count} fotos" };
+        IsThumbnailPresentationPending = item.Photos.Count > 0;
         if (preparePhotoPresentation) RefreshPhotoPresentation();
     }
 
     public static string TitleFor(ClothingItem item) => string.IsNullOrWhiteSpace(item.Brand) ? item.Category : $"{item.Brand} · {item.Category}";
 
-    public Task<PreparedPhotoPresentation> PreparePhotoPresentationAsync() => _preparation ??= PrepareBoundedAsync();
+    public Task<PreparedPhotoPresentation> PreparePhotoPresentationAsync(bool refresh = false)
+    {
+        if (refresh)
+        {
+            // Revalidate consent and source files on entry, but never on the UI thread.
+            _preparation = _thumbnailPreparation = null;
+            _photoVersion++;
+        }
+        return _preparation ??= PrepareBoundedAsync();
+    }
+    internal bool IsPhotoPreparationPending => _preparation is { IsCompleted: false };
+    internal long PhotoPresentationVersion => _photoVersion;
     public Task<PreparedPhotoPresentation> PrepareThumbnailPresentationAsync() => _thumbnailPreparation ??= PrepareBoundedAsync(thumbnailOnly: true);
 
     private async Task<PreparedPhotoPresentation> PrepareBoundedAsync(bool thumbnailOnly = false)
@@ -540,9 +589,10 @@ public sealed class ItemRow : System.ComponentModel.INotifyPropertyChanged
         ArgumentNullException.ThrowIfNull(presentation);
         if (presentation.Version != _photoVersion) return;
         PreviewPath = presentation.PreviewPath;
+        IsThumbnailPresentationPending = false;
         PhotoNotice = presentation.PhotoNotice;
         if (!presentation.ThumbnailOnly) Photos = presentation.Photos;
-        foreach (var name in new[] { nameof(PreviewPath), nameof(Photos), nameof(PhotoNotice) })
+        foreach (var name in new[] { nameof(PreviewPath), nameof(Photos), nameof(PhotoNotice), nameof(IsThumbnailPresentationPending) })
             PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(name));
     }
 
@@ -555,9 +605,14 @@ public sealed class ItemRow : System.ComponentModel.INotifyPropertyChanged
 
     public ClothingItem Item { get; }
     public string? PreviewPath { get; private set; }
+    public bool IsThumbnailPresentationPending { get; private set; } = true;
     public string? PhotoNotice { get; private set; }
     public string Title { get; }
-    public string CardTitle => Item.Brand ?? Item.Category;
+    public string CardTitle => string.IsNullOrWhiteSpace(Item.Brand) ? Item.Category : Item.Brand;
+    public string CardSubtitle => string.IsNullOrWhiteSpace(Item.Brand) || string.IsNullOrWhiteSpace(Item.Colors)
+        ? Subtitle : Item.Category + " · " + Item.Colors;
+    public Brush CardColorSwatch => ColorGuideOptions.All.FirstOrDefault(color => color.Family == GarmentColor.For(Item))?.Swatch ?? Brushes.Transparent;
+    public bool HasKnownCardColor => GarmentColor.For(Item) != ColorFamily.Unknown;
     public string Subtitle { get; }
     public string ConditionLabel { get; }
     public string PhotoSummary { get; }

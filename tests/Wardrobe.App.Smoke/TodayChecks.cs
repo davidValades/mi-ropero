@@ -42,7 +42,7 @@ internal static partial class Program
             if (pauseWorker && Environment.CurrentManagedThreadId != callerThread) { workerStarted.Set(); workerRelease.Wait(TimeSpan.FromSeconds(10)); }
             return identity.Id;
         });
-        var app = new Wardrobe.App.App { ShutdownMode = ShutdownMode.OnExplicitShutdown }; app.InitializeComponent();
+        var app = CreateSmokeApplication();
         SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
         using var controller = new DesktopTodayController(catalog, weather, clock);
         var pendingBefore = store.GetPendingSyncOperations().Count; var outfitsBefore = store.GetOutfits().Count;
@@ -81,7 +81,7 @@ internal static partial class Program
         Require(nextPosition.X > firstPosition.X + firstIdea.ActualWidth && Math.Abs(nextPosition.Y - firstPosition.Y) < 1,
             "TodayIdeasShareAVisualRowAtDesktopWidth");
         window.Width = 760; Pump();
-        var zoneOptions = Descendants<Expander>(view).Single(e => e.Header as string == "Cambiar zona");
+        var zoneOptions = Descendants<Expander>(view).Single(e => e.Header as string == "Zona");
         zoneOptions.IsExpanded = true; Pump();
         Require(Descendants<TextBlock>(view).Any(t => t.Text.Contains("solo al abrir Hoy") && t.Text.Contains("no hay seguimiento en segundo plano")), "Native location consent discloses reuse before activation without background tracking");
         zoneOptions.IsExpanded = false; Pump();
@@ -92,9 +92,9 @@ internal static partial class Program
         Require(photo?.Source is BitmapSource bitmap && IsPrimaryRed(bitmap), "PhotoChoiceUsedOnTodayCards");
         var target = Path.Combine(outputRoot, "artifacts", "desktop-today", "native"); Directory.CreateDirectory(target);
         Render(window, Path.Combine(target, "today-small.png"));
-        ((ScrollViewer)view.Content).ScrollToVerticalOffset(500); Pump(); Render(window, Path.Combine(target, "today-ideas.png"));
+        Descendants<ScrollViewer>(view).First().ScrollToVerticalOffset(500); Pump(); Render(window, Path.Combine(target, "today-ideas.png"));
         window.Width = 1000; window.Height = 760; view.LayoutTransform = new System.Windows.Media.ScaleTransform(2, 2);
-        Pump(); ((ScrollViewer)view.Content).ScrollToEnd(); Pump(); Render(window, Path.Combine(target, "today-200.png"));
+        Pump(); Descendants<ScrollViewer>(view).First().ScrollToEnd(); Pump(); Render(window, Path.Combine(target, "today-200.png"));
         clock.Now = clock.Now.AddDays(1); cache.Revalidate(); Pump();
         Require(((TextBlock)view.FindName("TodayDate")).Text.Contains("8") && weather.Display.Climate.Band == ThermalBand.None, "Foreground cache revalidation updates the native date without HTTP or GPS");
         clock.Now = DateTimeOffset.Parse("2026-10-07T10:00:00Z"); cache.Revalidate(); Pump();

@@ -2,6 +2,8 @@
 
 ## Antes de generar una versión
 
+Configurar primero la licencia privada de ImageSharp para las referencias directas. Seguir [la guía de compilación](desktop-imagesharp-license.md); no guardar el archivo en el repositorio, el contexto Docker o el paquete publicado. Una máquina CI limpia necesita su propia provisión autorizada antes de publicar los cambios.
+
 1. Ejecutar el gate sin conexión desde la raíz del repositorio:
 
    ```powershell

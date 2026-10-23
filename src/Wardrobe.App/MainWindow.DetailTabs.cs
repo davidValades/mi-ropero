@@ -11,6 +11,7 @@ public partial class MainWindow
         GarmentInformationContent.Visibility = GarmentPhotoActions.Visibility = info ? Visibility.Visible : Visibility.Collapsed;
         GarmentOutfitContent.Visibility = outfit ? Visibility.Visible : Visibility.Collapsed;
         GarmentActivityContent.Visibility = !info && !outfit ? Visibility.Visible : Visibility.Collapsed;
-        HeroPhotoButton.IsEnabled = info && _selectedItem?.Photos.Count > 0;
+        HeroPhotoButton.IsEnabled = info && PhotoGallery.ItemsSource is System.Collections.Generic.IReadOnlyList<PhotoCard> { Count: > 0 };
+        if (outfit && _detailsOpen && _paletteNeedsRefresh) RefreshPalette();
     }
 }

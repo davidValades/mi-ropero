@@ -19,7 +19,7 @@ internal static partial class Program
         var identity = new TodaySmokeIdentity(); var client = new ReviewCitiesClient(); var clock = new TodaySmokeClock();
         using var cache = new FileTodayWeatherStore(root);
         var weather = new TodayWeatherCoordinator(identity, cache, client, new TodaySmokeEnvironment(), clock);
-        var app = new Wardrobe.App.App { ShutdownMode = ShutdownMode.OnExplicitShutdown }; app.InitializeComponent();
+        var app = CreateSmokeApplication();
         SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
         using var controller = new DesktopTodayController(new(store, () => identity.Id), weather, clock);
         var view = new TodayView(controller, weather, new(new FakeDesktopLocation(), clock), store, photos, clock);

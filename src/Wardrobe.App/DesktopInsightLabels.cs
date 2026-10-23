@@ -49,6 +49,7 @@ internal static class DeferredPhotos
             running = true;
             var lease = generation;
             element.LayoutUpdated -= TryStart;
+            using var presentation = PhotoBatch.Prepare(element);
             try
             {
                 // The operation belongs to this load, not to a later restoration of the same view.
@@ -77,12 +78,16 @@ internal static class DeferredPhotos
         return completion.Task;
     }
 
-    private static bool WithinViewport(FrameworkElement element)
+    internal static bool WithinViewport(FrameworkElement element)
     {
         for (DependencyObject? parent = VisualTreeHelper.GetParent(element); parent is not null; parent = VisualTreeHelper.GetParent(parent))
         {
             if (parent is not ScrollViewer scroll || scroll.ActualWidth <= 0 || scroll.ActualHeight <= 0) continue;
-            var bounds = element.TransformToAncestor(scroll).TransformBounds(new Rect(element.RenderSize));
+            // A cold Image has zero render bounds at the centre of its arranged
+            // frame. Use that frame so a partially visible photo still joins the batch.
+            var bounds = element is Image && VisualTreeHelper.GetParent(element) is Visual imageParent
+                ? imageParent.TransformToAncestor(scroll).TransformBounds(System.Windows.Controls.Primitives.LayoutInformation.GetLayoutSlot(element))
+                : element.TransformToAncestor(scroll).TransformBounds(new Rect(element.RenderSize));
             if (!bounds.IntersectsWith(new Rect(0, 0, scroll.ActualWidth, scroll.ActualHeight))) return false;
         }
         return true;

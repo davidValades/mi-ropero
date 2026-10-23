@@ -22,6 +22,7 @@ public partial class GarmentPicker : UserControl
     private PaletteIntent? _strategyView = PaletteIntent.Balanced;
     private bool _showAllStrategies;
     private bool _updatingStrategyGroups;
+    private IReadOnlyList<OutfitCandidate> _filteredCandidates = [];
     private readonly HashSet<PaletteIntent> _expandedStrategyIntents = [PaletteIntent.Balanced];
     public event EventHandler? CancelRequested;
     public event EventHandler<string>? ChooseRequested;
@@ -108,6 +109,7 @@ public partial class GarmentPicker : UserControl
                 (color is null || GarmentColor.For(item) == color) &&
                 $"{item.Brand} {item.Model} {item.Colors}".Contains(query, StringComparison.OrdinalIgnoreCase);
         }).ToArray();
+        _filteredCandidates = matches;
         var ordering = _usesHarmonyOrdering && !_manual ? " · por estilo y compatibilidad cromática" : "";
         ResultsText.Text = matches.Length == 0 ? $"0 prendas{ordering} · No hay coincidencias. Prueba otros filtros." :
             $"{matches.Length} {(matches.Length == 1 ? "prenda" : "prendas")}{ordering}";
@@ -178,6 +180,8 @@ public partial class GarmentPicker : UserControl
         var body = new StackPanel();
         if (_favoriteIds.Contains(item.Id)) body.Children.Add(new TextBlock { Text = "★ Favorita", Foreground = (Brush)FindResource("AccentBrush") });
         body.Children.Add(_photo(item));
+        body.Children.Add(new TextBlock { Text = ItemRow.TitleFor(item), FontWeight = FontWeights.SemiBold, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new(0, 6, 0, 2) });
+        if (!string.IsNullOrWhiteSpace(item.Colors)) body.Children.Add(new TextBlock { Text = item.Colors, FontSize = 11, Foreground = (Brush)FindResource("MutedBrush"), TextWrapping = TextWrapping.Wrap, Margin = new(0, 0, 0, 6) });
         if (!string.IsNullOrWhiteSpace(item.Model)) body.Children.Add(new TextBlock { Text = item.Model, TextWrapping = TextWrapping.Wrap });
         if (item.Id == _selectedId)
             body.Children.Add(new TextBlock { Text = "Elegida en este conjunto", FontWeight = FontWeights.SemiBold });
@@ -185,8 +189,8 @@ public partial class GarmentPicker : UserControl
         System.Windows.Automation.AutomationProperties.SetName(choose, "Elegir " + item.Id + " " + item.Brand + " " + item.Category + " " + item.Model);
         choose.Click += (_, _) => ChooseRequested?.Invoke(this, item.Id);
         body.Children.Add(choose);
-        return new Border { Child = body, Width = 195, Padding = new Thickness(12),
-            Margin = new Thickness(0, 0, 12, 12), CornerRadius = new CornerRadius(8), Background = Brushes.White,
+        return new Border { Child = body, Width = 148, Padding = new Thickness(10),
+            Margin = new Thickness(0, 0, 8, 10), CornerRadius = new CornerRadius(12), Background = Brushes.White,
             BorderThickness = new Thickness(item.Id == _selectedId ? 2 : 1),
             BorderBrush = (Brush)FindResource(item.Id == _selectedId ? "AccentBrush" : "LineBrush") };
     }
@@ -208,7 +212,19 @@ public partial class GarmentPicker : UserControl
         try
         {
             foreach (var group in _strategyGroups)
+            {
+                var focused = !_showAllStrategies && _strategyView is not null;
+                group.Value.Visibility = !focused || group.Key == _strategyView ? Visibility.Visible : Visibility.Collapsed;
+                group.Value.Style = (Style)FindResource(focused ? "PickerSingleStrategySection" : "PickerStrategySection");
                 group.Value.IsExpanded = _expandedStrategyIntents.Contains(group.Key);
+            }
+            if (_usesHarmonyOrdering && !_manual && _candidates.Count > 0)
+            {
+                var count = !_showAllStrategies && _strategyView is { } intent
+                    ? _filteredCandidates.Count(candidate => StrategyFor(candidate.Harmony) == intent) : _filteredCandidates.Count;
+                ResultsText.Text = $"{count} {(count == 1 ? "prenda" : "prendas")} · por estilo y compatibilidad cromática" +
+                    (count == 0 ? " · Prueba otra estrategia o cambia los filtros." : "");
+            }
         }
         finally
         {
@@ -241,7 +257,7 @@ public partial class GarmentPicker : UserControl
         _showAllStrategies = expanded.Length == _strategyGroups.Count && expanded.Length > 0;
         _strategyView = expanded.Length == 1 ? expanded[0] : null;
         if (_showAllStrategies) _strategyView = null;
-        UpdateStrategyFilters();
+        ApplyStrategyView();
     }
 
     private static PaletteIntent StrategyFor(OutfitHarmony harmony) => harmony switch

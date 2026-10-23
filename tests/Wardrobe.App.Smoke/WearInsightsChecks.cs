@@ -35,7 +35,7 @@ internal static partial class Program
         var retired = TodayItem("R", "Camisa", ColorFamily.Navy); retired.Availability = Availability.Retired; retired.Price = 999; store.Save(retired);
         var priced = store.GetById("T1")!; priced.Price = 60; store.Save(priced);
         var prior = Directory.GetCurrentDirectory(); Directory.SetCurrentDirectory(root);
-        var app = new Wardrobe.App.App { ShutdownMode = ShutdownMode.OnExplicitShutdown }; app.InitializeComponent();
+        var app = CreateSmokeApplication();
         SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
         var results = new List<object>(); var failures = 0;
         void Check(string name, Action action)
@@ -139,7 +139,7 @@ internal static partial class Program
                     var today = (TodayView)((ContentControl)main.FindName("TodayHost")).Content;
                     AwaitToday(today.EnterAsync());
                     Require(((Expander)today.FindName("LaundryBasket")).Visibility == Visibility.Visible, "Today sees timed laundry after use");
-                    Descendants<Button>(today).Single(b => b.Content as string == "Calendario").RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
+                    ((Button)today.FindName("TodayCalendarButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
                     Require(((ContentControl)main.FindName("PhotoModalContent")).Content is UserControl control && control.GetType().Name == "WearCalendarView", "Today opens same-window calendar");
                     var calendar = (WearCalendarView)((ContentControl)main.FindName("PhotoModalContent")).Content;
                     Descendants<Button>((Panel)calendar.FindName("DayLooks")).Single(b => b.Tag as string == "T3").RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
@@ -306,7 +306,7 @@ internal static partial class Program
                     var impact = controller.Gaps!.Ideas.First(i => i.Impact is not null).Impact!;
                     Require(Descendants<TextBlock>((Panel)view.FindName("GapCards")).Any(t => t.Text.Contains($"{impact.VerifiedCombinationCount} combinaciones comprobadas") && t.Text.Contains($"{impact.CoveredGarmentCount} prendas propias")), "Real purchase cards show observed counts separately from displayed examples");
                     Render(window, Path.Combine(outputRoot, "today-insights.png"));
-                    var scroll = (ScrollViewer)view.Content; scroll.ScrollToBottom(); Pump(); Render(window, Path.Combine(outputRoot, "today-quality-impact.png"));
+                    var scroll = Descendants<ScrollViewer>(view).First(); scroll.ScrollToBottom(); Pump(); Render(window, Path.Combine(outputRoot, "today-quality-impact.png"));
                 }
                 finally { window.Close(); AwaitToday(weather.DisposeAsync().AsTask()); clock.Now = beforeTime; }
             });

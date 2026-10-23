@@ -15,6 +15,10 @@ internal static partial class Program
     private static void Main(string[] args)
     {
         ReleaseProcessJob.JoinInherited();
+        if (args.Length == 1 && args[0] == "--photo-batch-check") { RunPhotoBatchChecks(); return; }
+        if (args.Length == 2 && args[0] == "--garment-detail-check") { RunGarmentDetailLoadingChecks(args[1]); return; }
+        if (args.Length == 2 && args[0] == "--visual-polish-check") { RunDesktopVisualPolishChecks(args[1]); return; }
+        if (args.Length == 1 && args[0] == "--today-wear-check") { RunTodayWearChecks(); return; }
         if (args.Length == 2 && args[0] == "--sidebar-shell-check") { RunSidebarShellChecks(Path.GetFullPath(args[1])); return; }
         if (args.Length == 2 && args[0] == "--integration-review-check") { RunIntegrationReviewChecks(args[1]); return; }
         if (args.Length == 2 && args[1] == "--composer-layout-check") { RunComposerLayoutChecks(Path.GetFullPath(args[0])); return; }
@@ -188,8 +192,7 @@ internal static partial class Program
         File.WriteAllText(Path.Combine(photos, ".studio-version"), Wardrobe.Media.StudioPhotoProcessor.CurrentVersion);
         Directory.SetCurrentDirectory(sandbox);
         if (args.Length < 2 || args[1] is not ("--preview-search" or "--details-builder-check" or "--navigation-check" or "--chrome-check" or "--sync-check" or "--gallery-review-check" or "--editor-check")) SaveServiceChecks();
-        var app = new Wardrobe.App.App { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-        app.InitializeComponent();
+        var app = CreateSmokeApplication();
         SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
         var main = new MainWindow { Left = -10000, Top = -10000 };
         main.Show();
@@ -547,12 +550,15 @@ internal static partial class Program
         var originalBrand = store.GetById(id)!.Brand;
         Require(!((TextBox)main.FindName("BrandBox")).IsVisible && ((Button)main.FindName("NewItemButton")).IsVisible,
             "Gallery keeps the contextual editor closed and exposes its Add garment action");
-        Require(((TextBlock)main.FindName("ItemFacts")).IsVisible, "Daily wardrobe shows readable garment summary");
+        Require(((FrameworkElement)main.FindName("DetailFactsGrid")).IsVisible &&
+            !string.IsNullOrWhiteSpace(((TextBlock)main.FindName("DetailAvailabilityValue")).Text),
+            "Daily wardrobe shows readable garment summary");
         Render(main, Path.Combine(sandbox, "wardrobe-mode.png"));
         Click(main, "EditItemButton");
         var overlay = (Grid)main.FindName("EditorOverlay");
         Require(overlay.IsVisible && ((TextBox)main.FindName("BrandBox")).IsVisible && !((Grid)main.FindName("CatalogContent")).IsEnabled,
             "Edit opens an inline modal and blocks the catalog");
+        WaitDetail(() => Descendants<Button>((ItemsControl)main.FindName("EditorPhotoGallery")).Any());
         var editorPhoto = Descendants<Button>((ItemsControl)main.FindName("EditorPhotoGallery")).First();
         editorPhoto.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
         var nestedViewer = (PhotoViewer)((ContentControl)main.FindName("PhotoModalContent")).Content;
@@ -588,6 +594,7 @@ internal static partial class Program
         Require(((TextBlock)main.FindName("FilterSummary")).Text.Contains("fuera"), "Retained edited garment is identified as outside active filters");
         Click(main, "EditItemButton"); ((ComboBox)main.FindName("CategoryBox")).SelectedValue = originalCategory; Click(main, "SaveButton");
         Click(main, "ClearFiltersButton");
+        ((Expander)main.FindName("DetailMoreInfo")).IsExpanded = true; Pump();
         Require(((Button)main.FindName("NewItemButton")).IsVisible && ((Button)main.FindName("TrashButton")).IsVisible &&
             !((FrameworkElement)main.FindName("ContextualPalettePanel")).IsVisible, "Information tab exposes contextual add/trash actions without opening outfit recommendations");
         Render(main, Path.Combine(sandbox, "manage-mode.png"));
@@ -611,12 +618,15 @@ internal static partial class Program
             "Creating garment preserves active search while showing saved item");
         Click(main, "ClearFiltersButton");
         list.SelectedItem = list.Items.Cast<ItemRow>().First(r => r.Item.Id == id);
+        ((Expander)main.FindName("DetailSecondaryActions")).IsExpanded = true; Pump();
+        Require(((Button)main.FindName("LaundryButton")).IsVisible, "SecondaryGarmentActionsExposeTheLaundryShortcut");
         Click(main, "LaundryButton");
         Require(store.GetById(id)!.Availability == Availability.Laundry, "Daily laundry shortcut persists without opening editor");
         Click(main, "LaundryButton");
         Require(store.GetById(id)!.Availability == Availability.Available, "Daily laundry shortcut can return garment to wardrobe");
         Click(main, "EditItemButton");
         ((TextBox)main.FindName("NotesBox")).Text += " cambio pendiente";
+        WaitDetail(() => Descendants<Button>((ItemsControl)main.FindName("EditorPhotoGallery")).Any());
         Descendants<Button>((ItemsControl)main.FindName("EditorPhotoGallery")).First().RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
         main.Close(); Pump();
         Require(main.IsVisible && ((FrameworkElement)main.FindName("EditorDiscardBar")).IsVisible && ((Grid)main.FindName("PhotoOverlay")).Visibility == Visibility.Collapsed,

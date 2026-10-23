@@ -6,8 +6,7 @@ internal static partial class Program
 {
     private static void RunUiMotionChecks()
     {
-        var app = new Wardrobe.App.App { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-        app.InitializeComponent();
+        var app = CreateSmokeApplication();
         try
         {
             var surface = new Border { Opacity = 0, Visibility = Visibility.Collapsed };

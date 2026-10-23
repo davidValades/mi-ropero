@@ -1,19 +1,24 @@
 <UserControl x:Class="Wardrobe.App.TodayView"
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:domain="clr-namespace:Wardrobe.Domain;assembly=Wardrobe.Domain"
  xmlns:local="clr-namespace:Wardrobe.App">
+ <local:PhotoBatch x:Name="TodayLoadingSurface">
  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
   <StackPanel Margin="8,0,8,20" MaxWidth="1120" HorizontalAlignment="Stretch">
    <TextBlock x:Name="TodayDate" Foreground="{StaticResource MutedBrush}" Margin="0,5,0,18"/>
-   <Border Background="{StaticResource PanelBrush}" BorderThickness="0" CornerRadius="18" Padding="16" Margin="0,0,0,16">
+   <Border x:Name="WeatherCard" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="16" Padding="14" Margin="0,0,0,12">
     <Grid>
-     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-     <StackPanel>
-      <TextBlock x:Name="WeatherTitle" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
-      <TextBlock x:Name="WeatherSummary" FontSize="24" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,4,0,0"/>
-      <TextBlock x:Name="WeatherStatus" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" FontSize="12" Margin="0,5,0,0"/>
+     <Grid.ColumnDefinitions><ColumnDefinition Width="42"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+     <Path Width="28" Height="24" Stretch="Uniform" Stroke="{StaticResource AccentBrush}" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" VerticalAlignment="Center" HorizontalAlignment="Left" Data="M8,22 H27 A6,6 0 0 0 28,10 A10,10 0 0 0 9,8 A7,7 0 0 0 8,22"/>
+     <StackPanel Grid.Column="1">
+      <TextBlock x:Name="WeatherTitle" FontSize="13" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"/>
+      <TextBlock x:Name="WeatherSummary" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,3,0,0"/>
+      <TextBlock x:Name="WeatherStatus" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,4,0,0">
+       <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger></Style.Triggers></Style></TextBlock.Style>
+      </TextBlock>
      </StackPanel>
-     <Expander Grid.Column="1" Header="Cambiar zona" VerticalAlignment="Top" Margin="16,0,0,0">
+     <Expander Grid.Column="2" Header="Zona" VerticalAlignment="Top" Margin="16,0,0,0" ToolTip="Elegir o cambiar la zona del tiempo">
       <Border Background="{StaticResource PanelBrush}" CornerRadius="12" Padding="12" Width="310" Margin="0,10,0,0">
        <StackPanel>
         <WrapPanel>
@@ -33,15 +38,21 @@
     </Grid>
    </Border>
    <UniformGrid x:Name="QuickActions" Columns="3" Margin="0,0,0,18">
-    <Button Tag="add" Click="Action_Click" Margin="0,0,10,0" MinHeight="86"><StackPanel><TextBlock Text="＋" FontSize="24" Foreground="{StaticResource AccentBrush}"/><TextBlock Text="Añadir prenda" FontWeight="SemiBold"/><TextBlock Text="Registrar una nueva" Foreground="{StaticResource MutedBrush}" FontSize="12"/></StackPanel></Button>
-    <Button Tag="create" Click="Action_Click" Margin="0,0,10,0" MinHeight="86"><StackPanel><local:AnimatedIcon Kind="Outfits" Foreground="{StaticResource AccentBrush}"/><TextBlock Text="Crear outfit" FontWeight="SemiBold"/><TextBlock Text="Combinar tu ropa" Foreground="{StaticResource MutedBrush}" FontSize="12"/></StackPanel></Button>
-    <Button Tag="statistics" Click="Action_Click" MinHeight="86"><StackPanel><local:AnimatedIcon Kind="Statistics" Foreground="{StaticResource AccentBrush}"/><TextBlock Text="Estadísticas" FontWeight="SemiBold"/><TextBlock Text="Entender tu armario" Foreground="{StaticResource MutedBrush}" FontSize="12"/></StackPanel></Button>
+    <UniformGrid.Resources><Style TargetType="Button" BasedOn="{StaticResource ModernButton}"><Setter Property="Height" Value="52"/><Setter Property="HorizontalContentAlignment" Value="Left"/></Style></UniformGrid.Resources>
+    <Button Tag="add" Click="Action_Click" Margin="0,0,10,0" AutomationProperties.Name="Añadir prenda"><StackPanel Orientation="Horizontal"><Path Width="18" Height="18" Data="M9,0 V18 M0,9 H18" Stroke="{StaticResource AccentBrush}" StrokeThickness="1.5" VerticalAlignment="Center" Margin="0,0,10,0"/><TextBlock Text="Añadir prenda" FontWeight="SemiBold" VerticalAlignment="Center"/></StackPanel></Button>
+    <Button Tag="create" Click="Action_Click" Margin="0,0,10,0" AutomationProperties.Name="Crear outfit"><StackPanel Orientation="Horizontal"><local:AnimatedIcon Kind="Outfits" Width="19" Height="19" Foreground="{StaticResource AccentBrush}" Margin="0,0,10,0"/><TextBlock Text="Crear outfit" FontWeight="SemiBold" VerticalAlignment="Center"/></StackPanel></Button>
+    <Button Tag="statistics" Click="Action_Click" AutomationProperties.Name="Estadísticas"><StackPanel Orientation="Horizontal"><local:AnimatedIcon Kind="Statistics" Width="19" Height="19" Foreground="{StaticResource AccentBrush}" Margin="0,0,10,0"/><TextBlock Text="Estadísticas" FontWeight="SemiBold" VerticalAlignment="Center"/></StackPanel></Button>
    </UniformGrid>
    <TextBlock Text="Ideas para hoy" FontSize="22" FontWeight="SemiBold" Margin="0,4,0,12"/>
    <WrapPanel>
-    <ComboBox x:Name="TodayOccasion" Width="180" DisplayMemberPath="Label" SelectedValuePath="Value" SelectionChanged="Occasion_Changed" Margin="0,0,10,10" ToolTip="Ocasión de los conjuntos"/>
+    <ComboBox x:Name="TodayOccasion" Visibility="Collapsed" DisplayMemberPath="Label" SelectedValuePath="Value" SelectionChanged="Occasion_Changed"/>
+    <WrapPanel x:Name="TodayOccasionChoices" Margin="0,0,12,10">
+     <RadioButton x:Name="TodayDailyChoice" GroupName="TodayOccasionChoice" Content="Diario" Tag="{x:Static domain:OutfitOccasion.Daily}" Style="{StaticResource DesktopChoiceChip}" IsChecked="True" Checked="OccasionChoice_Checked"/>
+     <RadioButton x:Name="TodaySmartChoice" GroupName="TodayOccasionChoice" Content="Arreglado" Tag="{x:Static domain:OutfitOccasion.Smart}" Style="{StaticResource DesktopChoiceChip}" Checked="OccasionChoice_Checked"/>
+     <RadioButton x:Name="TodaySportChoice" GroupName="TodayOccasionChoice" Content="Deportivo" Tag="{x:Static domain:OutfitOccasion.Sport}" Style="{StaticResource DesktopChoiceChip}" Checked="OccasionChoice_Checked"/>
+    </WrapPanel>
     <Button Click="IdeasRefresh_Click" Margin="0,0,0,10" AutomationProperties.Name="Actualizar ideas"><StackPanel Orientation="Horizontal"><local:AnimatedIcon Kind="Refresh" Width="18" Height="18" Margin="0,0,6,0"/><TextBlock Text="Actualizar ideas" VerticalAlignment="Center"/></StackPanel></Button>
-    <Button Content="Calendario" Tag="calendar" Click="Action_Click" Style="{StaticResource QuietButton}" Margin="12,0,0,10"/>
+    <Button x:Name="TodayCalendarButton" Tag="calendar" Click="Action_Click" Style="{StaticResource QuietButton}" Margin="8,0,0,10" AutomationProperties.Name="Calendario"><StackPanel Orientation="Horizontal"><Path Width="18" Height="18" Stretch="Uniform" Data="M2,4 H18 V19 H2 Z M2,8 H18 M6,1 V6 M14,1 V6 M6,11 H8 M11,11 H13 M6,15 H8 M11,15 H13" Stroke="{StaticResource MutedBrush}" StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Margin="0,0,6,0" VerticalAlignment="Center"/><TextBlock Text="Calendario" VerticalAlignment="Center"/></StackPanel></Button>
    </WrapPanel>
    <TextBlock x:Name="TodayStatus" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" AutomationProperties.LiveSetting="Polite" Margin="0,0,0,10"/>
    <local:AdaptiveCardPanel x:Name="IdeaCards"/>
@@ -63,4 +74,5 @@
    </Expander>
   </StackPanel>
  </ScrollViewer>
+ </local:PhotoBatch>
 </UserControl>

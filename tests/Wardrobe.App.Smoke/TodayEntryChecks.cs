@@ -32,7 +32,7 @@ internal static partial class Program
             { workerEntered.Set(); if (!workerRelease.Wait(TimeSpan.FromSeconds(15))) throw new TimeoutException("Entry barrier not released"); }
             return identity.Id;
         });
-        var app = new Wardrobe.App.App { ShutdownMode = ShutdownMode.OnExplicitShutdown }; app.InitializeComponent();
+        var app = CreateSmokeApplication();
         SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
         using var controller = new DesktopTodayController(catalog, weather, clock);
         using var view = new TodayView(controller, weather, new(new FakeDesktopLocation(), clock), store, photos, clock);
@@ -55,6 +55,8 @@ internal static partial class Program
                 Require(((Panel)view.FindName("IdeaCards")).Visibility == Visibility.Visible && controller.Proposals.Count > 0 &&
                     controller.TryOpenProposal(controller.Proposals[0].Key) is not null && !entryA.IsCompleted,
                     "TodayLocalIdeasRemainUsableWhileWeatherIsStillPending");
+                Require(!Descendants<PhotoBatch>(view).Single().IsLoading,
+                    "TodaySkeletonDoesNotWaitForRemoteWeather");
                 first.SetResult(Forecast()); AwaitToday(entryA);
             }
             else
@@ -64,6 +66,8 @@ internal static partial class Program
                 AwaitToday(cache.ChangeSelectionAsync(identity.Id, record.Generation, new(WeatherLocationMode.Manual, new(new(40.4, -3.7), "Madrid")), default));
                 client.Pending = second = new(); holdWorker = true;
                 var entryB = view.EnterAsync(); Pump();
+                Require(Descendants<PhotoBatch>(view).Single().IsLoading,
+                    "TodaySkeletonWaitsForItsLocalIdeasBeforeRevealingTheView");
                 first.SetResult(Forecast()); AwaitToday(entryA);
                 Require(((Panel)view.FindName("IdeaCards")).Visibility == Visibility.Hidden && !entryB.IsCompleted,
                     "SupersededTodayEntryCannotRevealTheCurrentVisitsUnvalidatedCards");

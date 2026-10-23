@@ -9,7 +9,7 @@ internal static partial class Program
     {
         var root = Directory.CreateTempSubdirectory("wardrobe-thumbnail-check-").FullName;
         var source = Path.Combine(root, "source.webp");
-        using (var image = new Image<Rgba32>(800, 1000, Color.Red)) image.SaveAsWebp(source);
+        using (var image = new Image<Rgba32>(800, 1000, Color.Red.ToPixel<Rgba32>())) image.SaveAsWebp(source);
         var store = new GalleryThumbnailStore(Path.Combine(root, "cache"));
         var first = await store.GetOrCreateAsync(source, 192);
         Require(first.IsFrozen && first.PixelWidth == 192 && first.PixelHeight == 240, "Thumbnail decodes reduced frozen pixels off the dispatcher");
@@ -37,7 +37,7 @@ internal static partial class Program
         File.WriteAllText(cache, "corrupt");
         var reopened = new GalleryThumbnailStore(Path.Combine(root, "cache"));
         Require((await reopened.GetOrCreateAsync(source, 192)).PixelWidth == 192, "Corrupt persistent thumbnail recovers from original source");
-        using (var image = new Image<Rgba32>(800, 1000, Color.Blue)) image.SaveAsWebp(source);
+        using (var image = new Image<Rgba32>(800, 1000, Color.Blue.ToPixel<Rgba32>())) image.SaveAsWebp(source);
         File.SetLastWriteTimeUtc(source, DateTime.UtcNow.AddSeconds(5));
         var changed = await store.GetOrCreateAsync(source, 192);
         Require(!ReferenceEquals(changed, first) && Directory.GetFiles(Path.Combine(root, "cache")).Length == 2,

@@ -29,8 +29,15 @@ internal static partial class Program
             PresentationSource.FromVisual(main), 0, System.Windows.Input.Key.Enter) { RoutedEvent = System.Windows.Input.Keyboard.PreviewKeyDownEvent }); Pump();
         Require(list.IsVisible && ((FrameworkElement)main.FindName("DetailPanel")).IsVisible, "Detail opens internally with the gallery retained behind it");
         Console.WriteLine($"Detail info checked {((RadioButton)main.FindName("GarmentInformationTab")).IsChecked}; info visible {((FrameworkElement)main.FindName("GarmentInformationContent")).IsVisible}");
-        Require(((FrameworkElement)main.FindName("GarmentInformationContent")).IsVisible && ((TextBlock)main.FindName("ItemFacts")).ActualHeight > 0,
+        Require(((FrameworkElement)main.FindName("GarmentInformationContent")).IsVisible &&
+            ((FrameworkElement)main.FindName("DetailFactsGrid")).ActualHeight > 0 &&
+            !string.IsNullOrWhiteSpace(((TextBlock)main.FindName("DetailAvailabilityValue")).Text),
             "Opening a garment immediately displays its information, not an empty tab");
+        ((Expander)main.FindName("DetailMoreInfo")).IsExpanded = true; Pump();
+        Require(((TextBlock)main.FindName("ItemFacts")).IsVisible && ((TextBlock)main.FindName("ItemFacts")).ActualHeight > 0 &&
+            ((TextBlock)main.FindName("ItemFacts")).Text.Contains("Talla: " + (selected.Item.Size ?? "sin indicar"), StringComparison.Ordinal) &&
+            ((TextBlock)main.FindName("ItemFacts")).Text.Contains("Tejido / composición: " + (selected.Item.Materials ?? "sin indicar"), StringComparison.Ordinal),
+            "ExpandedGarmentInformationRetainsTheSelectedGarmentsCompleteFacts");
         Render(main, Path.Combine(output, "gallery-native-detail.png"));
         Click(main, "BackToGalleryButton");
         Require(ReferenceEquals(list.SelectedItem, selected) && Math.Abs(Descendants<VirtualizingGalleryPanel>(list).Single().VerticalOffset - offset) < 1,

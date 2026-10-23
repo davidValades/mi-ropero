@@ -20,6 +20,7 @@ public partial class MainWindow
     private bool _closeWindowAfterEditor;
     private readonly List<string> _pendingPhotoPaths = [];
     private IInputElement? _focusBeforeEditor;
+    private long _editorPhotoRequest;
     private bool IsManaging => true; // Local editing is contextual, not a separate global browsing mode.
 
     private void AppMode_Changed(object sender, RoutedEventArgs e)
@@ -43,6 +44,10 @@ public partial class MainWindow
     {
         if (_selectedItem is null) { ItemFacts.Text = ""; return; }
         var item = _selectedItem;
+        DetailSizeValue.Text = item.Size ?? "Sin indicar";
+        DetailColorValue.Text = item.Colors ?? "Sin indicar";
+        DetailMaterialValue.Text = item.Materials ?? "Sin indicar";
+        DetailAvailabilityValue.Text = FeatureOptions.AvailabilityLabel(item.Availability);
         ItemFacts.Text = string.Join("\n", new[] {
             string.IsNullOrWhiteSpace(item.Model) ? null : "Modelo: " + item.Model,
             "Talla: " + (item.Size ?? "sin indicar"),
@@ -88,15 +93,42 @@ public partial class MainWindow
         _focusBeforeEditor = Keyboard.FocusedElement;
         _pendingPhotoPaths.Clear();
         PopulateEditor(item);
-        EditorTitle.Text = isNew ? "Añadir prenda" : "Editar · " + new ItemRow(item, _photosRoot).Title;
+        EditorTitle.Text = isNew ? "Añadir prenda" : "Editar · " + ItemRow.TitleFor(item);
         EditorStatus.Text = "";
         EditorDiscardBar.Visibility = Visibility.Collapsed;
-        EditorPhotoGallery.ItemsSource = new ItemRow(item, _photosRoot).Photos;
+        EditorPhotoGallery.ItemsSource = null;
         UpdatePendingPhotos();
         _editorSnapshot = CaptureEditor();
         EditorOverlay.Visibility = Visibility.Visible;
         CatalogContent.IsEnabled = false;
         BrandBox.Focus();
+        var row = _allRows.FirstOrDefault(candidate => candidate.Item.Id == item.Id)
+            ?? new ItemRow(item, _photosRoot, preparePhotoPresentation: false);
+        _ = PresentEditorPhotosAsync(row, ++_editorPhotoRequest);
+    }
+
+    private async Task PresentEditorPhotosAsync(ItemRow row, long request)
+    {
+        using var batch = PhotoBatch.Prepare(EditorLoadingSurface);
+        try
+        {
+            var preparation = row.PreparePhotoPresentationAsync(refresh: !row.IsPhotoPreparationPending);
+            // The detail owns its own photo lifetime, independently of cancelling the editor.
+            // Both consumers share one validation task, including secondary photos and a cold null preview.
+            if (_detailsOpen && !_todayOpen && !_settingsOpen && ReferenceEquals(ItemsList.SelectedItem, row))
+                _ = PresentDetailPhotosAsync(row, BeginDetailPhotoPresentation(row), preparation);
+            var presentation = await preparation;
+            if (_windowClosed || !_editorOpen || request != _editorPhotoRequest || _editorItemId != row.Item.Id ||
+                presentation.Version != row.PhotoPresentationVersion) return;
+            row.ApplyPhotoPresentation(presentation);
+            EditorPhotoGallery.ItemsSource = row.Photos;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
+        {
+            if (_editorOpen && request == _editorPhotoRequest)
+                EditorStatus.Text = "No se pudieron cargar las fotos. Puedes seguir editando la ficha.";
+            System.Diagnostics.Trace.TraceWarning("Garment editor photo unavailable: {0}", ex.Message);
+        }
     }
 
     private void PopulateEditor(ClothingItem item)
@@ -183,6 +215,7 @@ public partial class MainWindow
         var goHome = _homeAfterEditor;
         _homeAfterEditor = false;
         _editorOpen = false; _editorItemId = null; _editorIsNew = false; _closeWindowAfterEditor = false;
+        _editorPhotoRequest++;
         _pendingPhotoPaths.Clear();
         EditorDiscardBar.Visibility = EditorOverlay.Visibility = Visibility.Collapsed;
         EditorPhotoGallery.ItemsSource = null;
@@ -236,7 +269,12 @@ public partial class MainWindow
         var color = _paletteColor;
         var scroll = DetailsScroll.VerticalOffset;
         LoadCatalog();
-        if (_selectedItem?.Id == id) { _paletteColor = color; RefreshPalette(); }
+        if (_selectedItem?.Id == id)
+        {
+            _paletteColor = color;
+            _paletteNeedsRefresh = true;
+            if (GarmentOutfitTab.IsChecked == true) RefreshPalette();
+        }
         DetailsScroll.ScrollToVerticalOffset(scroll);
     }
 

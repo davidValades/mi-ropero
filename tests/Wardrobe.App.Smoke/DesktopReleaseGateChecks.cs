@@ -10,9 +10,15 @@ internal static partial class Program
         RunReleaseCheck("startup", "--startup-check");
         RunReleaseCheck("startup window", "--startup-window-check");
         RunReleaseCheck("gallery layout", "--gallery-layout-check");
+        foreach (var scenario in new[] { "scrollbars", "gallery", "detail", "picker", "today" })
+            RunReleaseCheck("visual polish " + scenario, "--visual-polish-check", scenario);
         RunReleaseCheck("thumbnail cache", "--thumbnail-check");
         RunReleaseCheck("async photo races", "--async-photo-check");
+        RunReleaseCheck("atomic photo skeleton", "--photo-batch-check");
         RunReleaseCheck("deferred photo restoration", "--deferred-photo-check");
+        foreach (var scenario in new[] { "information", "skeleton-batch", "navigation", "editor", "freshness", "photo-click", "primary-viewer", "overlay", "editor-freshness", "reload",
+            "editor-cancel-pending", "editor-secondary", "editor-before-apply" })
+            RunReleaseCheck("garment detail " + scenario, "--garment-detail-check", scenario);
         RunDesktopPerformanceBaseline();
         RunPhotoStartupChecks();
 
@@ -23,6 +29,7 @@ internal static partial class Program
         RunReleaseCheck("today", workspace, "--today-check");
         RunReleaseCheck("today entry ownership", "--today-entry-owner-check");
         RunReleaseCheck("today local-first", "--today-local-first-check");
+        RunReleaseCheck("today unsaved wear", "--today-wear-check");
         RunReleaseCheck("navigation", workspace, "--today-navigation-check");
         RunReleaseCheck("settings favorites", "--integration-review-check", "favorites");
         RunReleaseCheck("settings history garment", "--integration-review-check", "calendar");

@@ -10,7 +10,7 @@ internal static partial class Program
     {
         var root = Directory.CreateTempSubdirectory("wardrobe-startup-window-").FullName;
         var photos = Path.Combine(root, "photos"); Directory.CreateDirectory(photos);
-        var app = new Wardrobe.App.App { ShutdownMode = ShutdownMode.OnExplicitShutdown }; app.InitializeComponent();
+        var app = CreateSmokeApplication();
         TodayView Factory(WardrobeStore s, string p, TimeProvider c) => throw new InvalidOperationException("Navigation choice during startup was ignored");
         using var reviewLock = new FileStream(Path.Combine(photos, "studio-review.md"), FileMode.Create, FileAccess.ReadWrite, FileShare.None);
         var window = new MainWindow(root, Path.Combine(root, "secure"), TimeProvider.System, Factory) { Left = -10000, Top = -10000 };
