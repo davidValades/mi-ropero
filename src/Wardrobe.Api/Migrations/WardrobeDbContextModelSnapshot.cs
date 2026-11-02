@@ -360,6 +360,38 @@ namespace Wardrobe.Api.Migrations
                     b.ToTable("PasskeyCredentials");
                 });
 
+            modelBuilder.Entity("Wardrobe.Api.Storage.PasswordAccessEntity", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("FailedAttempts")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("LockedUntilUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("PasswordHash")
+                        .HasMaxLength(1024)
+                        .HasColumnType("character varying(1024)");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("PasswordAccess");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            FailedAttempts = 0,
+                            Version = 0L
+                        });
+                });
+
             modelBuilder.Entity("Wardrobe.Api.Storage.RecoveryCodeEntity", b =>
                 {
                     b.Property<Guid>("Id")

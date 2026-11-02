@@ -11,6 +11,7 @@ public sealed class WardrobeDbContext(DbContextOptions<WardrobeDbContext> option
     public DbSet<PairingEntity> Pairings => Set<PairingEntity>();
     public DbSet<PasskeyCeremonyEntity> PasskeyCeremonies => Set<PasskeyCeremonyEntity>();
     public DbSet<RecoveryCodeEntity> RecoveryCodes => Set<RecoveryCodeEntity>();
+    public DbSet<PasswordAccessEntity> PasswordAccess => Set<PasswordAccessEntity>();
     public DbSet<SyncOperationEntity> SyncOperations => Set<SyncOperationEntity>();
     public DbSet<EntityStateEntity> EntityStates => Set<EntityStateEntity>();
     public DbSet<EntityHistoryEntity> EntityHistory => Set<EntityHistoryEntity>();
@@ -23,6 +24,14 @@ public sealed class WardrobeDbContext(DbContextOptions<WardrobeDbContext> option
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<PasswordAccessEntity>(entity =>
+        {
+            entity.HasKey(access => access.Id);
+            entity.Property(access => access.Id).ValueGeneratedNever();
+            entity.Property(access => access.PasswordHash).HasMaxLength(1024);
+            entity.Property(access => access.Version).IsConcurrencyToken();
+            entity.HasData(new PasswordAccessEntity());
+        });
         modelBuilder.Entity<OutfitPreferenceEntity>(entity =>
         {
             entity.HasKey(p => new { p.OwnerId, p.Key });

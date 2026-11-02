@@ -44,6 +44,16 @@ internal sealed class PublishedPwaHost : IAsyncDisposable
     public string SecondSessionToken => "test-second-session-only-token";
     public string ServerDiagnostics => string.Join(Environment.NewLine, _serverLog);
 
+    internal async Task EnableTestPasswordAsync(string password)
+    {
+        var options = new DbContextOptionsBuilder<WardrobeDbContext>()
+            .UseSqlite($"Data Source={Path.Combine(_temporaryRoot, "wardrobe-test.db")}").Options;
+        await using var db = new WardrobeDbContext(options);
+        var access = await db.PasswordAccess.SingleAsync();
+        access.PasswordHash = new Wardrobe.Api.Identity.RecoveryCodeHasher(1000).Hash(password);
+        await db.SaveChangesAsync();
+    }
+
     public static async Task<PublishedPwaHost> StartAsync(Dictionary<string, GarmentStyleProfile>? profiles = null,
         Func<PublishedPwaHost, Task>? checkHealth = null, Func<string, Task>? deleteTemporaryRoot = null)
     {

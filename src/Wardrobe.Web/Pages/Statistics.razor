@@ -13,7 +13,7 @@ else if (!HasAccess)
     <section class="empty-state" aria-live="polite"><p class="eyebrow">Copia privada</p>
         <h1>@(_availability == AuthenticationAvailability.ConnectionRequired ? "Necesitas conexión la primera vez." : "Inicia sesión para ver tus estadísticas.")</h1>
         <p>Con una copia descargada, podrás consultar tus estadísticas sin conexión.</p>
-        <a class="button button-primary" href="/signin">Entrar con passkey</a>
+        <a class="button button-primary" href="/signin">Entrar</a>
     </section>
 }
 else

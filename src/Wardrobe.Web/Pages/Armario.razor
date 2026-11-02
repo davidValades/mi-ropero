@@ -19,7 +19,7 @@ else if (_availability != AuthenticationAvailability.Authenticated)
         <p class="eyebrow">Copia privada</p>
         <h1>@(_availability == AuthenticationAvailability.ConnectionRequired ? "Necesitas conexión la primera vez." : "Inicia sesión para ver tu armario.")</h1>
         <p>Cuando este dispositivo tenga una copia descargada, podrás consultar el armario sin conexión.</p>
-        <a class="button button-primary" href="/signin">Entrar con passkey</a>
+        <a class="button button-primary" href="/signin">Entrar</a>
     </section>
 }
 else

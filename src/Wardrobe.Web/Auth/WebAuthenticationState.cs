@@ -28,6 +28,14 @@ public sealed class WebAuthenticationState(
             : AuthenticationAvailability.ConnectionRequired;
     }
 
+    public async Task<BrowserSession> SignInWithPasswordAsync(string password, CancellationToken cancellationToken)
+    {
+        var current = await local.ReadAsync(cancellationToken);
+        var session = await api.SignInWithPasswordAsync(password, "Este navegador", current.DeviceId, cancellationToken);
+        await RememberTrustedDeviceAsync(session, cancellationToken);
+        return session;
+    }
+
     public async Task<BrowserSession> SignInAsync(CancellationToken cancellationToken)
     {
         var ceremony = await api.BeginAuthenticationAsync(cancellationToken);

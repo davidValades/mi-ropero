@@ -10,7 +10,7 @@
 <PageTitle>Crear outfit · Mi Ropero</PageTitle>
 @if (_loading) { <LoadingSkeleton Layout="creator" Label="Preparando tus prendas…" /> }
 else if (_loadError) { <p class="notice notice-error" role="status">No se pudo abrir tu armario guardado. Vuelve a abrir Crear outfit.</p> }
-else if (_availability != AuthenticationAvailability.Authenticated) { <section class="empty-state"><h1>Inicia sesión antes de crear un outfit.</h1><a class="button button-primary" href="/signin">Entrar con passkey</a></section> }
+else if (_availability != AuthenticationAvailability.Authenticated) { <section class="empty-state"><h1>Inicia sesión antes de crear un outfit.</h1><a class="button button-primary" href="/signin">Entrar</a></section> }
 else
 {
     <section class="page-heading"><div><p class="eyebrow">Crear outfit</p><h1>Empieza por una prenda.</h1></div><SyncStatusPill Status="Wardrobe.LastSyncStatus" PendingCount="Wardrobe.Local.Outbox.Count" IsSynchronizing="@(_syncStarted && !_syncCompleted)" /></section>

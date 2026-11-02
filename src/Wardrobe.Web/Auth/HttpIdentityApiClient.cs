@@ -20,6 +20,9 @@ public sealed class HttpIdentityApiClient(HttpClient http) : IIdentityApiClient
         }
     }
 
+    public Task<BrowserSession> SignInWithPasswordAsync(string password, string deviceName, Guid? existingDeviceId, CancellationToken cancellationToken) =>
+        PostAsync<BrowserSession>("/api/auth/password", new PasswordSignInRequest(password, deviceName, existingDeviceId), cancellationToken);
+
     public Task<WebPasskeyCeremony> BeginAuthenticationAsync(CancellationToken cancellationToken) =>
         PostAsync<WebPasskeyCeremony>("/api/auth/begin", null, cancellationToken);
 
@@ -83,6 +86,7 @@ public sealed class HttpIdentityApiClient(HttpClient http) : IIdentityApiClient
     }
 
     private sealed record ApiErrorResponse(string Code, string Message);
+    private sealed record PasswordSignInRequest(string Password, string DeviceName, Guid? ExistingDeviceId);
     private sealed record BootstrapBeginRequest(string BootstrapToken, Guid OwnerId, string DeviceName);
     private sealed record BootstrapCompleteRequest(string BootstrapToken, string CeremonyId, string ResponseJson, string DeviceName, string? Client);
     private sealed record AuthenticationCompleteRequest(string CeremonyId, string ResponseJson, string? Client);

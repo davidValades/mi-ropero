@@ -3,7 +3,7 @@
 @inject PwaWardrobeState Wardrobe
 <PageTitle>Mis outfits · Mi Ropero</PageTitle>
 @if (_loading) { <LoadingSkeleton Layout="outfits" Label="Abriendo tus conjuntos…" /> }
-else if (_availability != AuthenticationAvailability.Authenticated) { <section class="empty-state"><h1>Inicia sesión para ver tus outfits.</h1><a class="button button-primary" href="/signin">Entrar con passkey</a></section> }
+else if (_availability != AuthenticationAvailability.Authenticated) { <section class="empty-state"><h1>Inicia sesión para ver tus outfits.</h1><a class="button button-primary" href="/signin">Entrar</a></section> }
 else if (_loadError) { <p class="notice notice-error" role="status">No se pudo abrir el armario guardado. Vuelve a abrir Mis outfits.</p> }
 else
 {

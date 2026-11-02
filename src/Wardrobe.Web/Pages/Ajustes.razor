@@ -3,7 +3,7 @@
 @inject PwaWardrobeState Wardrobe
 <PageTitle>Ajustes · Mi Ropero</PageTitle>
 @if (_loading) { <p class="page-loading">Abriendo ajustes…</p> }
-else if (_availability != AuthenticationAvailability.Authenticated) { <section class="empty-state"><h1>Inicia sesión para abrir ajustes.</h1><a class="button button-primary" href="/signin">Entrar con passkey</a></section> }
+else if (_availability != AuthenticationAvailability.Authenticated) { <section class="empty-state"><h1>Inicia sesión para abrir ajustes.</h1><a class="button button-primary" href="/signin">Entrar</a></section> }
 else
 {
     <section class="page-surface settings-surface" data-page-surface>

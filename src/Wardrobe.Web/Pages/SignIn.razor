@@ -6,7 +6,7 @@
 <section class="auth-panel" aria-labelledby="signin-title">
     <p class="eyebrow">Acceso privado</p>
     <h1 id="signin-title">Entra en tu armario.</h1>
-    <p class="auth-copy">Si ya tienes acceso en el móvil, puedes conectar este ordenador con un código desde Seguridad, sin Windows Hello. También puedes usar tu passkey con huella o Face ID.</p>
+    <p class="auth-copy">Entra con tu contraseña desde este navegador. También puedes usar tu passkey o un código de otro dispositivo.</p>
 
     @if (_error is not null)
     {
@@ -18,22 +18,75 @@
         <a class="button button-primary" href="/armario">Abrir mi armario</a>
     }
 
-    <button class="button button-primary" type="button" disabled="@_busy" @onclick="SignInAsync">
-        @(_busy ? "Abriendo passkey…" : "Entrar con passkey")
-    </button>
-    <nav class="auth-links" aria-label="Opciones de acceso">
-        <a href="/recover">He cambiado de dispositivo</a>
-        <a class="button button-quiet" href="/emparejar">Conectar con código del móvil (sin passkey)</a>
-    </nav>
+    @if (!_success)
+    {
+        <form class="auth-form" @onsubmit="SignInWithPasswordAsync" @onsubmit:preventDefault>
+            <label for="signin-password">Contraseña</label>
+            <input id="signin-password" name="password" type="password" autocomplete="current-password"
+                   @bind="_password" @bind:event="oninput" required disabled="@_busy" />
+            <button class="button button-primary" type="submit" disabled="@(_busy || string.IsNullOrEmpty(_password))">
+                @(_busy ? "Entrando…" : "Entrar con contraseña")
+            </button>
+        </form>
+        <button class="button button-quiet" type="button" disabled="@_busy" @onclick="SignInAsync">
+            Entrar con passkey
+        </button>
+        <nav class="auth-links" aria-label="Opciones de acceso">
+            <a href="/recover">He cambiado de dispositivo</a>
+            <a class="button button-quiet" href="/emparejar">Conectar con código del móvil (sin passkey)</a>
+        </nav>
+    }
 </section>
 
 @code {
     private bool _busy;
     private bool _success;
+    private string _password = string.Empty;
     private string? _error;
+
+    private async Task SignInWithPasswordAsync()
+    {
+        if (_busy || string.IsNullOrEmpty(_password)) return;
+        _busy = true;
+        _error = null;
+
+        try
+        {
+            await Authentication.SignInWithPasswordAsync(_password, CancellationToken.None);
+            _success = true;
+        }
+        catch (IdentityApiException error)
+        {
+            _error = error.Code switch
+            {
+                "password_incorrect" => "La contraseña no es correcta.",
+                "password_locked" => "Demasiados intentos. Espera unos minutos y vuelve a intentarlo.",
+                "password_unavailable" => "La entrada con contraseña no está disponible. Inténtalo más tarde.",
+                _ => "No se ha podido entrar. Vuelve a intentarlo."
+            };
+        }
+        catch (NotSupportedException)
+        {
+            _error = "La entrada con contraseña no está disponible. Inténtalo más tarde.";
+        }
+        catch (HttpRequestException)
+        {
+            _error = "Necesitas conexión para entrar con contraseña. Comprueba la conexión e inténtalo de nuevo.";
+        }
+        catch (Exception)
+        {
+            _error = "No se ha podido entrar. Vuelve a intentarlo.";
+        }
+        finally
+        {
+            _password = string.Empty;
+            _busy = false;
+        }
+    }
 
     private async Task SignInAsync()
     {
+        if (_busy) return;
         _busy = true;
         _error = null;
 
@@ -56,6 +109,7 @@
         }
         finally
         {
+            _password = string.Empty;
             _busy = false;
         }
     }

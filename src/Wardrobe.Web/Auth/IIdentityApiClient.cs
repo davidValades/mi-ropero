@@ -3,6 +3,8 @@ namespace Wardrobe.Web.Auth;
 public interface IIdentityApiClient
 {
     Task<bool> IsReachableAsync(CancellationToken cancellationToken);
+    Task<BrowserSession> SignInWithPasswordAsync(string password, string deviceName, Guid? existingDeviceId, CancellationToken cancellationToken) =>
+        throw new NotSupportedException("La entrada con contraseña no está disponible.");
     Task<WebPasskeyCeremony> BeginAuthenticationAsync(CancellationToken cancellationToken);
     Task<BrowserSession> CompleteAuthenticationAsync(string ceremonyId, PasskeyBrowserResponse response, CancellationToken cancellationToken);
     Task<WebPasskeyCeremony> BeginBootstrapAsync(string bootstrapToken, Guid ownerId, string deviceName, CancellationToken cancellationToken);

@@ -1,7 +1,9 @@
 using Amazon.S3;
 using Fido2NetLib;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
+using System.Threading.RateLimiting;
 using Wardrobe.Api.Application;
 using Wardrobe.Api.Endpoints;
 using Wardrobe.Api.Identity;
@@ -57,6 +59,26 @@ builder.Services.AddSingleton(new WardrobeCalendarSettings(builder.Configuration
 builder.Services.AddScoped<DeviceSessionService>();
 builder.Services.AddScoped<IDeviceSessionReader>(sp => sp.GetRequiredService<DeviceSessionService>());
 builder.Services.AddScoped<IDeviceSessionIssuer>(sp => sp.GetRequiredService<DeviceSessionService>());
+builder.Services.AddScoped<PasswordAccessService>();
+builder.Services.AddRateLimiter(options =>
+{
+    options.AddFixedWindowLimiter("password-access", limiter =>
+    {
+        limiter.PermitLimit = 20;
+        limiter.Window = TimeSpan.FromMinutes(1);
+        limiter.QueueLimit = 0;
+        limiter.AutoReplenishment = true;
+        limiter.QueueProcessingOrder = QueueProcessingOrder.OldestFirst;
+    });
+    options.OnRejected = async (context, ct) =>
+    {
+        context.HttpContext.Response.StatusCode = 429;
+        context.HttpContext.Response.Headers.CacheControl = "no-store";
+        context.HttpContext.Response.Headers.RetryAfter = "60";
+        await context.HttpContext.Response.WriteAsJsonAsync(new ApiError("password_rate_limited",
+            "Hay demasiadas solicitudes de entrada. Espera un minuto y vuelve a intentarlo."), ct);
+    };
+});
 RegisterBlobStore(builder.Services, builder.Configuration, builder.Environment.ContentRootPath);
 
 var app = builder.Build();
@@ -69,9 +91,12 @@ if (builder.Configuration.GetValue<bool>("Database:ApplyMigrationsOnStart"))
 
 app.UseApiExceptionResponses();
 app.UseStaticFiles();
+app.UseRouting();
+app.UseRateLimiter();
 app.MapStaticAssets();
 app.MapGet("/health", () => Results.Ok(new { status = "ok", wearUndoProtocol = 1, outfitLaundryProtocol = 2, wearLookProtocol = 1, brandCatalogProtocol = 1 }));
 app.MapIdentityEndpoints();
+app.MapPasswordAccessEndpoints();
 app.MapSyncEndpoints();
 app.MapBrandEndpoints();
 app.MapOutfitPreferenceEndpoints();
