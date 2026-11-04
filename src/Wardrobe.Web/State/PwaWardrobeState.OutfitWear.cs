@@ -47,7 +47,7 @@ public sealed partial class PwaWardrobeState
             unknown ? WearUndoPhase.Unknown : WearUndoPhase.Confirmed, confirmed, preserved.AsReadOnly())
             { PreservedLaundryItemIds = preservedLaundry.AsReadOnly() };
     }
-    public async Task<OutfitWearResult> RecordOutfitWearTodayAsync(IReadOnlyList<string> itemIds, OutfitSnapshot? expectedOutfit, CancellationToken cancellationToken)
+    public async Task<OutfitWearResult> RecordOutfitWearTodayAsync(IReadOnlyList<string> itemIds, OutfitSnapshot? expectedOutfit, CancellationToken cancellationToken, DateOnly? expectedDay = null, Guid? expectedDeviceId = null)
     {
         ArgumentNullException.ThrowIfNull(itemIds);
         if (itemIds.Count == 0 || itemIds.Any(string.IsNullOrWhiteSpace))
@@ -56,14 +56,18 @@ public sealed partial class PwaWardrobeState
         var expected = expectedOutfit is null ? null : expectedOutfit with { ItemIds = expectedOutfit.ItemIds.ToArray() };
         if (expected is not null && ids.Except(expected.ItemIds, StringComparer.Ordinal).Any())
             throw new ArgumentException("Selecciona prendas de este outfit.", nameof(itemIds));
-        var expectedDevice = Local.DeviceId;
+        var expectedDevice = expectedDeviceId ?? Local.DeviceId;
         var date = await GetTodayAsync(cancellationToken);
+        if (expectedDay is { } selectedDay && selectedDay != date)
+            throw new InvalidOperationException("Ha cambiado el día. Actualiza la propuesta de hoy antes de registrar el uso.");
         var operationIds = ids.ToDictionary(id => id, _ => Guid.NewGuid(), StringComparer.Ordinal);
         var undoIds = ids.ToDictionary(id => id, _ => Guid.NewGuid(), StringComparer.Ordinal);
         var groupId = Guid.NewGuid();
         var startedAt = _timeProvider.GetUtcNow();
         for (var attempt = 0; attempt < 5; attempt++)
         {
+            if (await GetTodayAsync(cancellationToken) != date)
+                throw new InvalidOperationException("Ha cambiado el día. Actualiza la propuesta de hoy antes de registrar el uso.");
             var current = await local.ReadAsync(cancellationToken);
             var device = RequireDevice(current);
             expectedDevice ??= device;

@@ -1,0 +1,16 @@
+.four-day-suggestions{margin:1.8rem 0;min-width:0}
+.forecast-heading{display:flex;justify-content:space-between;align-items:center;gap:1rem;margin-bottom:1rem}
+.forecast-heading h3{margin:0;font-size:1.25rem;letter-spacing:-.03em}
+.forecast-heading small,.forecast-notice{color:var(--ink-muted,#617168);font-size:.85rem;line-height:1.5}
+.forecast-heading .text-button{font-size:.85rem;white-space:nowrap}
+.forecast-occasions{margin-bottom:1rem;flex-wrap:wrap}
+.forecast-featured{padding-bottom:1.2rem}
+.forecast-upcoming{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.6rem;min-width:0}
+.forecast-actions{display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:.8rem;margin-top:.85rem}
+.forecast-actions ::deep .outfit-wear-action{flex:1 1 15rem;min-width:0}
+.forecast-actions ::deep .outfit-wear-action>.button{width:100%}
+.forecast-actions>.button{flex:1 1 12rem}
+.forecast-skeleton{min-height:175px}
+.forecast-featured-skeleton{height:260px;border-radius:24px;margin-bottom:1.2rem}
+.forecast-small-skeleton{height:175px;border-radius:18px}
+@media(max-width:359px){.forecast-upcoming{gap:.35rem}.forecast-actions{display:block}.forecast-actions>.button{width:100%;margin-top:.8rem}}

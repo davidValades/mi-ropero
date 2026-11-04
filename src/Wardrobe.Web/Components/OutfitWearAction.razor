@@ -40,6 +40,8 @@
     [Parameter] public string IdPrefix { get; set; } = "outfit-wear";
     [Parameter] public bool Disabled { get; set; }
     [Parameter] public bool QuickRecord { get; set; }
+    [Parameter] public DateOnly? ExpectedDay { get; set; }
+    [Parameter] public Guid? ExpectedDeviceId { get; set; }
     [Parameter] public EventCallback<IReadOnlyList<string>> OnRecorded { get; set; }
     [Parameter] public EventCallback<bool> OnBusyChanged { get; set; }
     [Parameter] public EventCallback OnChanged { get; set; }
@@ -47,6 +49,7 @@
     private string[] _submittedIds = [];
     private OutfitSnapshot? _submittedOutfit;
     private DateOnly _submittedDay;
+    private Guid? _submittedDevice;
     private OutfitWearResult? _undo;
     private string? _key, _message, _pendingFocus;
     private bool _confirming, _busy, _error, _disposed, _undoRequested;
@@ -74,19 +77,26 @@
         var ids = ItemIds.Distinct(StringComparer.Ordinal).ToArray();
         if (ids.Length == 0) return;
         var expected = ExpectedOutfit is null ? null : ExpectedOutfit with { ItemIds = ExpectedOutfit.ItemIds.ToArray() };
+        var expectedDevice = ExpectedDeviceId ?? Wardrobe.Local.DeviceId;
         await SetBusyAsync(true);
         _message = null; _error = false;
         try
         {
             await Wardrobe.LoadAsync(CancellationToken.None);
             if (_disposed) return;
+            if (expectedDevice is null || Wardrobe.Local.DeviceId != expectedDevice)
+                throw new InvalidOperationException("El dispositivo ha cambiado. Vuelve a abrir la propuesta antes de registrar el uso.");
+            _submittedDevice = expectedDevice;
             _submittedDay = await Wardrobe.GetTodayAsync(CancellationToken.None);
+            if (ExpectedDay is { } expectedDay && expectedDay != _submittedDay)
+                throw new InvalidOperationException("Ha cambiado el día. Actualiza la propuesta de hoy antes de registrar el uso.");
             _submittedIds = ids; _submittedOutfit = expected; _selected.Clear();
             foreach (var id in ids) if (Wardrobe.CanRecordWear(id, _submittedDay)) _selected.Add(id);
             _confirming = true;
             if (QuickRecord && _selected.Count == ids.Length) await CommitPreparedAsync();
             else _pendingFocus = IdPrefix + "-question";
         }
+        catch (InvalidOperationException error) { if (!_disposed) { _error = true; _message = error.Message; } }
         catch { if (!_disposed) { _error = true; _message = "No se pudo abrir tu ropa guardada. Vuelve a intentarlo."; } }
         finally { await SetBusyAsync(false); }
     }
@@ -105,7 +115,7 @@
         var ids = _submittedIds.Where(_selected.Contains).ToArray();
         try
         {
-            var result = await Wardrobe.RecordOutfitWearTodayAsync(ids, _submittedOutfit, CancellationToken.None);
+            var result = await Wardrobe.RecordOutfitWearTodayAsync(ids, _submittedOutfit, CancellationToken.None, _submittedDay, _submittedDevice);
             if (_disposed || Wardrobe.Local.DeviceId != result.DeviceId) return;
             if (result.Changes.Count > 0) { _undo = result; _undoRequested = false; }
             _confirming = false;

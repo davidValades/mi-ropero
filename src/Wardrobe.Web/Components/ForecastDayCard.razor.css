@@ -1,0 +1,22 @@
+.forecast-day-card{min-width:0;padding:1rem;border:1px solid var(--line,#dce2da);border-radius:24px;background:var(--surface,#fffdf8)}
+.forecast-day-heading{display:flex;justify-content:space-between;align-items:center;gap:.75rem;margin-bottom:.8rem;font-size:.95rem}
+.forecast-weather{display:flex;align-items:center;gap:.45rem;color:var(--ink-muted,#617168);white-space:nowrap;font-variant-numeric:tabular-nums}
+.forecast-weather ::deep svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:2}
+.forecast-open{display:block;width:100%;border:0;padding:0;text-align:left;background:transparent;color:inherit;cursor:pointer;border-radius:16px}
+.forecast-open:focus-visible{outline:3px solid var(--accent,#245648);outline-offset:5px}
+.forecast-pieces{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.5rem}
+.forecast-piece{display:block;min-width:0;aspect-ratio:4/5;overflow:hidden;border-radius:14px;background:#f3eee5}
+.forecast-piece ::deep .garment-image-frame{width:100%;height:100%;aspect-ratio:4/5;border-radius:inherit}
+.forecast-piece ::deep img{width:100%;height:100%;object-fit:contain}
+.forecast-outfit-caption{display:flex;justify-content:space-between;gap:.5rem;margin-top:.8rem;font-size:.9rem;line-height:1.45}
+.forecast-rain{display:block;margin-top:.5rem;color:var(--ink-muted,#617168);font-size:.8rem}
+.forecast-empty{margin:.6rem 0;min-height:5rem;color:var(--ink-muted,#617168)}
+.is-compact{padding:.7rem;border-radius:18px}
+.is-compact .forecast-day-heading{display:block;margin-bottom:.65rem;font-size:.8rem}
+.is-compact .forecast-weather{margin-top:.4rem;font-size:.75rem;gap:.2rem;white-space:normal}
+.is-compact .forecast-weather ::deep svg{width:20px;height:20px;flex-shrink:0}
+.is-compact .forecast-pieces{gap:.2rem}
+.is-compact .forecast-piece{border-radius:6px}
+.forecast-compact-caption{display:flex;justify-content:space-between;align-items:center;min-height:2.3rem;margin-top:.2rem;font-size:.75rem;font-weight:600}
+@media(min-width:700px){.forecast-day-card:not(.is-compact) .forecast-pieces{grid-template-columns:repeat(5,minmax(0,1fr))}.is-compact .forecast-day-heading{display:flex;flex-wrap:wrap}.is-compact .forecast-weather{margin:0}}
+@media(prefers-reduced-motion:no-preference){.forecast-open{transition:opacity .18s ease}.forecast-open:active{opacity:.72}}

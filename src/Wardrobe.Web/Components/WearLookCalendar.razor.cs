@@ -13,10 +13,13 @@ public partial class WearLookCalendar
     [Parameter] public IReadOnlyList<WearSnapshot> History { get; set; } = [];
     [Parameter] public IReadOnlyDictionary<string, GarmentSnapshot> Garments { get; set; } = new Dictionary<string, GarmentSnapshot>();
     [Parameter] public DateOnly Today { get; set; }
+    [Parameter] public bool ShowSuggestions { get; set; }
+    [Parameter] public EventCallback OnWearChanged { get; set; }
+    [Parameter] public EventCallback<DateOnly> OnTodayChanged { get; set; }
     [Parameter] public EventCallback<WearLookGarmentNavigation> OnOpenGarment { get; set; }
     private static readonly CultureInfo Spanish = CultureInfo.GetCultureInfo("es-ES");
     private static readonly string[] Weekdays = ["L", "M", "X", "J", "V", "S", "D"];
-    private DateOnly _month, _selected;
+    private DateOnly _month, _selected, _lastToday;
     private int Offset => ((int)_month.DayOfWeek + 6) % 7;
     private IEnumerable<DateOnly> Days => Enumerable.Range(0, DateTime.DaysInMonth(_month.Year, _month.Month)).Select(_month.AddDays);
     private IReadOnlyList<WearLookQueryEntry> MonthEntries => WearLookHistory.ForMonth(Entries.Where(e => !e.Snapshot.IsDeleted)
@@ -27,7 +30,12 @@ public partial class WearLookCalendar
         !SelectedEntries.Any(e => e.Snapshot.ItemIds.Contains(w.ItemId))).DistinctBy(w => w.ItemId).ToArray();
     protected override void OnParametersSet()
     {
-        if (_month != default) return;
+        if (_month != default)
+        {
+            if (Today != _lastToday && _selected == _lastToday) { _selected = Today; _month = new(Today.Year, Today.Month, 1); }
+            _lastToday = Today; return;
+        }
+        _lastToday = Today;
         _selected = Today == default ? DateOnly.FromDateTime(DateTime.Today) : Today;
         _month = new(_selected.Year, _selected.Month, 1);
     }

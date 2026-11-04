@@ -1,0 +1,40 @@
+@using System.Globalization
+<article class="forecast-day-card @(Compact ? "is-compact" : "")" data-forecast-day="@Suggestion.Day.ToString("yyyy-MM-dd")" data-compact="@(Compact ? "true" : "false")">
+    <header class="forecast-day-heading">
+        <strong>@Suggestion.Day.ToString("ddd, d MMM", Spanish)</strong>
+        <span class="forecast-weather"><WeatherIcon Code="Suggestion.Forecast?.DailyWeatherCode" />
+            @if (Suggestion.Forecast is { } weather) { <span>@WeatherIcon.Metric(weather.MinC)° / @WeatherIcon.Metric(weather.MaxC)°</span> }
+            else { <small>Sin previsión</small> }
+        </span>
+    </header>
+    @if (Suggestion.Proposal is { } proposal)
+    {
+        <button type="button" class="forecast-open" id="@Id" aria-label="@($"Ver propuesta del {Suggestion.Day:d MMMM}")" @onclick="OnOpen">
+            <span class="forecast-pieces">
+                @foreach (var id in Pieces(proposal))
+                {
+                    if (Garments.TryGetValue(id, out var garment))
+                    { <span @key="id" class="forecast-piece" data-forecast-item="@id"><StudioPhoto Photo="@(garment.Photos.FirstOrDefault(p => p.Role == PhotoRole.Front))" Alt="@(garment.Model ?? garment.Category)" /></span> }
+                }
+            </span>
+            @if (!Compact) { <span class="forecast-outfit-caption">@proposal.Reason <span aria-hidden="true">↗</span></span> }
+            else { <span class="forecast-compact-caption">Ver conjunto <span aria-hidden="true">↗</span></span> }
+        </button>
+        @if (!Compact && Suggestion.Forecast?.RainProbability is { } rain) { <small class="forecast-rain">Lluvia @WeatherIcon.Metric(rain)%@if (Suggestion.Climate.WindWarning) { <span> · Viento fuerte</span> }</small> }
+        else if (Compact && Suggestion.Climate.RainWarning) { <small class="forecast-rain">Lluvia @WeatherIcon.Metric(Suggestion.Forecast?.RainProbability)%</small> }
+    }
+    else
+    { <p class="forecast-empty">Sin combinación disponible</p>@if (!Compact) { <small>Prueba otra ocasión o revisa la ropa disponible.</small> } }
+</article>
+@code {
+    [Parameter, EditorRequired] public ForecastOutfitDay Suggestion { get; set; } = default!;
+    [Parameter, EditorRequired] public IReadOnlyDictionary<string, GarmentSnapshot> Garments { get; set; } = default!;
+    [Parameter] public bool Compact { get; set; }
+    [Parameter] public string Id { get; set; } = "forecast-open";
+    [Parameter] public EventCallback OnOpen { get; set; }
+    private static readonly CultureInfo Spanish = CultureInfo.GetCultureInfo("es-ES");
+    private IEnumerable<string> Pieces(TodayOutfitProposal proposal) => proposal.ItemIds
+        .OrderBy(id => Garments.TryGetValue(id, out var g) ? OutfitSlots.Resolve(g.Category) switch
+            { OutfitSlot.Base => 0, OutfitSlot.Bottoms => 1, OutfitSlot.Footwear => 2, OutfitSlot.MidLayer => 3, _ => 4 } : 5)
+        .Take(Compact ? 3 : 10);
+}

@@ -53,7 +53,7 @@ public sealed partial class PublishedPwaOfflineTests
             await page.EvaluateAsync("""day=>{const original=Intl.DateTimeFormat.prototype.formatToParts;Intl.DateTimeFormat.prototype.formatToParts=function(value){return original.call(this,value).map(p=>({...p,value:p.type==='year'?day.slice(0,4):p.type==='month'?day.slice(5,7):p.type==='day'?day.slice(8,10):p.value}));};window.dispatchEvent(new Event('focus'));}""", next.ToString("yyyy-MM-dd"));
             await page.GetByText("Previsión antigua · no usada para el clima actual", new() { Exact = true }).WaitForAsync();
             await Assertions.Expect(page.Locator(".today-heading .eyebrow")).ToHaveTextAsync(next.ToString("dddd, d MMMM", System.Globalization.CultureInfo.GetCultureInfo("es-ES")));
-            Assert.Single(requests); Assert.Equal(1, await page.EvaluateAsync<int>("window.hoyPositionCalls || 0"));
+            Assert.Single(requests, request => request.Url.Contains("forecast_days=1")); Assert.Equal(1, await page.EvaluateAsync<int>("window.hoyPositionCalls || 0"));
             Assert.Equal(before, await ReadHoyCatalog(page));
         });
     }
@@ -88,7 +88,7 @@ public sealed partial class PublishedPwaOfflineTests
             Assert.DoesNotContain(requests, r => r.Url.Contains("/v1/forecast"));
             await page.Locator("[data-city-choice]").First.ClickAsync();
             await page.GetByText("Previsión de hoy", new() { Exact = true }).WaitForAsync();
-            Assert.Single(requests, r => r.Url.Contains("/v1/forecast"));
+            Assert.Single(requests, r => r.Url.Contains("/v1/forecast") && r.Url.Contains("forecast_days=1"));
             await page.GetByRole(AriaRole.Button, new() { Name = "Olvidar zona", Exact = true }).ClickAsync();
             await page.GetByRole(AriaRole.Button, new() { Name = "Usar mi ubicación", Exact = true }).WaitForAsync();
         });
@@ -100,7 +100,7 @@ public sealed partial class PublishedPwaOfflineTests
             var before = await ReadHoyCatalog(page);
             await page.GetByRole(AriaRole.Button, new() { Name = "Usar mi ubicación", Exact = true }).ClickAsync();
             await page.GetByText("Previsión de hoy", new() { Exact = true }).WaitForAsync();
-            var request = Assert.Single(requests);
+            var request = Assert.Single(requests, r => r.Url.Contains("forecast_days=1"));
             Assert.Contains("latitude=40.4", request.Url); Assert.Contains("longitude=-3.7", request.Url);
             Assert.DoesNotContain("40.416", request.Url);
             Assert.DoesNotContain("W001", request.Url); Assert.DoesNotContain(host.DeviceId.ToString(), request.Url);

@@ -16,6 +16,8 @@
                     @onclick="() => Select(day)"><span>@day.Day</span>@if (used) { <span class="calendar-dot" aria-hidden="true">•</span> }</button>
         }
     </div>
+    @if (ShowSuggestions && _selected >= Today && _selected <= Today.AddDays(3))
+    { <FourDayOutfitSuggestions Today="Today" SelectedDay="_selected" OnWearChanged="OnWearChanged" OnTodayChanged="OnTodayChanged" /> }
     <section class="calendar-detail" aria-label="Usos del día seleccionado" aria-live="polite">
         <h3>@_selected.ToString("d MMMM", Spanish)</h3>
         @foreach (var entry in SelectedEntries)

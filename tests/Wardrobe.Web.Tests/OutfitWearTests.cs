@@ -12,6 +12,29 @@ namespace Wardrobe.Web.Tests;
 public class OutfitWearTests
 {
     [Fact]
+    public async Task ForecastSuggestionCannotRecordUseForADifferentDay()
+    {
+        var (store, state, date) = await Setup();
+        var expected = date.Today;
+        date.Today = date.Today.AddDays(1);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => state.RecordOutfitWearTodayAsync(["W001", "W002"], null, default, expected));
+        var saved = await store.ReadAsync(default);
+        Assert.Empty(saved.Outbox);
+        Assert.Empty(saved.WearHistory);
+    }
+
+    [Fact]
+    public async Task ForecastSuggestionCannotRecordWearAfterItsOriginalDeviceChanged()
+    {
+        var (store, state, date) = await Setup();
+        var device = (await store.ReadAsync(default)).DeviceId!.Value;
+        await store.SaveSnapshotAsync((await store.ReadAsync(default)) with { DeviceId = Guid.NewGuid() }, default);
+        await state.LoadAsync(default);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => state.RecordOutfitWearTodayAsync(["W001", "W002"], null, default, date.Today, device));
+        Assert.Empty((await store.ReadAsync(default)).Outbox);
+    }
+
+    [Fact]
     public async Task BatchAddsEachDistinctSelectedPieceAndNeverEditsTheOutfit()
     {
         var (store, state, date) = await Setup();

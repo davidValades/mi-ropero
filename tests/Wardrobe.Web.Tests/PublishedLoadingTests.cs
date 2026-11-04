@@ -142,7 +142,9 @@ public sealed partial class PublishedPwaOfflineTests
                 var other = await context.NewPageAsync();
                 await other.GotoAsync(host.Url + "/icon.svg");
                 await other.EvaluateAsync("async () => (await import('/js/wardrobe-indexeddb.js')).clearForSignOut()");
-                await Assertions.Expect(page.GetByRole(AriaRole.Link, new() { Name = "Entrar con passkey", Exact = true })).ToBeVisibleAsync();
+                var signIn = page.GetByRole(AriaRole.Link, new() { Name = "Entrar", Exact = true });
+                await Assertions.Expect(signIn).ToBeVisibleAsync();
+                await Assertions.Expect(signIn).ToHaveAttributeAsync("href", "/signin");
                 await Assertions.Expect(page.Locator(".catalog-browser")).ToHaveCountAsync(0);
                 await Assertions.Expect(page.Locator("#garment-dialog, [data-outfit-preview]")).ToHaveCountAsync(0);
                 Assert.False(release.Task.IsCompleted, "La vista privada debe cerrarse antes de que responda la API.");
@@ -279,7 +281,9 @@ public sealed partial class PublishedPwaOfflineTests
                 release.TrySetResult();
                 if (status == 401)
                 {
-                    await Assertions.Expect(page.GetByRole(AriaRole.Link, new() { Name = "Entrar con passkey", Exact = true })).ToBeVisibleAsync();
+                    var signIn = page.GetByRole(AriaRole.Link, new() { Name = "Entrar", Exact = true });
+                    await Assertions.Expect(signIn).ToBeVisibleAsync();
+                    await Assertions.Expect(signIn).ToHaveAttributeAsync("href", "/signin");
                     await Assertions.Expect(page.Locator(".catalog-browser")).ToHaveCountAsync(0);
                 }
                 else

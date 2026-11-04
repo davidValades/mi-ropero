@@ -462,7 +462,9 @@ public sealed class WardrobeUsageStatisticsTests
             .AddSingleton(new CatalogCoverSession()).AddSingleton(new WardrobeGapState(local))
             .AddSingleton(TimeProvider.System).AddSingleton<ITodayWeatherStore, BrowserTodayWeatherStore>()
             .AddSingleton<IWeatherBrowser, BrowserWeatherAdapter>().AddSingleton<IWeatherClient>(new OpenMeteoWeatherClient(new HttpClient(), TimeProvider.System))
-            .AddSingleton<TodayWeatherState>().AddSingleton<TodayOutfitService>().BuildServiceProvider();
+            .AddSingleton<TodayWeatherState>().AddSingleton<TodayOutfitService>()
+            .AddSingleton<global::Wardrobe.Today.IForecastWindowClient>(sp => (global::Wardrobe.Today.IForecastWindowClient)sp.GetRequiredService<IWeatherClient>())
+            .AddSingleton<FourDayOutfitService>().BuildServiceProvider();
         parameters ??= component == "Components.WardrobeUsageStatistics" ? new() { ["Catalog"] = catalog } : new();
         if (renderPhotos)
         {

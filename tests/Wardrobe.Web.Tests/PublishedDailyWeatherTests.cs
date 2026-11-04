@@ -136,7 +136,9 @@ public sealed partial class PublishedPwaOfflineTests
             await Assertions.Expect(page.Locator("[data-weather-period]")).ToHaveCountAsync(0);
             await Assertions.Expect(page.GetByText("No hay previsión por franjas en estos datos.",new(){Exact=true})).ToBeVisibleAsync();
             var current=await page.EvaluateAsync<string>("async id=>JSON.stringify(JSON.parse(await (await import('/js/wardrobe-indexeddb.js')).readToday(id)).forecast)",host.DeviceId.ToString());
-            Assert.Equal(original,current);Assert.Empty(requests);
+            Assert.Equal(original,current);
+            // The daily cache is still reused; the new upcoming-days widget may request its own forecast window.
+            Assert.All(requests, request => Assert.Contains("forecast_days=4", request.Url));
         });
     }
 }

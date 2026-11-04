@@ -1,0 +1,45 @@
+@implements IAsyncDisposable
+<section class="four-day-suggestions" data-four-day-suggestions data-mode="@(CompactOnly ? "compact" : "calendar")" aria-label="Propuestas para cuatro días" aria-busy="@(_busy ? "true" : "false")">
+    <header class="forecast-heading"><div><h3>@(CompactOnly ? "Los próximos días" : "Qué ponerte")</h3><small>Propuestas sin guardar</small></div>@if (CompactOnly) { <a class="text-button" href="/outfits?view=calendar">Calendario ↗</a> }</header>
+    @if (!CompactOnly)
+    {
+        <div class="strategy-filters forecast-occasions" role="group" aria-label="Ocasión de las propuestas">
+            @foreach (var occasion in Enum.GetValues<OutfitOccasion>())
+            { <button type="button" class="filter-chip @(_occasion == occasion ? "is-active" : "")" aria-pressed="@(_occasion == occasion ? "true" : "false")" disabled="@_wearBusy" @onclick="() => ChangeOccasionAsync(occasion)">@OutfitOccasionLabels.Label(occasion)</button> }
+        </div>
+    }
+    @if (_busy && _days.Count == 0)
+    {
+        <div class="forecast-skeleton" aria-label="Preparando propuestas">
+            @if (!CompactOnly) { <div class="skeleton-block forecast-featured-skeleton"></div> }
+            <div class="forecast-upcoming">@for(var i = 0; i < 3; i++) { <div class="skeleton-block forecast-small-skeleton"></div> }</div>
+        </div>
+    }
+    else if (_error is not null)
+    { <p class="notice" role="status">@_error</p><button type="button" class="button button-quiet" @onclick="RefreshAsync">Reintentar</button> }
+    else if (_days.Count > 0)
+    {
+        @if (!CompactOnly && Featured is { } featured)
+        {
+            <div class="forecast-featured" @key="featured.Day">
+                <ForecastDayCard Suggestion="featured" Garments="Wardrobe.Local.Garments" Id="@OpenId(featured.Day)" OnOpen="() => OpenAsync(featured)" />
+                @if (featured.Proposal is not null)
+                {
+                    <div class="forecast-actions">
+                        @if (featured.Day == _today)
+                        { <OutfitWearAction @key="featured.Day" ItemIds="featured.Proposal.ItemIds" IdPrefix="forecast-wear" QuickRecord="true" ExpectedDay="featured.Day" ExpectedDeviceId="_owner" OnBusyChanged="WearBusyAsync" OnChanged="ChangedAsync" /> }
+                        <button type="button" class="button button-quiet action-button" disabled="@(_busy || _wearBusy || featured.AlternativeCount < 2 || featured.IsWorn)" @onclick="() => RotateAsync(featured.Day)"><ActionIcon Kind="refresh" />Otra combinación</button>
+                    </div>
+                }
+            </div>
+        }
+        <div class="forecast-upcoming" aria-label="Propuestas de los próximos días">
+            @foreach (var suggestion in SmallDays)
+            { <ForecastDayCard @key="suggestion.Day" Suggestion="suggestion" Garments="Wardrobe.Local.Garments" Compact="true" Id="@OpenId(suggestion.Day)" OnOpen="() => OpenAsync(suggestion)" /> }
+        </div>
+        @if (_notice is not null) { <p class="forecast-notice" role="status">@_notice</p> }
+        @if (_window?.Notice is { } weatherNotice) { <p class="forecast-notice">@weatherNotice</p> }
+    }
+</section>
+@if (_session is not null)
+{ <TodayOutfitModal Session="_session" ReturnFocusId="@_returnId" AllowWearToday="@(_sessionDay == _today)" ExpectedWearDay="_sessionDay" ExpectedWearDeviceId="_owner" DayLabel="@($"Para el {_sessionDay:dd/MM}")" OnSaved="SavedAsync" OnClosed="CloseAsync" OnWearChanged="ChangedAsync" /> }

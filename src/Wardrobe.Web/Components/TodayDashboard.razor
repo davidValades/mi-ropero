@@ -25,6 +25,7 @@
                 { var proposal = _proposals[index]; var id = "today-idea-" + index; <TodayOutfitCard @key="proposal.Key" Proposal="proposal" Garments="Wardrobe.Local.Garments" Id="@id" OnOpen="() => OpenOutfitAsync(proposal,id)" /> }
             </div>
         }
+        <FourDayOutfitSuggestions Today="_day" CompactOnly="true" Occasion="_occasion" OnWearChanged="Recompute" />
         <DataQualityQueue Queue="_quality" Garments="Wardrobe.Local.Garments" OnEdit="OpenQualityGarmentAsync" />
         @if (Wardrobe.GetLaundryBasket() is { Count: > 0 } laundry)
         {
