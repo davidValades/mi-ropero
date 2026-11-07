@@ -22,6 +22,7 @@ builder.Services.AddScoped<IMediaCacheStorage, CacheStorageMediaStorage>();
 builder.Services.AddScoped<IMediaCache, BrowserMediaCache>();
 builder.Services.AddScoped<WebSyncClient>();
 builder.Services.AddScoped<PwaWardrobeState>();
+builder.Services.AddScoped<PwaUpdateState>();
 builder.Services.AddScoped<IClientDateProvider, BrowserClientDateProvider>();
 builder.Services.AddScoped<CatalogCoverSession>();
 builder.Services.AddScoped<ISecurityApiClient, HttpSecurityApiClient>();

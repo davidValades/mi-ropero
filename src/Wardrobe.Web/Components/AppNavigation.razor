@@ -1,18 +1,21 @@
 @inject NavigationManager Navigation
 @using Microsoft.JSInterop
 @inject IJSRuntime JS
+@inject PwaWardrobeState Wardrobe
+@inject PwaUpdateState Update
 @implements IAsyncDisposable
 <nav class="app-navigation" aria-label="Navegación principal" @ref="_element">
     <span class="navigation-bubble" aria-hidden="true"></span>
     <a href="/" aria-current="@(Active("/") ? "page" : null)"><ActionIcon Kind="today"/><span>Inicio</span></a>
     <a href="/armario" aria-current="@(Active("/armario", "/estadisticas") ? "page" : null)"><ActionIcon Kind="wardrobe"/><span>Armario</span></a>
     <a href="/outfits" aria-current="@(Active("/outfits", "/crear-outfit") ? "page" : null)"><ActionIcon Kind="outfits"/><span>Mis outfits</span></a>
-    <a href="/ajustes" aria-current="@(Active("/ajustes", "/seguridad") ? "page" : null)"><ActionIcon Kind="settings"/><span>Ajustes</span></a>
+    <a href="/ajustes" aria-current="@(Active("/ajustes", "/seguridad") ? "page" : null)" aria-label="@(HasNotice ? "Ajustes, hay avisos pendientes" : "Ajustes")"><span class="navigation-settings-icon"><ActionIcon Kind="settings"/>@if (HasNotice) { <span class="navigation-notice-dot" aria-hidden="true"></span> }</span><span>Ajustes</span></a>
 </nav>
 @code {
     private ElementReference _element;
     private NavigationGestureInterop? _gesture;
     private DotNetObjectReference<AppNavigation>? _callback;
+    private bool HasNotice => Update.Available || Wardrobe.Local.Outbox.Count > 0 || Wardrobe.Local.ChangeReviews.Count > 0 || Wardrobe.LastSyncFailure is not null;
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (firstRender)
@@ -20,10 +23,12 @@
             _gesture = new NavigationGestureInterop(JS);
             _callback = DotNetObjectReference.Create(this);
             await _gesture.InitializeAsync(_element, _callback);
+            await Update.InitializeAsync();
         }
     }
     private bool Active(params string[] paths) => paths.Contains(new Uri(Navigation.Uri).AbsolutePath is "/" ? "/" : new Uri(Navigation.Uri).AbsolutePath.TrimEnd('/'), StringComparer.OrdinalIgnoreCase);
-    protected override void OnInitialized() => Navigation.LocationChanged += Changed;
+    protected override void OnInitialized() { Navigation.LocationChanged += Changed; Wardrobe.Changed += StateChanged; Update.Changed += StateChanged; }
+    private void StateChanged() => _ = InvokeAsync(StateHasChanged);
     private void Changed(object? sender, LocationChangedEventArgs args) => _ = InvokeAsync(StateHasChanged);
     [JSInvokable]
     public Task NavigateFromGesture(string path) => InvokeAsync(() =>
@@ -33,6 +38,8 @@
     public async ValueTask DisposeAsync()
     {
         Navigation.LocationChanged -= Changed;
+        Wardrobe.Changed -= StateChanged;
+        Update.Changed -= StateChanged;
         if (_gesture is not null) await _gesture.DisposeAsync();
         _callback?.Dispose();
     }

@@ -1,6 +1,8 @@
 @page "/ajustes"
 @inject WebAuthenticationState Authentication
 @inject PwaWardrobeState Wardrobe
+@inject PwaUpdateState Update
+@implements IDisposable
 <PageTitle>Ajustes · Mi Ropero</PageTitle>
 @if (_loading) { <p class="page-loading">Abriendo ajustes…</p> }
 else if (_availability != AuthenticationAvailability.Authenticated) { <section class="empty-state"><h1>Inicia sesión para abrir ajustes.</h1><a class="button button-primary" href="/signin">Entrar</a></section> }
@@ -8,6 +10,10 @@ else
 {
     <section class="page-surface settings-surface" data-page-surface>
     <section class="page-heading"><div><p class="eyebrow">Ajustes</p><h1>A tu manera.</h1></div></section>
+    @if (Update.Available)
+    {
+        <section class="security-card" data-app-update><h2>Nueva versión disponible</h2><p>Guarda cualquier edición abierta antes de actualizar. Tus cambios guardados y pendientes de sincronización se conservarán.</p><button type="button" class="button button-primary" @onclick="Update.ReloadAsync">Actualizar aplicación</button></section>
+    }
     <section class="security-card"><h2>Tu copia privada</h2><SyncStatusPill Status="Wardrobe.LastSyncStatus" PendingCount="@(Wardrobe.Local.Outbox.Count + Wardrobe.Local.ChangeReviews.Count)" />
         <p>Guardar conserva el outfit aquí. Sincronizar lo lleva a tus otros dispositivos; los cambios pendientes no se borran si falla.</p>
         @if (Wardrobe.LastSyncFailure is { } failure)
@@ -32,9 +38,12 @@ else
     private AuthenticationAvailability _availability;
     protected override async Task OnInitializedAsync()
     {
+        Update.Changed += UpdateChanged;
         _availability = await Authentication.GetAvailabilityAsync(CancellationToken.None);
         if (_availability == AuthenticationAvailability.Authenticated) { await Wardrobe.LoadAsync(CancellationToken.None); await Wardrobe.SynchronizeAsync(CancellationToken.None); }
         _loading = false;
     }
     private async Task SyncAsync() { if (_syncing) return; _syncing = true; try { await Wardrobe.SynchronizeAsync(CancellationToken.None); } finally { _syncing = false; } }
+    private void UpdateChanged() => _ = InvokeAsync(StateHasChanged);
+    public void Dispose() => Update.Changed -= UpdateChanged;
 }
