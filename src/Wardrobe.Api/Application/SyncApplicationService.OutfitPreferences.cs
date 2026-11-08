@@ -24,7 +24,7 @@ public sealed partial class SyncApplicationService
         return new(revision, Array.AsReadOnly(values));
     }
 
-    private async Task<SyncOperationReceipt> ApplyOutfitPreferenceAsync(Guid ownerId, Guid deviceId, SyncOperation op, CancellationToken ct)
+    private async Task<SyncOperationReceipt> ApplyOutfitPreferenceAsync(Guid ownerId, Guid deviceId, SyncOperation op, CancellationToken ct, int protocol)
     {
         if (op.Kind is not (SyncOperationKind.Upsert or SyncOperationKind.Delete))
             throw new OperationRejectedException("invalid_operation");
@@ -40,7 +40,22 @@ public sealed partial class SyncApplicationService
         }
         catch (JsonException) { throw new OperationRejectedException("invalid_payload"); }
         catch (ArgumentException) { throw new OperationRejectedException("invalid_payload"); }
+        if (value.PreferenceProtocol is not (0 or 2) ||
+            (value.PreferenceProtocol == 2 || value.PreviousPreferenceOperationId is not null) && protocol < 2)
+            throw new OperationRejectedException("recommendation_protocol_required");
+        if (value.PreviousPreferenceOperationId is not null && value.PreferenceProtocol != 2)
+            throw new OperationRejectedException("invalid_payload");
         var state = await db.OutfitPreferences.SingleOrDefaultAsync(p => p.OwnerId == ownerId && p.Key == op.EntityId, ct);
+        if (value.PreviousPreferenceOperationId is { } previousId)
+        {
+            var previous = await db.SyncOperations.SingleOrDefaultAsync(p => p.OperationId == previousId, ct);
+            if (previous is null || previous.OwnerId != ownerId || previous.EntityKind != SyncEntityKind.OutfitPreference ||
+                previous.EntityId != op.EntityId || previous.Status != SyncApplyStatus.Applied || state is null ||
+                !await db.SyncRevisions.AnyAsync(r => r.Revision == previous.ServerRevision && r.OperationId == previousId &&
+                    r.OwnerId == ownerId && r.EntityKind == SyncEntityKind.OutfitPreference &&
+                    r.EntityId == op.EntityId && r.EntityVersion == state.Version, ct))
+                throw new OperationRejectedException("preference_dependency_changed");
+        }
         if ((state?.Version ?? 0) != op.BaseVersion) throw new OperationRejectedException("conflict_lost");
         // A tombstone can be retained/removed after garment deletion. New reactions require owned, active garments.
         foreach (var id in value.ItemIds.Distinct(StringComparer.Ordinal))
@@ -49,7 +64,7 @@ public sealed partial class SyncApplicationService
                 g.EntityId == id && (value.IsDeleted || !g.IsDeleted), ct);
             if (!owned) throw new OperationRejectedException("entity_not_found");
         }
-        var canonical = value with { Version = (state?.Version ?? 0) + 1,
+        var canonical = value with { Version = (state?.Version ?? 0) + 1, PreferenceProtocol = 0, PreviousPreferenceOperationId = null,
             ItemIds = Array.AsReadOnly(value.ItemIds.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray()) };
         var json = JsonSerializer.Serialize(canonical, Json);
         if (state is null) { state = new() { OwnerId = ownerId, Key = value.Key }; db.OutfitPreferences.Add(state); }

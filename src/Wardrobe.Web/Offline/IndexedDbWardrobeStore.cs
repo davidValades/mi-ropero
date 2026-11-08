@@ -121,7 +121,9 @@ public sealed class IndexedDbWardrobeStore : ILocalWardrobeStore, IAsyncDisposab
         bool OutfitPreferencesInitialized = false,
         long OutfitPreferenceRevision = 0,
         IReadOnlyDictionary<string, OutfitPreferenceSnapshot>? CanonicalOutfitPreferences = null,
-        IReadOnlyDictionary<Guid, LaundryHold>? PendingUndoLaundry = null)
+        IReadOnlyDictionary<Guid, LaundryHold>? PendingUndoLaundry = null,
+        int RecommendationProtocol = 0,
+        Guid? RecommendationCapabilityDeviceId = null)
     {
         public static PersistedState From(LocalWardrobeState state) => new(
             state.Cursor,
@@ -134,7 +136,7 @@ public sealed class IndexedDbWardrobeStore : ILocalWardrobeStore, IAsyncDisposab
             state.WearLooks, state.WearLookVersions, state.WearSources, state.WearLookProjections,
             state.Brands, state.BrandCatalogRevision, state.BrandCatalogInitialized,
             state.OutfitPreferences, state.OutfitPreferencesInitialized, state.OutfitPreferenceRevision, state.CanonicalOutfitPreferences,
-            state.PendingUndoLaundry);
+            state.PendingUndoLaundry, state.RecommendationProtocol, state.RecommendationCapabilityDeviceId);
 
         public LocalWardrobeState ToLocalState(IReadOnlyList<SyncOperation> outbox) => new(
             Cursor,
@@ -146,6 +148,8 @@ public sealed class IndexedDbWardrobeStore : ILocalWardrobeStore, IAsyncDisposab
             WearHistory ?? [],
             outbox)
         {
+            RecommendationProtocol = RecommendationProtocol,
+            RecommendationCapabilityDeviceId = RecommendationCapabilityDeviceId,
             PendingBasePayloads = PendingBasePayloads ?? new Dictionary<Guid, string>(),
             WearVersions = WearVersions ?? new Dictionary<string, long>(StringComparer.Ordinal),
             ChangeReviews = ChangeReviews ?? [],

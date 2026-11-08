@@ -1,0 +1,42 @@
+@page "/descubrir"
+@using Wardrobe.Web.Discover
+@using Wardrobe.Today
+@inject PwaWardrobeState Wardrobe
+@inject WebAuthenticationState Authentication
+@inject Microsoft.JSInterop.IJSRuntime Javascript
+@inject IMediaCache Media
+@implements IAsyncDisposable
+<PageTitle>Descubrir tu estilo · Mi Ropero</PageTitle>
+<section class="page-surface discover-page" @ref="_root">
+    <header class="page-heading"><div><p class="eyebrow">Tu estilo</p><h1>¿Te gusta?</h1></div><a href="/" class="text-button">Volver</a></header>
+    @if (_loading && !_hasAccess) { <p class="page-loading">Abriendo tu armario…</p> }
+    else if (!_hasAccess) { <div class="empty-state"><p>Inicia sesión para descubrir conjuntos con tu ropa.</p><a class="button button-primary" href="/signin">Entrar</a></div> }
+    else
+    {
+        <p class="discover-intro">Desliza para enseñarnos qué conjuntos te gustan.</p>
+        <div class="discover-toolbar"><div class="discover-occasion"><button type="button" class="text-button" aria-label="Ocasión para descubrir" aria-expanded="@(_occasionOpen ? "true" : "false")" disabled="@_busy" @onclick="() => _occasionOpen = !_occasionOpen">@OutfitOccasionLabels.Label(_occasion) <span aria-hidden="true">⌄</span></button>
+            @if (_occasionOpen) { <div class="discover-occasion-options" role="group" aria-label="Ocasión">@foreach (var occasion in Enum.GetValues<OutfitOccasion>()) { <button type="button" aria-pressed="@(occasion == _occasion ? "true" : "false")" @onclick="() => SelectOccasionAsync(occasion)">@OutfitOccasionLabels.Label(occasion)</button> }</div> }
+        </div><button type="button" class="text-button" disabled="@_busy" @onclick="ToggleReviewAsync">@(_reviewing ? "Descubrir nuevos" : "Revisar valoraciones")</button></div>
+        @if (!Wardrobe.CanDiscoverVote) { <p class="notice">Conéctate a una versión compatible para guardar tus valoraciones. Puedes explorar y saltar conjuntos.</p> }
+        @if (_notice is not null) { <p class="notice" role="status">@_notice</p> }
+        @if (_loading) { <div class="discover-loading" aria-busy="true"><span class="skeleton-block"></span><span class="skeleton-block"></span><span class="skeleton-block"></span><span class="skeleton-status" role="status">Preparando conjuntos…</span></div> }
+        else if (Current is { } card)
+        {
+            <article @key="card.Key" class="discover-card" data-discover-card="@card.Key" data-busy="@(_busy ? "true" : "false")" data-can-vote="@(Wardrobe.CanDiscoverVote ? "true" : "false")" tabindex="0" @onkeydown="KeyAsync" aria-label="Conjunto para valorar">
+                <span class="discover-swipe-label discover-like" aria-hidden="true">Me gusta</span><span class="discover-swipe-label discover-dislike" aria-hidden="true">No me gusta</span>
+                <div class="discover-card-heading"><span>@OriginLabel(card.Origin)</span><small>@OutfitOccasionLabels.Label(card.Occasion)</small></div>
+                <DiscoverCardView @key="card.Key" Card="card" Garments="Wardrobe.Local.Garments" />
+                @if (_reviewing) { <div class="discover-current-vote">Valoración actual: @(Wardrobe.Local.OutfitPreferences.GetValueOrDefault(card.Key)?.Value == OutfitPreferenceValue.Like ? "Me gusta" : "No me gusta") <button type="button" class="text-button" disabled="@(_busy || !Wardrobe.CanDiscoverVote)" @onkeydown:stopPropagation="true" @onclick="RemoveVoteAsync">Retirar valoración</button></div> }
+            </article>
+            <div class="discover-actions" aria-label="Valorar conjunto">
+                <button type="button" class="discover-dislike-button" aria-label="No me gusta" disabled="@(_busy || !Wardrobe.CanDiscoverVote)" @onclick="() => VoteAsync(false)"><span aria-hidden="true">×</span><small>No me gusta</small></button>
+                <button type="button" class="discover-skip-button" aria-label="Saltar este conjunto" disabled="@_busy" @onclick="SkipAsync"><span aria-hidden="true">→</span><small>Saltar</small></button>
+                <button type="button" class="discover-like-button" aria-label="Me gusta" disabled="@(_busy || !Wardrobe.CanDiscoverVote)" @onclick="() => VoteAsync(true)"><span aria-hidden="true">♡</span><small>Me gusta</small></button>
+            </div>
+        }
+        else { <div class="empty-state"><h2>@(_partial ? "Podemos buscar más ideas." : _reviewing ? "Ya has revisado estas valoraciones." : "Ya has visto estas ideas.")</h2><p>@(_reviewing ? "Puedes volver a descubrir combinaciones nuevas." : "Prueba otra ocasión o revisa los conjuntos que has valorado.")</p>@if (_partial) { <button class="button button-quiet" @onclick="LoadDeckAsync">Buscar más conjuntos</button> }</div> }
+        <div class="discover-footer"><button class="text-button" aria-label="Deshacer última valoración" disabled="@(_busy || _session.LastVote is null || !Wardrobe.CanDiscoverVote)" @onclick="UndoAsync">↶ Deshacer</button><a href="/ajustes" class="text-button">@(Wardrobe.Local.Outbox.Count > 0 ? "Valoraciones guardadas · sincronizar" : "Tus preferencias se conservan")</a></div>
+        @if (_session.LastVote is not null && _session.LastCard is { } previous)
+        { <details class="discover-last-feedback"><summary>Ver valoración orientativa del último conjunto</summary><OutfitFeedbackCard Feedback="@Feedback(previous)" /></details> }
+    }
+</section>

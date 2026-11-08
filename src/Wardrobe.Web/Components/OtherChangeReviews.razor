@@ -6,8 +6,15 @@
         <p>Estos intentos no se aceptaron y no se reenviarán automáticamente. Puedes consultar lo que intentaste guardar antes de descartarlo.</p>
         @foreach (var review in Reviews)
         {
-            <details @key="review.OperationId"><summary>@(review.Attempted.EntityKind == SyncEntityKind.Outfit ? "Conjunto" : "Favorito") · @review.Attempted.EntityId</summary>
-                @if (AttemptedOutfit(review) is { } outfit)
+            <details @key="review.OperationId"><summary>@(review.Attempted.EntityKind == SyncEntityKind.Outfit ? "Conjunto" : review.Attempted.EntityKind == SyncEntityKind.OutfitPreference ? "Valoración de un conjunto" : "Favorito") · @(review.Attempted.EntityKind == SyncEntityKind.OutfitPreference ? "Descubrir" : review.Attempted.EntityId)</summary>
+                @if (review.Attempted.EntityKind == SyncEntityKind.OutfitPreference && JsonSerializer.Deserialize<OutfitPreferenceSnapshot>(review.Attempted.PayloadJson, Json) is { } preference)
+                {
+                    <p>Esta valoración cambió en otro dispositivo. Puedes conservar la versión sincronizada y volver a valorarla en Descubrir.</p>
+                    <div class="review-outfit-pieces">@foreach (var id in preference.ItemIds)
+                    { var garment = Wardrobe.FindGarmentSnapshot(id); <div><StudioPhoto Photo="@(garment?.Photos.FirstOrDefault(p => p.Role == PhotoRole.Front))" Alt="@(garment?.Model ?? id)" /><span>@(garment?.Model ?? garment?.Category ?? id)</span></div> }</div>
+                    <a class="text-link" href="/descubrir">Abrir Descubrir</a>
+                }
+                else if (AttemptedOutfit(review) is { } outfit)
                 {
                     <h3>@outfit.Name</h3><p>@(review.Attempted.Kind == SyncOperationKind.Delete ? "Intentaste eliminar este conjunto." : "Intentaste guardar este conjunto.")</p>
                     <div class="review-outfit-pieces">@foreach (var id in outfit.ItemIds)
@@ -33,7 +40,8 @@
     private Guid? _confirm;
     private string? _message;
     private bool Busy => IsBusy || _saving;
-    private IReadOnlyList<LocalChangeReview> Reviews => Wardrobe.Local.ChangeReviews.Where(r => r.Attempted.EntityKind is SyncEntityKind.Outfit or SyncEntityKind.Favorite).ToArray();
+    private IReadOnlyList<LocalChangeReview> Reviews => Wardrobe.Local.ChangeReviews.Where(r => r.Attempted.EntityKind is SyncEntityKind.Outfit or SyncEntityKind.Favorite or SyncEntityKind.OutfitPreference)
+        .DistinctBy(r => r.Attempted.EntityKind == SyncEntityKind.OutfitPreference ? "preference:" + r.Attempted.EntityId : r.OperationId.ToString()).ToArray();
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private static OutfitSnapshot? AttemptedOutfit(LocalChangeReview r) => r.Attempted.EntityKind == SyncEntityKind.Outfit ? JsonSerializer.Deserialize<OutfitSnapshot>(r.Attempted.PayloadJson, Json) : null;
     private static OutfitSnapshot? RemoteOutfit(LocalChangeReview r) => r.RemotePayloadJson is null ? null : JsonSerializer.Deserialize<OutfitSnapshot>(r.RemotePayloadJson, Json);

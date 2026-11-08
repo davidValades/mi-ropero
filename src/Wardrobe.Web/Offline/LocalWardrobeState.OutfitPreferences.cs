@@ -7,6 +7,8 @@ namespace Wardrobe.Web.Offline;
 
 public sealed partial record LocalWardrobeState
 {
+    public int RecommendationProtocol { get; init; }
+    public Guid? RecommendationCapabilityDeviceId { get; init; }
     public IReadOnlyDictionary<string, OutfitPreferenceSnapshot> OutfitPreferences { get; init; } = new Dictionary<string, OutfitPreferenceSnapshot>(StringComparer.Ordinal);
     public IReadOnlyDictionary<string, OutfitPreferenceSnapshot> CanonicalOutfitPreferences { get; init; } = new Dictionary<string, OutfitPreferenceSnapshot>(StringComparer.Ordinal);
     public bool OutfitPreferencesInitialized { get; init; }

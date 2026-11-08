@@ -94,7 +94,7 @@ app.UseStaticFiles();
 app.UseRouting();
 app.UseRateLimiter();
 app.MapStaticAssets();
-app.MapGet("/health", () => Results.Ok(new { status = "ok", wearUndoProtocol = 1, outfitLaundryProtocol = 2, wearLookProtocol = 1, brandCatalogProtocol = 1 }));
+app.MapGet("/health", () => Results.Ok(new { status = "ok", wearUndoProtocol = 1, outfitLaundryProtocol = 2, wearLookProtocol = 1, brandCatalogProtocol = 1, recommendationProtocol = 2 }));
 app.MapIdentityEndpoints();
 app.MapPasswordAccessEndpoints();
 app.MapSyncEndpoints();

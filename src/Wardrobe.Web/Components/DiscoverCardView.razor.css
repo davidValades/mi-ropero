@@ -1,0 +1,12 @@
+.discover-photo-batch { padding:0 .7rem .8rem; }
+.discover-collage { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.45rem; align-items:stretch; }
+.discover-collage figure { min-width:0; margin:0; }
+.discover-collage .garment-image-frame { display:block; position:relative; aspect-ratio:4/6; border-radius:1rem; background:#f3efe7; overflow:hidden; }
+.discover-collage img { width:100%; height:100%; object-fit:contain; display:block; }
+.discover-collage figcaption { color:#617269; font-size:.73rem; text-align:center; margin:.55rem .2rem 0; line-height:1.35; min-height:2rem; overflow-wrap:anywhere; }
+.discover-collage.is-loading figcaption { visibility:hidden; }
+.discover-photo-warning { display:flex; justify-content:space-between; gap:.5rem; align-items:center; margin-top:.5rem; font-size:.75rem; color:#617269; }
+.discover-photo-warning button { font-size:.75rem; }
+.garment-image-placeholder { width:100%; height:100%; border-radius:0; background:transparent; display:grid; place-items:center; color:#949c95; font-size:2rem; }
+.photo-skeleton { position:absolute; inset:0; }
+@media (min-width:40rem) { .discover-collage .garment-image-frame { aspect-ratio:4/5; } .discover-collage figcaption { font-size:.85rem; } }

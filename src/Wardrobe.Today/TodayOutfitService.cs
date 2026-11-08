@@ -83,8 +83,9 @@ public sealed class TodayOutfitService(int maxVisitedNodes = 50000)
         }
         int Preference(TodayOutfitProposal p) => catalog.Preferences.FirstOrDefault(pref => pref.Key == OutfitPreferenceKey.Create(p.ItemIds))?.Value switch
             { OutfitPreferenceValue.Like => 0, OutfitPreferenceValue.Dislike => 2, _ => 1 };
+        var taste = OutfitTasteProfile.Build(catalog.Garments, catalog.Preferences);
         var ranked = proposals.Values.OrderByDescending(p => p.WeatherAdjusted).ThenBy(p => p.Evaluation!.Tier)
-            .ThenBy(p => styleAffinity[p.Key]).ThenBy(Preference).ThenBy(p => p.LastWorn).ThenBy(p => p.SourceOutfitId is null ? 1 : 0)
+            .ThenBy(p => styleAffinity[p.Key]).ThenBy(Preference).ThenByDescending(p => taste.Affinity(p.ItemIds)).ThenBy(p => p.LastWorn).ThenBy(p => p.SourceOutfitId is null ? 1 : 0)
             .ThenBy(p => p.SourceOutfitId, StringComparer.Ordinal).ThenBy(p => p.Key, StringComparer.Ordinal).ToArray();
         return new(TodayProposalSelector.Select(ranked, byId), isPartial);
     }

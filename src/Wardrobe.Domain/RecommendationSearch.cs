@@ -159,12 +159,13 @@ public static class RecommendationSearch
             !candidate.Outfit.Items.Any(i => OutfitSlots.Resolve(i.Category) == OutfitSlot.Base) ? 1 : 0;
         int TshirtPreference(OutfitSearchResult candidate) => request.Anchor.Category.Equals("Sudadera", StringComparison.OrdinalIgnoreCase) &&
             !candidate.Outfit.Items.Any(i => i.Category.Equals("Camiseta", StringComparison.OrdinalIgnoreCase)) ? 1 : 0;
-        var comparer = Comparer<((int, int, int, int, int, long, int) Rank, string Signature)>.Create((a, b) =>
+        var taste = OutfitTasteProfile.Build(wardrobe, request.Context.Preferences);
+        var comparer = Comparer<((int, int, int, int, int, double, long, int) Rank, string Signature)>.Create((a, b) =>
         {
             var order = a.Rank.CompareTo(b.Rank);
             return order != 0 ? order : StringComparer.Ordinal.Compare(a.Signature, b.Signature);
         });
-        var ranked = new SortedDictionary<((int, int, int, int, int, long, int) Rank, string Signature), OutfitSearchResult>(comparer);
+        var ranked = new SortedDictionary<((int, int, int, int, int, double, long, int) Rank, string Signature), OutfitSearchResult>(comparer);
         var rankedCount = 0;
         foreach (var pair in results)
         {
@@ -175,7 +176,7 @@ public static class RecommendationSearch
                 candidate.Outfit.Items.FirstOrDefault(i => OutfitSlots.Resolve(i.Category) == OutfitSlots.Resolve(request.Anchor.Category)) ?? candidate.Outfit.Items[0];
             var rank = ((int)candidate.Evaluation!.Tier, LayerPreference(candidate), TshirtPreference(candidate),
                 OutfitStyleRules.Assess(request.Quality.Occasion, reference, candidate.Outfit.Items).AffinityPenalty,
-                Preference(pair.Key), candidate.Outfit.Items.Sum(i => (long)lastWorn.GetValueOrDefault(i.Id, -1)),
+                Preference(pair.Key), -taste.Affinity(candidate.Outfit.Items.Select(i => i.Id).ToArray()), candidate.Outfit.Items.Sum(i => (long)lastWorn.GetValueOrDefault(i.Id, -1)),
                 candidate.Outfit.Items.Count(i => request.PreviousSelectionIds.Contains(i.Id)));
             var signature = string.Join("|", candidate.Outfit.Items.Select(i => i.Id).Order(StringComparer.Ordinal));
             ranked.Add((rank, signature + "\0" + pair.Key), candidate);

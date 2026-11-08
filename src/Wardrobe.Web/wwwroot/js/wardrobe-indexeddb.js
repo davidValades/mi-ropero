@@ -41,6 +41,8 @@ function emptyState() {
         canonicalOutfitPreferences: {},
         outfitPreferencesInitialized: false,
         outfitPreferenceRevision: 0,
+        recommendationProtocol: 0,
+        recommendationCapabilityDeviceId: null,
         outfits: {},
         favoriteItemIds: [],
         wearHistory: [],
@@ -91,6 +93,10 @@ function comparableEnvelope(envelope) {
     state.pendingUndoLaundry = Object.fromEntries(Object.entries(state.pendingUndoLaundry).filter(([id]) => pendingUndoIds.has(id)));
     state.changeReviews = state.changeReviews.map(review => ({ ...review,
         remoteAbsenceConfirmed: review.remoteAbsenceConfirmed ?? false }));
+    for (const collection of ['outfitPreferences', 'canonicalOutfitPreferences'])
+        state[collection] = Object.fromEntries(Object.entries(state[collection]).map(([key, value]) =>
+            [key, { ...value, preferenceProtocol: value.preferenceProtocol ?? 0,
+                previousPreferenceOperationId: value.previousPreferenceOperationId ?? null }]));
     // Missing nullable fields in older caches have the same meaning as
     // the explicit null emitted by the C# reader. Normalize only comparison;
     // retain real holds and do not force a catalog refresh or rewrite on read.

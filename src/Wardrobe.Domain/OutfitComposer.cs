@@ -120,6 +120,7 @@ public sealed partial class OutfitComposer
         RefreshAvailability();
         ValidateSlot(group);
         var anchors = _selected.Where(pair => pair.Key != group).Select(pair => pair.Value).ToArray();
+        var taste = OutfitTasteProfile.Build(_wardrobe, CurrentRecommendationContext.Preferences);
         return EligibleCandidates(group)
             .Select(item => new { Candidate = Rank(item, anchors), Quality = OutfitQualityEvaluator.Evaluate([.. anchors, item], new(Occasion, null,
                 Reference?.Id)), Assessment = OutfitStyleRules.Assess(Occasion,
@@ -128,6 +129,8 @@ public sealed partial class OutfitComposer
             .Where(entry => entry.Assessment.IsCompatible)
             .OrderBy(entry => entry.Quality.Tier)
             .ThenBy(entry => entry.Assessment.AffinityPenalty)
+            .ThenBy(entry => taste.ExactRank(anchors.Select(i => i.Id).Append(entry.Candidate.Item.Id).ToArray()))
+            .ThenByDescending(entry => taste.Affinity(anchors.Select(i => i.Id).Append(entry.Candidate.Item.Id).ToArray()))
             .ThenByDescending(entry => entry.Candidate.Score)
             .ThenBy(entry => entry.Candidate.HarmonyPriority)
             .ThenBy(entry => entry.Candidate.Item.Id, StringComparer.Ordinal)

@@ -11,7 +11,7 @@ public sealed partial class SyncApplicationService
         var node = JsonNode.Parse(incoming) as JsonObject ?? throw new JsonException();
         var keys = node.Select(p => p.Key).Where(k => k.Equals("styleAttributes", StringComparison.OrdinalIgnoreCase)).ToArray();
         if (keys.Length > 1) throw new JsonException("Duplicate style attributes.");
-        if (protocol == 1)
+        if (protocol >= 1)
         {
             var value = JsonSerializer.Deserialize<GarmentSnapshot>(incoming, Json)?.StyleAttributes;
             try { value?.Validate(); }

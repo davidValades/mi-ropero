@@ -88,6 +88,14 @@ public sealed partial class SyncApplicationService(WardrobeDbContext db, IClock 
                     receipts.Add(new(operation.OperationId, SyncApplyStatus.Rejected, 0, "invalid_operation"));
                     continue;
                 }
+                if (operation.EntityKind == SyncEntityKind.OutfitPreference &&
+                    (existing.EntityKind != operation.EntityKind || existing.EntityId != operation.EntityId ||
+                     existing.Kind != operation.Kind || existing.BaseVersion != operation.BaseVersion ||
+                     existing.PayloadJson != operation.PayloadJson || existing.ClientChangedAtUtc != operation.ClientChangedAtUtc))
+                {
+                    receipts.Add(new(operation.OperationId, SyncApplyStatus.Rejected, 0, "preference_replay_mismatch"));
+                    continue;
+                }
                 if (operation.Kind == SyncOperationKind.SetLaundryAvailability &&
                     (existing.Kind != operation.Kind || existing.EntityKind != operation.EntityKind ||
                      existing.EntityId != operation.EntityId || existing.BaseVersion != operation.BaseVersion ||
@@ -105,7 +113,7 @@ public sealed partial class SyncApplicationService(WardrobeDbContext db, IClock 
             {
                 if (operation.EntityKind == SyncEntityKind.Brand && request.BrandCatalogProtocol != 1)
                     throw new OperationRejectedException("brand_protocol_required");
-                if (operation.EntityKind == SyncEntityKind.OutfitPreference && request.RecommendationProtocol != 1)
+                if (operation.EntityKind == SyncEntityKind.OutfitPreference && request.RecommendationProtocol is not (1 or 2))
                     throw new OperationRejectedException("recommendation_protocol_required");
                 receipts.Add(await ApplyNewOperationAsync(ownerId, deviceId, operation, cancellationToken, request.RecommendationProtocol));
             }
@@ -170,7 +178,7 @@ public sealed partial class SyncApplicationService(WardrobeDbContext db, IClock 
     {
         ValidateOperationIdentity(deviceId, operation);
         if (operation.EntityKind == SyncEntityKind.OutfitPreference)
-            return await ApplyOutfitPreferenceAsync(ownerId, deviceId, operation, cancellationToken);
+            return await ApplyOutfitPreferenceAsync(ownerId, deviceId, operation, cancellationToken, recommendationProtocol);
         if (operation.EntityKind == SyncEntityKind.Brand)
             return await ApplyBrandOperationAsync(ownerId, deviceId, operation, cancellationToken);
         if (operation.EntityKind == SyncEntityKind.WearLook)
@@ -191,7 +199,7 @@ public sealed partial class SyncApplicationService(WardrobeDbContext db, IClock 
             throw new OperationRejectedException("entity_not_found");
 
         var hasConflict = state is not null && state.Version != operation.BaseVersion;
-        if (hasConflict && recommendationProtocol == 1 && operation.EntityKind == SyncEntityKind.Garment)
+        if (hasConflict && recommendationProtocol >= 1 && operation.EntityKind == SyncEntityKind.Garment)
             throw new OperationRejectedException("conflict_lost");
         if (state is not null)
             await ValidateGarmentUpdateAgainstCurrentAsync(ownerId, state, operation, hasConflict, cancellationToken);

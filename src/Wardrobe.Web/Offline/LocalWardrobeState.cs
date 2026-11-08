@@ -66,7 +66,7 @@ public sealed partial record LocalWardrobeState(
         var favorites = new HashSet<string>(FavoriteItemIds.Where(id => !string.IsNullOrWhiteSpace(id)), StringComparer.Ordinal);
         var outbox = new List<SyncOperation>();
         var operationIds = new HashSet<Guid>();
-        foreach (var operation in Outbox)
+        foreach (var operation in Outbox.OrderBy(o => o.ClientChangedAtUtc))
         {
             ValidateOperation(operation);
             if (operationIds.Add(operation.OperationId))
@@ -151,6 +151,22 @@ public sealed partial record LocalWardrobeState(
             reviews[operation.OperationId] = new(operation.OperationId, operation, receipt.Detail ?? "rejected",
                 normalized.PendingBasePayloads.GetValueOrDefault(operation.OperationId), null, 0);
         }
+        // A rejected predecessor invalidates every conditional descendant, including
+        // edits queued in another tab while this push was in flight.
+        var invalidPreferences = reviews.Values.Where(r => r.Attempted.EntityKind == SyncEntityKind.OutfitPreference)
+            .Select(r => r.OperationId).ToHashSet();
+        bool removedPreference;
+        do
+        {
+            removedPreference = false;
+            foreach (var op in pending.Where(o => o.EntityKind == SyncEntityKind.OutfitPreference).ToArray())
+            {
+                var value = JsonSerializer.Deserialize<OutfitPreferenceSnapshot>(op.PayloadJson, Json)!;
+                if (value.PreviousPreferenceOperationId is not { } predecessor || !invalidPreferences.Contains(predecessor)) continue;
+                pending.Remove(op); invalidPreferences.Add(op.OperationId); removedPreference = true;
+                reviews[op.OperationId] = new(op.OperationId, op, "preference_dependency_changed", null, null, 0);
+            }
+        } while (removedPreference);
         foreach (var review in reviews.Values.ToArray())
         {
             if (review.Attempted.Kind == SyncOperationKind.WearWithLaundry)
@@ -267,6 +283,8 @@ public sealed partial record LocalWardrobeState(
             wear,
             pending)
         {
+            RecommendationProtocol = normalized.RecommendationProtocol,
+            RecommendationCapabilityDeviceId = normalized.RecommendationCapabilityDeviceId,
             WearVersions = wearVersions,
             WearLooks = normalized.WearLooks,
             WearLookVersions = normalized.WearLookVersions,

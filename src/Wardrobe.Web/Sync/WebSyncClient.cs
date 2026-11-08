@@ -28,8 +28,19 @@ public sealed class WebSyncClient(IWardrobeApiClient api, ILocalWardrobeStore lo
         try
         {
             var brandCapabilities = await api.GetCapabilitiesAsync(cancellationToken);
-            if (current.Outbox.Any(o => o.EntityKind == SyncEntityKind.OutfitPreference) && brandCapabilities.RecommendationProtocol < 1)
-                return new(SyncStatus.CompatibilityRequired, []);
+            if (brandCapabilities.RecommendationProtocol >= 2 || current.RecommendationProtocol >= 2)
+            {
+                stage = SyncStage.ApplyLocal;
+                for (var attempt = 0; attempt < 5; attempt++)
+                {
+                    var before = await local.ReadAsync(cancellationToken);
+                    if (before.DeviceId != current.DeviceId) return new(SyncStatus.AuthenticationRequired, []);
+                    var next = before with { RecommendationProtocol = brandCapabilities.RecommendationProtocol,
+                        RecommendationCapabilityDeviceId = before.DeviceId };
+                    if (await local.TrySaveSnapshotAsync(before, next, cancellationToken)) { current = next; break; }
+                    if (attempt == 4) throw new LocalStoreContentionException();
+                }
+            }
             if (brandCapabilities.RecommendationProtocol >= 1 && !current.OutfitPreferencesInitialized)
             {
                 stage = SyncStage.OutfitPreferences;
@@ -73,12 +84,23 @@ public sealed class WebSyncClient(IWardrobeApiClient api, ILocalWardrobeStore lo
                     current.Outbox.Any(o => o.Kind == SyncOperationKind.UndoWear) && capabilities.WearUndoProtocol < 1)
                     return new(SyncStatus.CompatibilityRequired, []);
             }
-            if (current.Outbox.Count > 0)
+            var compatible = current.Outbox.Where(o => o.EntityKind != SyncEntityKind.OutfitPreference ||
+                brandCapabilities.RecommendationProtocol >= Math.Max(1,
+                    JsonSerializer.Deserialize<OutfitPreferenceSnapshot>(o.PayloadJson, JsonSerializerOptions.Web)?.PreferenceProtocol ?? 0)).ToArray();
+            var heldForCompatibility = compatible.Length != current.Outbox.Count;
+            if (compatible.Length > 0)
             {
                 stage = SyncStage.Push;
-                receipts = await api.PushAsync(new SyncPushRequest(current.Outbox) { BrandCatalogProtocol = brandCapabilities.BrandCatalogProtocol,
-                    RecommendationProtocol = brandCapabilities.RecommendationProtocol }, cancellationToken);
-                LaundryReceiptValidation.EnsureCompleteGroups(current.Outbox, receipts, requireAllGroups: true);
+                var confirmed = new List<SyncOperationReceipt>();
+                foreach (var batch in SyncPushBatching.Create(compatible))
+                {
+                    if ((await local.ReadAsync(cancellationToken)).DeviceId != current.DeviceId)
+                        return new(SyncStatus.AuthenticationRequired, []);
+                    confirmed.AddRange(await api.PushAsync(new SyncPushRequest(batch) { BrandCatalogProtocol = brandCapabilities.BrandCatalogProtocol,
+                        RecommendationProtocol = brandCapabilities.RecommendationProtocol }, cancellationToken));
+                }
+                receipts = confirmed;
+                LaundryReceiptValidation.EnsureCompleteGroups(compatible, receipts, requireAllGroups: true);
             }
 
             stage = SyncStage.Pull;
@@ -96,6 +118,7 @@ public sealed class WebSyncClient(IWardrobeApiClient api, ILocalWardrobeStore lo
 
             var saved = await local.ReadAsync(cancellationToken);
             if (saved.DeviceId != current.DeviceId) return new(SyncStatus.AuthenticationRequired, []);
+            if (heldForCompatibility) return new(SyncStatus.CompatibilityRequired, receipts);
             return new(saved.Outbox.Count > 0 || saved.ChangeReviews.Count > 0
                 ? SyncStatus.PendingChanges : SyncStatus.Synchronized, receipts);
         }

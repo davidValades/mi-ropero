@@ -17,7 +17,9 @@ public sealed partial class PwaWardrobeState
             if (review is null) { Replace(current); return; }
             if (review.RemotePayloadJson is null && !review.RemoteAbsenceConfirmed) throw new InvalidOperationException("Sincroniza para obtener la versión remota antes de descartar.");
             var groupId = RejectedWearLookGroupId(review.Attempted);
-            var group = groupId is null ? [review] : current.ChangeReviews.Where(r => RejectedWearLookGroupId(r.Attempted) == groupId).ToArray();
+            var group = review.Attempted.EntityKind == SyncEntityKind.OutfitPreference
+                ? current.ChangeReviews.Where(r => r.Attempted.EntityKind == SyncEntityKind.OutfitPreference && r.Attempted.EntityId == review.Attempted.EntityId).ToArray()
+                : groupId is null ? [review] : current.ChangeReviews.Where(r => RejectedWearLookGroupId(r.Attempted) == groupId).ToArray();
             if (group.Any(r => r.RemotePayloadJson is null && !r.RemoteAbsenceConfirmed))
                 throw new InvalidOperationException("Sincroniza para obtener todas las revisiones del uso antes de descartar el grupo.");
             var discarded = group.Select(r => r.OperationId).ToHashSet();

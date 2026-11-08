@@ -1,0 +1,85 @@
+@using Wardrobe.Web.Discover
+@inject IMediaCache Media
+@inject Microsoft.JSInterop.IJSRuntime Javascript
+@implements IAsyncDisposable
+<div class="discover-photo-batch" aria-busy="@(!_ready ? "true" : "false")">
+    <div class="discover-collage @(!_ready ? "is-loading" : "")" aria-hidden="@(!_ready)">
+        @foreach (var id in Card.ItemIds)
+        {
+            var garment = Garments.GetValueOrDefault(id);
+            var frame = _frames.FirstOrDefault(f => f.Id == id);
+            <figure @key="id"><span class="garment-image-frame">
+                @if (!_ready) { <span class="photo-skeleton skeleton-block" aria-hidden="true"></span> }
+                else if (frame?.Url is { } url) { <img src="@url" draggable="false" alt="@(garment?.Model ?? garment?.Category ?? "Prenda")" /> }
+                else { <span class="garment-image-placeholder">◇</span> }
+            </span><figcaption>@(garment?.Model ?? garment?.Category ?? "Prenda")</figcaption></figure>
+        }
+    </div>
+    @if (!_ready) { <span class="skeleton-status" role="status">Preparando las fotos del conjunto…</span> }
+    else if (_frames.Any(f => f.Url is null))
+    { <div class="discover-photo-warning"><span>Alguna foto no está disponible.</span><button type="button" class="text-button" @onkeydown:stopPropagation="true" @onclick="Retry">Reintentar fotos</button></div> }
+</div>
+@code {
+    [Parameter, EditorRequired] public DiscoverCard Card { get; set; } = default!;
+    [Parameter, EditorRequired] public IReadOnlyDictionary<string, GarmentSnapshot> Garments { get; set; } = default!;
+    private sealed record Frame(string Id, string? Url);
+    private Frame[] _frames = [];
+    private readonly Queue<string> _release = new();
+    private CancellationTokenSource? _load;
+    private DiscoverPhotoInterop? _photos;
+    private string? _key;
+    private bool _ready, _pending, _disposed;
+    private int _generation;
+    protected override void OnParametersSet()
+    {
+        var key = Card.Key + string.Join('|', Card.ItemIds.Select(id => Garments.GetValueOrDefault(id)?.Photos.FirstOrDefault(p => p.Role == PhotoRole.Front)?.Sha256));
+        if (_key == key) return;
+        _key = key; Retry();
+    }
+    private void Retry()
+    {
+        _load?.Cancel(); _load?.Dispose(); _load = new(); _load.CancelAfter(TimeSpan.FromSeconds(12));
+        foreach (var frame in _frames) if (frame.Url is not null) _release.Enqueue(frame.Url);
+        _frames = []; _ready = false; _pending = true; ++_generation;
+    }
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        while (_release.TryDequeue(out var url)) await Media.ReleaseObjectUrlAsync(url, default);
+        if (!_pending || _disposed) return;
+        _pending = false; var generation = _generation; var ct = _load!.Token;
+        var frames = await Task.WhenAll(Card.ItemIds.Select(async id => {
+            var photo = Garments.GetValueOrDefault(id)?.Photos.FirstOrDefault(p => p.Role == PhotoRole.Front);
+            if (photo is null) return new Frame(id, null);
+            try
+            {
+                var available = await Media.EnsureAsync(photo, MediaDemand.StudioOnly, ct);
+                return new Frame(id, available.IsAvailableOffline ? await Media.GetCachedObjectUrlAsync(photo, MediaDemand.StudioOnly, ct) : null);
+            }
+            catch (Exception e) when (e is OperationCanceledException or Microsoft.JSInterop.JSException or HttpRequestException or IOException)
+            { return new Frame(id, null); }
+        }));
+        try
+        {
+            if (_disposed || generation != _generation) return;
+            _photos ??= new(Javascript);
+            var decoded = await _photos.DecodeAsync(frames.Select(f => f.Url).ToArray());
+            for (var i = 0; i < frames.Length; i++)
+                if (!decoded[i] && frames[i].Url is { } failed) { await Media.ReleaseObjectUrlAsync(failed, default); frames[i] = frames[i] with { Url = null }; }
+            if (_disposed || generation != _generation) return;
+            _frames = frames; frames = []; _ready = true; StateHasChanged();
+        }
+        catch (Microsoft.JSInterop.JSException)
+        {
+            if (!_disposed && generation == _generation)
+            { _frames = frames.Select(f => f with { Url = null }).ToArray(); _ready = true; StateHasChanged(); }
+        }
+        finally { foreach (var frame in frames) if (frame.Url is not null) await Media.ReleaseObjectUrlAsync(frame.Url, default); }
+    }
+    public async ValueTask DisposeAsync()
+    {
+        _disposed = true; ++_generation; _load?.Cancel(); _load?.Dispose();
+        foreach (var frame in _frames) if (frame.Url is not null) await Media.ReleaseObjectUrlAsync(frame.Url, default);
+        while (_release.TryDequeue(out var url)) await Media.ReleaseObjectUrlAsync(url, default);
+        if (_photos is not null) await _photos.DisposeAsync();
+    }
+}

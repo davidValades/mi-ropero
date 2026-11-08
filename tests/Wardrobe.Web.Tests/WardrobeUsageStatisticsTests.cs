@@ -456,7 +456,7 @@ public sealed class WardrobeUsageStatisticsTests
         var state = new PwaWardrobeState(local, new(api, local));
         var js = new UnusedJavascript();
         await using var services = new ServiceCollection().AddLogging().AddSingleton<ILocalWardrobeStore>(local)
-            .AddSingleton(state).AddSingleton(new WebAuthenticationState(api, new FakePasskeyBrowser(), local))
+            .AddSingleton(state).AddSingleton<PwaUpdateState>().AddSingleton(new WebAuthenticationState(api, new FakePasskeyBrowser(), local))
             .AddSingleton<IJSRuntime>(js).AddSingleton<NavigationManager>(new TestNavigation())
             .AddSingleton<IMediaCache>(new BrowserMediaCache(local, new FakeMediaCache()))
             .AddSingleton(new CatalogCoverSession()).AddSingleton(new WardrobeGapState(local))
