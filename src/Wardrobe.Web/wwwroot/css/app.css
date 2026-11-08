@@ -15,6 +15,7 @@ body { background: radial-gradient(circle at 75% 0, rgba(218,229,218,.72), trans
 .motion-icon { --icon-peak: scale(1.12); transform-origin: center; transform-box: fill-box; pointer-events: none; }
 .icon-today { --icon-peak: rotate(18deg); }
 .icon-settings { --icon-peak: rotate(14deg); }
+.icon-discover { --icon-peak: rotate(-14deg); }
 .icon-refresh { --icon-peak: rotate(180deg); }
 .icon-outfits, .icon-adjust { --icon-peak: translateX(2px); }
 .icon-wardrobe, .icon-statistics { --icon-peak: none; }
@@ -52,10 +53,10 @@ body { background: radial-gradient(circle at 75% 0, rgba(218,229,218,.72), trans
 .skeleton-chart-row { display: grid; gap: .4rem; margin: .85rem 0; }
 .skeleton-bar { height: .7rem; }
 .startup.loading-skeleton { display: block; min-height: 0; }
-.startup-navigation { position: fixed; bottom: max(.65rem, env(safe-area-inset-bottom)); left: max(.75rem, env(safe-area-inset-left)); right: max(.75rem, env(safe-area-inset-right)); z-index: 20; display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); border: 1px solid rgba(232,225,213,.85); border-radius: 1.25rem; background: rgba(255,253,249,.82); box-shadow: 0 .75rem 2rem rgba(23,34,30,.16); padding: .38rem; backdrop-filter: blur(18px) saturate(1.2); -webkit-backdrop-filter: blur(18px) saturate(1.2); }
+.startup-navigation { position: fixed; bottom: max(.65rem, env(safe-area-inset-bottom)); left: max(.75rem, env(safe-area-inset-left)); right: max(.75rem, env(safe-area-inset-right)); z-index: 20; display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); border: 1px solid rgba(232,225,213,.85); border-radius: 1.25rem; background: rgba(255,253,249,.82); box-shadow: 0 .75rem 2rem rgba(23,34,30,.16); padding: .38rem; backdrop-filter: blur(18px) saturate(1.2); -webkit-backdrop-filter: blur(18px) saturate(1.2); }
 .startup-navigation .startup-navigation-item { display: flex; flex-direction: column; align-items: center; gap: .3rem; min-height: 3rem; padding: .35rem .2rem; border-radius: .9rem; }
 .skeleton-navigation-icon { width: 20px; height: 20px; border-radius: .45rem; }
-.skeleton-navigation-label { width: 3.1rem; height: .55rem; border-radius: .3rem; }
+.skeleton-navigation-label { width: 3.1rem; max-width: 100%; height: .55rem; border-radius: .3rem; }
 .startup .today-attribution { min-height: 32px; }
 .startup .startup-extra-outfit { display: none; }
 .startup .today-outfit-caption .skeleton-line { height: 1.2rem; }
@@ -88,8 +89,6 @@ body { background: radial-gradient(circle at 75% 0, rgba(218,229,218,.72), trans
 .navigation-bubble { display: none; }
 .navigation-settings-icon { position: relative; display: inline-flex; }
 .navigation-notice-dot { position: absolute; top: -2px; right: -3px; width: 9px; height: 9px; border: 2px solid #fffdf9; border-radius: 50%; background: #3478f6; pointer-events: none; }
-.discover-entry { display:flex; align-items:center; gap:.65rem; margin-block:.7rem 1rem; padding:.8rem 1rem; border-radius:1rem; background:#edf2ec; border:1px solid #dce4db; color:#21483d; font-weight:700; text-decoration:none; }
-.discover-entry > span { margin-left:auto; }
 @media (max-width: 47.999rem) {
     .app-navigation { touch-action: pan-y; user-select: none; -webkit-user-select: none; }
     .app-navigation.has-gesture .navigation-bubble { display: block; position: absolute; pointer-events: none; left: 0; top: 0; width: var(--bubble-width, 0px); height: var(--bubble-height, 0px); transform: translate(var(--bubble-x, 0px), var(--bubble-y, 0px)); border-radius: 1.05rem; background: linear-gradient(145deg,rgba(255,255,255,.7),rgba(224,237,228,.4)); border: 1px solid rgba(255,255,255,.8); box-shadow: inset 0 1px 1px #ffffffeb, inset 0 -1px 2px #21483d18, 0 3px 10px #17221e16; backdrop-filter: blur(8px) saturate(1.35); -webkit-backdrop-filter: blur(8px) saturate(1.35); transition: transform .32s cubic-bezier(.22,.8,.25,1), width .32s ease, box-shadow .2s ease; }
@@ -145,7 +144,7 @@ a { color: inherit; }
 #blazor-error-ui .error-diagnostic-details pre { max-height: 35dvh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; padding: .75rem; background: #fffaf0; border-radius: .5rem; font-size: .75rem; }
 
 /* Mobile-first wardrobe experience */
-.app-navigation { position: fixed; bottom: 0; left: 0; right: 0; z-index: 20; display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); background: #fffdf9; border-top: 1px solid #e8e1d5; padding: .4rem .5rem calc(.4rem + env(safe-area-inset-bottom)); }
+.app-navigation { position: fixed; bottom: 0; left: 0; right: 0; z-index: 20; display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); background: #fffdf9; border-top: 1px solid #e8e1d5; padding: .4rem .5rem calc(.4rem + env(safe-area-inset-bottom)); }
 .app-navigation a { display: flex; flex-direction: column; align-items: center; gap: .3rem; padding: .45rem; color: #617269; text-decoration: none; border-radius: .75rem; font-size: .8rem; min-height: 44px; }
 .app-navigation a[aria-current=page] { background: #e9f0eb; color: #21483d; font-weight: 750; }
 .app-navigation svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
@@ -160,9 +159,10 @@ a { color: inherit; }
 .app-header { padding-top: calc(.85rem + env(safe-area-inset-top)); padding-bottom: .75rem; padding-left: max(1rem, env(safe-area-inset-left)); padding-right: max(1rem, env(safe-area-inset-right)); }
 .brand-name { letter-spacing: -.02em; }
 .app-navigation { bottom: max(.65rem, env(safe-area-inset-bottom)); left: .75rem; right: .75rem; border: 1px solid rgba(232,225,213,.85); border-radius: 1.25rem; background: rgba(255,253,249,.82); box-shadow: 0 .75rem 2rem rgba(23,34,30,.16); padding: .38rem; backdrop-filter: blur(18px) saturate(1.2); -webkit-backdrop-filter: blur(18px) saturate(1.2); }
-.app-navigation a { min-height: 3rem; gap: .2rem; border-radius: .9rem; font-size: .72rem; font-weight: 700; padding: .35rem .2rem; }
+.app-navigation a { min-height: 3rem; gap: .2rem; border-radius: .9rem; font-size: clamp(.64rem,2.8vw,.72rem); font-weight: 700; padding: .35rem .2rem; }
 .app-navigation a[aria-current=page] { background: rgba(33,72,61,.12); box-shadow: inset 0 0 0 1px rgba(33,72,61,.08); }
 .app-navigation svg { width: 20px; height: 20px; stroke-width: 1.8; }
+.app-navigation .navigation-discover { color: #21483d; font-weight: 800; }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .app-navigation { background: #fffdf9; } }
 @media (prefers-reduced-motion: reduce) { .app-navigation, .app-navigation a { transition: none !important; } }
 @media (min-width: 48rem) {

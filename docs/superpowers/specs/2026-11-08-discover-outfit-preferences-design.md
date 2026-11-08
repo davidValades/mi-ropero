@@ -23,7 +23,7 @@ Plataforma inicial: web adaptable, priorizando iPhone. El aprendizaje reside en 
 
 ## Experiencia propuesta
 
-- Botón «Descubrir tu estilo» en Inicio, después de los accesos rápidos; ruta `/descubrir`. Se conserva el menú inferior actual.
+- Actualización solicitada por el usuario después de publicar la primera entrega: «Descubrir» pasa al centro de la barra principal, entre Armario y Mis outfits, con icono de brújula. La navegación tiene cinco opciones: Inicio, Armario, Descubrir, Mis outfits y Ajustes. Se elimina el acceso duplicado de Inicio; la ruta sigue siendo `/descubrir`.
 - Tarjeta con las fotos de las prendas reales, composición del conjunto y origen («Ya lo has usado», «Guardado» o «Una idea nueva»). El orden de prioridad del rótulo, si coincide en varias fuentes, es usado, guardado y generado.
 - Derecha y botón con corazón: «Me gusta». Izquierda y botón de descarte: «No me gusta». «Saltar» no guarda valoración; «Deshacer» recupera la anterior.
 - La puntuación queda oculta antes de votar, para no condicionar el gusto. Después se puede consultar la valoración orientativa existente; no se presenta una probabilidad de que vaya a gustar.

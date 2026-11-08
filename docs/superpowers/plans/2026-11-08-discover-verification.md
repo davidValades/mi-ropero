@@ -4,7 +4,7 @@ Fecha: 08-11-2026. Copia aislada: `C:/Users/David/.codex/worktrees/wardrobe-disc
 
 ## Implementado
 
-- Acceso desde Inicio y ruta `/descubrir`, conservando cuatro entradas en la navegación principal.
+- Acceso central «Descubrir» y ruta `/descubrir`, con cinco entradas en la navegación principal según la indicación posterior del usuario. La primera entrega usaba un botón en Inicio; se retiró al añadir el acceso permanente de la barra.
 - Mazo deduplicado de looks usados explícitos, outfits guardados y propuestas compatibles. Filtro por ocasión, diversidad, lotes acotados y renovación cuando hay más candidatos.
 - Gesto horizontal, botones, teclado, Saltar, Deshacer, revisión y retirada individual. Votar no registra uso, lavado ni outfits.
 - Perfil puro derivado de preferencias únicas: reacción exacta prioritaria, parejas positivas normalizadas, afinidad individual solo con tres looks diferentes y patrones conocidos débiles. Descartar no penaliza prendas ni colores.
@@ -24,6 +24,7 @@ Los archivos TRX están en `artifacts/discover/` (ignorados por Git).
 | API completa | 243 correctas, 0 fallos, 0 omitidas | discover-api.trx |
 | PostgreSQL de preferencias | 3 correctas, 0 fallos, 0 omitidas | discover-postgres.trx |
 | Playwright de Descubrir | 4 correctas, 0 fallos, 0 omitidas | discover-browser.trx |
+| Navegación central, gestos y animación; 8 flujos de navegador y 1 de render | 9 correctas, 0 fallos, 0 omitidas | discover-navigation.trx |
 | Dominio completo, con escritorio cerrado | 550 correctas, 0 fallos, 0 omitidas | discover-domain-release.trx |
 | Empaquetado/rutas Node | 9 correctas, 0 fallos | salida node --test deploy/vercel/*.test.mjs |
 | Compilación escritorio Release | 0 errores, 0 advertencias | salida dotnet build Wardrobe.App |
@@ -35,6 +36,8 @@ PostgreSQL se ejecutó de forma nativa y temporal en loopback con binarios ofici
 Playwright ejecutó Chromium con viewport 390 × 844 y entrada móvil/táctil. Incluye swipe real mediante eventos del navegador, gesto vertical y cancelado sin voto, guardado offline, inversa con dependencia, retirada/restauración de un like anterior, caché con preferencias antiguas y cierre de sesión desde otra pestaña. Las pruebas se ejecutan en un host publicado localmente con catálogo/fotos ficticios; no prueban iPhone físico o Safari.
 
 La prueba de carga mantiene bloqueadas las respuestas de fotos hasta medir el skeleton. Después libera todas y comprueba la altura definitiva dentro de 2 px. Capturas y medición reales están en `artifacts/discover/mobile-loaded.png` y `measurements.json`; no representan las fotos reales del inventario. El tiempo medido corresponde a esta navegación con fixtures, no es una promesa de rendimiento de producción.
+
+La comprobación posterior de navegación verifica que la tercera opción sea Descubrir, que la burbuja siga el dedo y abra esa ruta únicamente al soltar, que la cancelación restaure la sección actual, que los cinco iconos reaccionen a pulsación y hover de escritorio y que la barra quepa a 320/390 px con texto al 200 %. El skeleton inicial también tiene cinco espacios. No se cambió el motor de preferencias ni la API en este ajuste.
 
 ## Revisión independiente
 

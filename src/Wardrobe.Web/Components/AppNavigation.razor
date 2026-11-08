@@ -8,6 +8,7 @@
     <span class="navigation-bubble" aria-hidden="true"></span>
     <a href="/" aria-current="@(Active("/") ? "page" : null)"><ActionIcon Kind="today"/><span>Inicio</span></a>
     <a href="/armario" aria-current="@(Active("/armario", "/estadisticas") ? "page" : null)"><ActionIcon Kind="wardrobe"/><span>Armario</span></a>
+    <a href="/descubrir" class="navigation-discover" aria-current="@(Active("/descubrir") ? "page" : null)"><ActionIcon Kind="discover"/><span>Descubrir</span></a>
     <a href="/outfits" aria-current="@(Active("/outfits", "/crear-outfit") ? "page" : null)"><ActionIcon Kind="outfits"/><span>Mis outfits</span></a>
     <a href="/ajustes" aria-current="@(Active("/ajustes", "/seguridad") ? "page" : null)" aria-label="@(HasNotice ? "Ajustes, hay avisos pendientes" : "Ajustes")"><span class="navigation-settings-icon"><ActionIcon Kind="settings"/>@if (HasNotice) { <span class="navigation-notice-dot" aria-hidden="true"></span> }</span><span>Ajustes</span></a>
 </nav>
@@ -33,7 +34,7 @@
     [JSInvokable]
     public Task NavigateFromGesture(string path) => InvokeAsync(() =>
     {
-        if (path is "/" or "/armario" or "/outfits" or "/ajustes") Navigation.NavigateTo(path);
+        if (path is "/" or "/armario" or "/descubrir" or "/outfits" or "/ajustes") Navigation.NavigateTo(path);
     });
     public async ValueTask DisposeAsync()
     {

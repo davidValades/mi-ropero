@@ -17,7 +17,7 @@ public sealed partial class PublishedPwaOfflineTests
         await WithHoyPage(async (page, context, host, requests) => {
             await page.EmulateMediaAsync(new() { ReducedMotion = ReducedMotion.Reduce });
             foreach (var width in new[] { 320, 390 })
-            foreach (var route in new[] { "", "armario", "outfits", "ajustes" })
+            foreach (var route in new[] { "", "armario", "descubrir", "outfits", "ajustes" })
             {
                 await page.SetViewportSizeAsync(width, 844);
                 await page.GotoAsync(host.Url + "/" + route);
@@ -25,7 +25,7 @@ public sealed partial class PublishedPwaOfflineTests
                 await page.EvaluateAsync("document.documentElement.style.fontSize='200%'");
                 Assert.True(await page.Locator(".app-navigation").EvaluateAsync<bool>("e=>{const nav=e.getBoundingClientRect();return nav.left>=0&&nav.right<=innerWidth&&[...e.querySelectorAll('a')].every(a=>{const r=a.getBoundingClientRect();return r.left>=nav.left&&r.right<=nav.right&&r.height>=44;});}"));
                 Assert.Equal(1, await page.Locator("[data-page-surface]").CountAsync());
-                Assert.Equal(4, await page.Locator(".app-navigation a").CountAsync());
+                Assert.Equal(5, await page.Locator(".app-navigation a").CountAsync());
             }
         });
     }
@@ -452,7 +452,7 @@ public sealed partial class PublishedPwaOfflineTests
                 var nav = page.GetByRole(AriaRole.Navigation, new() { Name = "Navegación principal" });
                 await Assertions.Expect(nav).ToBeVisibleAsync();
                 Assert.Equal(1, await nav.CountAsync());
-                Assert.Equal(new[] { "Inicio", "Armario", "Mis outfits", "Ajustes" }, (await nav.GetByRole(AriaRole.Link).AllTextContentsAsync()).Select(s => s.Trim()));
+                Assert.Equal(new[] { "Inicio", "Armario", "Descubrir", "Mis outfits", "Ajustes" }, (await nav.GetByRole(AriaRole.Link).AllTextContentsAsync()).Select(s => s.Trim()));
                 Assert.Equal(0, await page.Locator(".section-navigation").CountAsync());
                 await page.GotoAsync(host.Url + "/crear-outfit");
                 await Assertions.Expect(nav.GetByRole(AriaRole.Link, new() { Name = "Mis outfits", Exact = true })).ToHaveAttributeAsync("aria-current", "page");

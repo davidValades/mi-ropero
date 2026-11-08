@@ -13,21 +13,21 @@ public sealed partial class PublishedPwaOfflineTests
         {
             await page.SetViewportSizeAsync(1280, 900);
             var links = page.Locator(".app-navigation a");
-            await Assertions.Expect(links).ToHaveCountAsync(4);
-            foreach (var index in Enumerable.Range(0, 4))
+            await Assertions.Expect(links).ToHaveCountAsync(5);
+            foreach (var index in Enumerable.Range(0, 5))
             {
                 var link = links.Nth(index);
                 var icon = link.Locator(".motion-icon");
                 await Assertions.Expect(icon).ToHaveCountAsync(1);
                 var before = await link.BoundingBoxAsync();
-                var labelBefore = await link.Locator("span").BoundingBoxAsync();
+                var labelBefore = await link.Locator(":scope > span").Last.BoundingBoxAsync();
                 await link.HoverAsync();
                 Assert.NotEqual("none", await icon.EvaluateAsync<string>("e=>getComputedStyle(e).animationName"));
                 Assert.Equal("1", await icon.EvaluateAsync<string>("e=>getComputedStyle(e).animationIterationCount"));
                 Assert.InRange(await icon.EvaluateAsync<double>("e=>parseFloat(getComputedStyle(e).animationDuration)"), .15, .45);
                 Assert.True(await icon.EvaluateAsync<bool>("e=>{ for(const a of e.getAnimations({subtree:true})){a.pause(); a.currentTime=Number(a.effect.getTiming().duration)/2;} return [e,...e.querySelectorAll('*')].some(n=>!new DOMMatrix(getComputedStyle(n).transform).isIdentity); }"));
                 Assert.Equal(JsonSerializer.Serialize(before), JsonSerializer.Serialize(await link.BoundingBoxAsync()));
-                Assert.Equal(JsonSerializer.Serialize(labelBefore), JsonSerializer.Serialize(await link.Locator("span").BoundingBoxAsync()));
+                Assert.Equal(JsonSerializer.Serialize(labelBefore), JsonSerializer.Serialize(await link.Locator(":scope > span").Last.BoundingBoxAsync()));
                 await page.Mouse.MoveAsync(0, 0);
             }
             await links.First.FocusAsync();
@@ -101,8 +101,8 @@ public sealed partial class PublishedPwaOfflineTests
             await page.SetViewportSizeAsync(1280, 900);
             await Check(page.Locator(".app-navigation a").Nth(0), new[] { .9510565, .309017, -.309017, .9510565, 0, 0, 1, 1 });
             await Check(page.Locator(".app-navigation a").Nth(1), new[] { 1d, 0, 0, 1, 0, 0, .7, 1 });
-            await Check(page.Locator(".app-navigation a").Nth(2), new[] { 1d, 0, 0, 1, 2, 0, 1, 1 });
-            await Check(page.Locator(".app-navigation a").Nth(3), new[] { .9702957, .2419219, -.2419219, .9702957, 0, 0, 1, 1 });
+            await Check(page.Locator(".app-navigation a[href='/outfits']"), new[] { 1d, 0, 0, 1, 2, 0, 1, 1 });
+            await Check(page.Locator(".app-navigation a[href='/ajustes']"), new[] { .9702957, .2419219, -.2419219, .9702957, 0, 0, 1, 1 });
             await Check(page.Locator("a.statistics-link"), new[] { 1d, 0, 0, 1, 0, 0, 1, 1.15 });
             // Renewal is intentionally disabled without two studio covers in one family.
             await page.EvaluateAsync("async()=>{const m=await import('/js/wardrobe-indexeddb.js');const saved=JSON.parse(await m.read());for(const id of ['W001','W004']){const p=saved.state.garments[id].photos[0];p.relativePath=id+'/studio/front.webp';p.contentType='image/webp';p.sourceSha256='0'.repeat(64);}await m.saveSnapshot(JSON.stringify(saved.state),JSON.stringify(saved.outbox));}");

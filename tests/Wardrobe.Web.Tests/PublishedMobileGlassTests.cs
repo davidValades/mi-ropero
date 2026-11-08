@@ -14,6 +14,8 @@ public sealed partial class PublishedPwaOfflineTests
             var nav = page.Locator(".app-navigation");
             await Assertions.Expect(nav).ToHaveClassAsync(new Regex("has-gesture"));
             var links = nav.Locator("a");
+            await Assertions.Expect(links).ToHaveCountAsync(5);
+            await Assertions.Expect(links.Nth(2)).ToHaveAttributeAsync("href", "/descubrir");
             var navigations = new List<string>();
             page.FrameNavigated += (_, frame) => { if (frame == page.MainFrame) navigations.Add(frame.Url); };
             var start = (await links.Nth(0).BoundingBoxAsync())!;
@@ -38,10 +40,10 @@ public sealed partial class PublishedPwaOfflineTests
             await page.WaitForFunctionAsync("x=>{const r=document.querySelector('.navigation-bubble').getBoundingClientRect();return Math.abs(r.x+r.width/2-x)<=2;}", (double)finish.X + finish.Width / 2);
             Assert.Equal(host.Url + "/", page.Url);
             await Touch(touch, "touchEnd");
-            await ExpectGlassUrl(page, host.Url + "/outfits");
-            await Assertions.Expect(nav.Locator("a[aria-current=page]")).ToHaveAttributeAsync("href", "/outfits");
+            await ExpectGlassUrl(page, host.Url + "/descubrir");
+            await Assertions.Expect(nav.Locator("a[aria-current=page]")).ToHaveAttributeAsync("href", "/descubrir");
             await Assertions.Expect(nav).Not.ToHaveClassAsync(new Regex("is-dragging"));
-            Assert.Equal(new[] { host.Url + "/outfits" }, navigations);
+            Assert.Equal(new[] { host.Url + "/descubrir" }, navigations);
             await touch.DetachAsync();
         }, touch: true);
     }
@@ -75,7 +77,7 @@ public sealed partial class PublishedPwaOfflineTests
             // Switching from touch to a desktop-sized pointer must not swallow
             // the first real mouse click as a delayed touch compatibility click.
             await page.SetViewportSizeAsync(1280, 900);
-            await nav.Locator("a").Nth(2).ClickAsync();
+            await nav.Locator("a[href='/outfits']").ClickAsync();
             await ExpectGlassUrl(page, host.Url + "/outfits");
             await touch.DetachAsync();
         }, touch: true);

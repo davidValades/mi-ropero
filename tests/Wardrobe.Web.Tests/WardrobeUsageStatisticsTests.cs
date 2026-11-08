@@ -230,12 +230,13 @@ public sealed class WardrobeUsageStatisticsTests
     }
 
     [Fact]
-    public async Task InicioAndArmarioExposeStatisticsWithoutAddingFifthNavigationItem()
+    public async Task InicioAndArmarioExposeStatisticsWithCenteredDiscovery()
     {
         foreach (var page in new[] { "Pages.Home", "Pages.Armario" })
             Assert.Contains("href=\"/estadisticas\"", await Render(page, Catalog(), online: false));
         var nav = await Render("Components.AppNavigation", Catalog());
-        Assert.Equal(4, Regex.Matches(nav, "<a ").Count);
+        Assert.Equal(5, Regex.Matches(nav, "<a ").Count);
+        Assert.Contains("href=\"/descubrir\"", nav);
         Assert.Contains("href=\"/armario\" aria-current=\"page\"", nav);
     }
 

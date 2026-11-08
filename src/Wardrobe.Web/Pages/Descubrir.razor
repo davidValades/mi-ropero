@@ -7,7 +7,7 @@
 @inject IMediaCache Media
 @implements IAsyncDisposable
 <PageTitle>Descubrir tu estilo · Mi Ropero</PageTitle>
-<section class="page-surface discover-page" @ref="_root">
+<section class="page-surface discover-page" data-page-surface @ref="_root">
     <header class="page-heading"><div><p class="eyebrow">Tu estilo</p><h1>¿Te gusta?</h1></div><a href="/" class="text-button">Volver</a></header>
     @if (_loading && !_hasAccess) { <p class="page-loading">Abriendo tu armario…</p> }
     else if (!_hasAccess) { <div class="empty-state"><p>Inicia sesión para descubrir conjuntos con tu ropa.</p><a class="button button-primary" href="/signin">Entrar</a></div> }
