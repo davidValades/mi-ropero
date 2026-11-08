@@ -63,7 +63,7 @@ public sealed partial class WardrobeStore
         using var db = OpenConnection(); using var tx = db.BeginTransaction();
         foreach (var value in catalog.Preferences)
         {
-            WriteOutfitPreference(db, tx, value);
+            WriteOutfitPreference(db, tx, value, refreshIntensity: true);
             LocalSyncJournal.SetEntityVersion(db, tx, SyncEntityKind.OutfitPreference, value.Key, value.Version);
         }
         using var command = db.CreateCommand(); command.Transaction = tx;
@@ -80,19 +80,23 @@ public sealed partial class WardrobeStore
         return values;
     }
 
-    private static void WriteOutfitPreference(SqliteConnection db, SqliteTransaction tx, OutfitPreferenceSnapshot value)
+    private static void WriteOutfitPreference(SqliteConnection db, SqliteTransaction tx, OutfitPreferenceSnapshot value, bool refreshIntensity = false)
     {
         if (value.Version < 0 || OutfitPreferenceKey.Create(value.ItemIds) != value.Key ||
-            (value.IsDeleted ? value.Value is not null : value.Value is null || !Enum.IsDefined(value.Value.Value)))
+            (value.IsDeleted ? value.Value is not null : value.Value is null || !Enum.IsDefined(value.Value.Value)) ||
+            value.IsSuperLike && (value.IsDeleted || value.Value != OutfitPreferenceValue.Like))
             throw new ArgumentException("Preferencia no válida.");
         using var command = db.CreateCommand(); command.Transaction = tx;
         command.CommandText = """
             INSERT INTO outfit_preferences(key,payload_json,version) VALUES($key,$payload,$version)
             ON CONFLICT(key) DO UPDATE SET payload_json=excluded.payload_json,version=excluded.version
-            WHERE excluded.version > outfit_preferences.version
+            WHERE excluded.version > outfit_preferences.version OR
+                ($refresh=1 AND excluded.version=outfit_preferences.version AND
+                json_extract(excluded.payload_json,'$.value') IS json_extract(outfit_preferences.payload_json,'$.value') AND
+                json_extract(excluded.payload_json,'$.isDeleted') IS json_extract(outfit_preferences.payload_json,'$.isDeleted'))
             """;
         AddParameter(command, "$key", value.Key); AddParameter(command, "$payload", CatalogSnapshotMapper.Serialize(value));
-        AddParameter(command, "$version", value.Version); command.ExecuteNonQuery();
+        AddParameter(command, "$version", value.Version); AddParameter(command, "$refresh", refreshIntensity ? 1 : 0); command.ExecuteNonQuery();
     }
 
     private static void ApplyRemoteOutfitPreference(SqliteConnection db, SqliteTransaction tx, SyncChange change)

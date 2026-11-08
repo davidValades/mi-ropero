@@ -36,12 +36,14 @@ public sealed class WebSyncClient(IWardrobeApiClient api, ILocalWardrobeStore lo
                     var before = await local.ReadAsync(cancellationToken);
                     if (before.DeviceId != current.DeviceId) return new(SyncStatus.AuthenticationRequired, []);
                     var next = before with { RecommendationProtocol = brandCapabilities.RecommendationProtocol,
+                        SuperLikeProtocol = brandCapabilities.SuperLikeProtocol,
                         RecommendationCapabilityDeviceId = before.DeviceId };
                     if (await local.TrySaveSnapshotAsync(before, next, cancellationToken)) { current = next; break; }
                     if (attempt == 4) throw new LocalStoreContentionException();
                 }
             }
-            if (brandCapabilities.RecommendationProtocol >= 1 && !current.OutfitPreferencesInitialized)
+            var refreshIntensity = brandCapabilities.SuperLikeProtocol >= 1 && !current.SuperLikeCatalogInitialized;
+            if (brandCapabilities.RecommendationProtocol >= 1 && (!current.OutfitPreferencesInitialized || refreshIntensity))
             {
                 stage = SyncStage.OutfitPreferences;
                 var catalog = await api.GetOutfitPreferencesAsync(cancellationToken);
@@ -50,7 +52,7 @@ public sealed class WebSyncClient(IWardrobeApiClient api, ILocalWardrobeStore lo
                 {
                     var before = await local.ReadAsync(cancellationToken);
                     if (before.DeviceId != current.DeviceId) return new(SyncStatus.AuthenticationRequired, []);
-                    var next = before.WithOutfitPreferenceCatalog(catalog);
+                    var next = before.WithOutfitPreferenceCatalog(catalog, refreshIntensity);
                     if (await local.TrySaveSnapshotAsync(before, next, cancellationToken)) { current = next; break; }
                     if (attempt == 4) throw new LocalStoreContentionException();
                 }
@@ -84,9 +86,13 @@ public sealed class WebSyncClient(IWardrobeApiClient api, ILocalWardrobeStore lo
                     current.Outbox.Any(o => o.Kind == SyncOperationKind.UndoWear) && capabilities.WearUndoProtocol < 1)
                     return new(SyncStatus.CompatibilityRequired, []);
             }
-            var compatible = current.Outbox.Where(o => o.EntityKind != SyncEntityKind.OutfitPreference ||
-                brandCapabilities.RecommendationProtocol >= Math.Max(1,
-                    JsonSerializer.Deserialize<OutfitPreferenceSnapshot>(o.PayloadJson, JsonSerializerOptions.Web)?.PreferenceProtocol ?? 0)).ToArray();
+            var compatible = current.Outbox.Where(o =>
+            {
+                if (o.EntityKind != SyncEntityKind.OutfitPreference) return true;
+                var value = JsonSerializer.Deserialize<OutfitPreferenceSnapshot>(o.PayloadJson, JsonSerializerOptions.Web);
+                return brandCapabilities.RecommendationProtocol >= Math.Max(1, value?.PreferenceProtocol ?? 0) &&
+                    brandCapabilities.SuperLikeProtocol >= (value?.SuperLikeProtocol ?? 0);
+            }).ToArray();
             var heldForCompatibility = compatible.Length != current.Outbox.Count;
             if (compatible.Length > 0)
             {

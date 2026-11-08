@@ -18,7 +18,7 @@ public sealed class DesktopTodayCatalog(WardrobeStore store, Func<Guid> profile)
         if (id != profile()) throw new InvalidOperationException("El perfil ha cambiado.");
         var history = store.GetWearHistory().OrderBy(h => h.Date).ThenBy(h => h.ItemId, StringComparer.Ordinal).ToArray();
         var preferences = store.GetOutfitPreferences().Where(p => !p.IsDeleted && p.Value.HasValue)
-            .Select(p => new OutfitPreference(p.Key, p.ItemIds.ToArray(), p.Value!.Value)).ToArray();
+            .Select(p => new OutfitPreference(p.Key, p.ItemIds.ToArray(), p.Value!.Value) { IsSuperLike = p.IsSuperLike }).ToArray();
         var bytes = JsonSerializer.SerializeToUtf8Bytes(new { Garments = garments, Outfits = outfits, History = history, Preferences = preferences });
         return new(id, Convert.ToHexString(SHA256.HashData(bytes)), garments, outfits) { History = history, Preferences = preferences };
     }

@@ -9,7 +9,7 @@ public static class WebCatalogMapper
     public static RecommendationContext ToRecommendationContext(LocalWardrobeState catalog, DateOnly day, DateTimeOffset now)
         => new(day, now, catalog.WearHistory.Where(w => !w.IsDeleted).Select(w => new WearEntry(w.ItemId, w.Date)).ToArray(),
             catalog.OutfitPreferences.Values.Where(p => !p.IsDeleted && p.Value.HasValue)
-                .Select(p => new OutfitPreference(p.Key, p.ItemIds.ToArray(), p.Value!.Value)).ToArray());
+                .Select(p => new OutfitPreference(p.Key, p.ItemIds.ToArray(), p.Value!.Value) { IsSuperLike = p.IsSuperLike }).ToArray());
     public static IReadOnlyCollection<ClothingItem> ToDomain(IEnumerable<GarmentSnapshot> snapshots, IReadOnlyDictionary<Guid, BrandSnapshot>? brands = null)
     {
         ArgumentNullException.ThrowIfNull(snapshots);

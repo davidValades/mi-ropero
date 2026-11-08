@@ -1,4 +1,5 @@
 using Wardrobe.Domain;
+using System.Text.Json.Serialization;
 
 namespace Wardrobe.Contracts;
 
@@ -6,6 +7,10 @@ namespace Wardrobe.Contracts;
 public sealed record OutfitPreferenceSnapshot(string Key, IReadOnlyList<string> ItemIds,
     OutfitPreferenceValue? Value, bool IsDeleted, long Version)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IsSuperLike { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int SuperLikeProtocol { get; init; }
     public int PreferenceProtocol { get; init; }
     public Guid? PreviousPreferenceOperationId { get; init; }
 }

@@ -284,6 +284,8 @@ public sealed partial record LocalWardrobeState(
             pending)
         {
             RecommendationProtocol = normalized.RecommendationProtocol,
+            SuperLikeProtocol = normalized.SuperLikeProtocol,
+            SuperLikeCatalogInitialized = normalized.SuperLikeCatalogInitialized,
             RecommendationCapabilityDeviceId = normalized.RecommendationCapabilityDeviceId,
             WearVersions = wearVersions,
             WearLooks = normalized.WearLooks,

@@ -14,6 +14,7 @@ public sealed class DesktopSyncCoordinator
     private readonly TimeProvider _timeProvider;
     private int _brandProtocol;
     private int _recommendationProtocol;
+    private Guid? _superLikeCatalogDeviceId;
 
     public DesktopSyncCoordinator(
         WardrobeStore store,
@@ -38,8 +39,16 @@ public sealed class DesktopSyncCoordinator
         if (pending.Any(p => p.Operation.EntityKind == SyncEntityKind.OutfitPreference) && _recommendationProtocol < 1)
             return new(_store.GetLocalSyncState().Cursor, pending.Count, null,
                 ["Actualiza la conexión para sincronizar las preferencias. Tus cambios siguen guardados."]);
-        if (_recommendationProtocol >= 1 && !_store.IsOutfitPreferenceCatalogInitialized)
-            _store.ApplyOutfitPreferenceCatalog(await _client.GetOutfitPreferencesAsync(cancellationToken));
+        var preferenceDevice = _store.GetLocalSyncState().DeviceId;
+        if (_recommendationProtocol >= 1 && (!_store.IsOutfitPreferenceCatalogInitialized ||
+            brandCapabilities.SuperLikeProtocol >= 1 && _superLikeCatalogDeviceId != preferenceDevice))
+        {
+            var preferenceCatalog = await _client.GetOutfitPreferencesAsync(cancellationToken);
+            if (_store.GetLocalSyncState().DeviceId != preferenceDevice)
+                return new(_store.GetLocalSyncState().Cursor, pending.Count, null, ["El dispositivo ha cambiado. Vuelve a sincronizar."]);
+            _store.ApplyOutfitPreferenceCatalog(preferenceCatalog);
+            if (brandCapabilities.SuperLikeProtocol >= 1) _superLikeCatalogDeviceId = preferenceDevice;
+        }
         if (pending.Any(p => p.Operation.EntityKind == SyncEntityKind.Brand) && _brandProtocol < 1)
             return new(_store.GetLocalSyncState().Cursor, pending.Count, null,
                 ["La conexión necesita actualizarse para sincronizar las marcas. Tus cambios siguen guardados."]);

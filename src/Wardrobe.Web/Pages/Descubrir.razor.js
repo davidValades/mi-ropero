@@ -2,6 +2,7 @@ import { watchTodayInvalidation, releaseTodayInvalidation } from '/js/wardrobe-i
 let cleanup;
 let voteMotion;
 const ON_SWIPE = 'SwipeDiscover';
+const ON_SUPERLIKE = 'SuperLikeDiscover';
 export function initialize(root, reference) {
     dispose();
     const abort = new AbortController();
@@ -10,6 +11,7 @@ export function initialize(root, reference) {
     let leaving = null;
     let arrival = null;
     let alive = true;
+    let holdTimer;
     const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
     const threshold = card => Math.max(64, Math.min(100, card.clientWidth * .24));
     const notify = async () => { try { await reference.invokeMethodAsync('DiscoverInvalidated'); } catch { } };
@@ -20,7 +22,7 @@ export function initialize(root, reference) {
         card.style.removeProperty('transform');
         card.style.removeProperty('--swipe-progress');
         card.removeAttribute('data-direction');
-        card.classList.remove('is-dragging', 'is-leaving');
+        card.classList.remove('is-dragging', 'is-leaving', 'is-superlike-ready');
     };
     const release = current => {
         try { if (current.card.hasPointerCapture(current.id)) current.card.releasePointerCapture(current.id); } catch { }
@@ -32,14 +34,14 @@ export function initialize(root, reference) {
         reset(previous.card);
     };
     voteMotion = {
-        async dismiss(key, liked) {
+        async dismiss(key, liked, superLiked = false) {
             const card = root.querySelector('[data-discover-card]');
             if (!alive || !card || card.dataset.discoverCard !== key || leaving) return;
             arrival?.cancel(); arrival = null;
             const from = getComputedStyle(card).transform;
             card.classList.remove('is-dragging');
             card.classList.add('is-leaving');
-            card.dataset.direction = liked ? 'right' : 'left';
+            card.dataset.direction = superLiked ? 'up' : liked ? 'right' : 'left';
             card.style.setProperty('--swipe-progress', '1');
             const sign = liked ? 1 : -1;
             // Use the untransformed page geometry so releasing near an edge never
@@ -47,7 +49,7 @@ export function initialize(root, reference) {
             const distance = innerWidth + card.offsetWidth;
             const frames = reduced()
                 ? [{ opacity:1 }, { opacity:0 }]
-                : [{ transform:from, opacity:1 }, { transform:`translate3d(${sign * distance}px, -36px, 0) rotate(${sign * 22}deg)`, opacity:.15 }];
+                : [{ transform:from, opacity:1 }, { transform:superLiked ? `translate3d(0, -${innerHeight + card.offsetHeight}px, 0) rotate(0deg)` : `translate3d(${sign * distance}px, -36px, 0) rotate(${sign * 22}deg)`, opacity:.15 }];
             const animation = card.animate(frames, { duration:reduced() ? 70 : 340, easing:'cubic-bezier(.22,.65,.35,1)', fill:'forwards' });
             leaving = { key, card, animation };
             try { await animation.finished; } catch { /* navigation or identity changed */ }
@@ -71,49 +73,88 @@ export function initialize(root, reference) {
         }
     });
     observer.observe(root, { childList:true, subtree:true });
-    root.addEventListener('dragstart', e => { if (e.target.closest('[data-discover-card]')) e.preventDefault(); }, options);
-    root.addEventListener('pointerdown', e => {
-        const card = e.target.closest('[data-discover-card]');
-        if (!card || drag || leaving || e.button !== 0 || card.dataset.busy === 'true' || card.dataset.canVote !== 'true' || e.target.closest('button,a,select')) return;
-        arrival?.cancel(); arrival = null;
-        drag = { card, id:e.pointerId, x:e.clientX, y:e.clientY, horizontal:false, cancelled:false };
+    root.addEventListener('keydown', e => {
+        if (['ArrowLeft','ArrowRight','ArrowUp'].includes(e.key) && e.target.closest('[data-discover-card]') && !e.target.closest('button,a,input,select')) e.preventDefault();
     }, options);
-    root.addEventListener('pointermove', e => {
-        if (!drag || drag.id !== e.pointerId || drag.cancelled) return;
-        const dx = e.clientX-drag.x, dy = e.clientY-drag.y;
-        if (!drag.horizontal && Math.abs(dy)>12 && Math.abs(dy)>Math.abs(dx)) { drag.cancelled=true; reset(drag.card); return; }
-        if (!drag.horizontal && Math.abs(dx)>12 && Math.abs(dx)>Math.abs(dy)*1.2) {
-            drag.horizontal=true;
-            try { drag.card.setPointerCapture(e.pointerId); } catch { }
+    root.addEventListener('dragstart', e => { if (e.target.closest('[data-discover-card]')) e.preventDefault(); }, options);
+    root.addEventListener('contextmenu', e => { if (e.target.closest('[data-discover-card]')) e.preventDefault(); }, options);
+    const start = (target, x, y, id, touch) => {
+        const card = target.closest('[data-discover-card]');
+        if (!card || drag || leaving || card.dataset.busy === 'true' || card.dataset.canVote !== 'true' || target.closest('button,a,select')) return;
+        arrival?.cancel(); arrival = null;
+        const current = drag = { card, id, x, y, touch, horizontal:false, up:false, armed:false, cancelled:false };
+        if (card.dataset.canSuperlike === 'true') holdTimer = setTimeout(() => {
+            if (alive && drag === current && !current.cancelled && !current.horizontal) {
+                current.armed = true; card.classList.add('is-superlike-ready');
+            }
+        }, 320);
+    };
+    const move = (x, y, prevent) => {
+        if (!drag || drag.cancelled) return;
+        const dx = x-drag.x, dy = y-drag.y;
+        if (!drag.armed && Math.max(Math.abs(dx),Math.abs(dy)) > 8) clearTimeout(holdTimer);
+        if (!drag.horizontal && !drag.up && Math.abs(dy)>12 && Math.abs(dy)>Math.abs(dx)*1.2) {
+            if (drag.armed && dy<0) drag.up=true;
+            else { drag.cancelled=true; clearTimeout(holdTimer); reset(drag.card); return; }
         }
-        if (!drag.horizontal) return;
-        e.preventDefault();
+        if (!drag.horizontal && !drag.up && Math.abs(dx)>12 && Math.abs(dx)>Math.abs(dy)*1.2) {
+            drag.horizontal=true;
+            clearTimeout(holdTimer);
+            if (!drag.touch) try { drag.card.setPointerCapture(drag.id); } catch { }
+        }
+        if (!drag.horizontal && !drag.up) return;
+        prevent();
         drag.card.classList.add('is-dragging');
-        drag.card.dataset.direction = dx>0 ? 'right' : 'left';
-        drag.card.style.setProperty('--swipe-progress', String(Math.min(1, Math.abs(dx) / threshold(drag.card))));
-        const rotate = reduced() ? 0 : Math.max(-14,Math.min(14,dx/18));
-        const lift = reduced() ? 0 : Math.max(-24,Math.min(24,dy*.3));
-        drag.card.style.transform = `translate3d(${reduced() ? 0 : dx}px, ${lift}px, 0) rotate(${rotate}deg)`;
-    }, { ...options, passive:false });
-    root.addEventListener('pointerup', async e => {
-        if (!drag || drag.id !== e.pointerId) return;
+        drag.card.dataset.direction = drag.up ? 'up' : dx>0 ? 'right' : 'left';
+        drag.card.style.setProperty('--swipe-progress', String(Math.min(1, drag.up ? Math.max(0,-dy)/80 : Math.abs(dx)/threshold(drag.card))));
+        const rotate = reduced() || drag.up ? 0 : Math.max(-14,Math.min(14,dx/18));
+        const lift = reduced() ? 0 : drag.up ? Math.min(0,dy) : Math.max(-24,Math.min(24,dy*.3));
+        drag.card.style.transform = `translate3d(${reduced() || drag.up ? 0 : dx}px, ${lift}px, 0) rotate(${rotate}deg)`;
+    };
+    const end = async (x, y) => {
+        if (!drag) return;
         const current = drag; drag=null;
-        const dx=e.clientX-current.x, dy=e.clientY-current.y;
-        release(current);
+        clearTimeout(holdTimer);
+        const dx=x-current.x, dy=y-current.y;
+        if (!current.touch) release(current);
         try {
-            if (!current.cancelled && current.horizontal && Math.abs(dx)>=threshold(current.card) && Math.abs(dx)>Math.abs(dy)*1.2)
+            if (!current.cancelled && current.up && current.armed && -dy>=80 && Math.abs(dy)>Math.abs(dx)*1.2)
+                await reference.invokeMethodAsync(ON_SUPERLIKE,current.card.dataset.discoverCard);
+            else if (!current.cancelled && current.horizontal && Math.abs(dx)>=threshold(current.card) && Math.abs(dx)>Math.abs(dy)*1.2)
                 await reference.invokeMethodAsync(ON_SWIPE,current.card.dataset.discoverCard,dx>0);
         } catch { }
         finally { reset(current.card); }
-    }, options);
-    const cancel = () => { const current=drag; drag=null; if (current) { release(current); reset(current.card); } };
-    root.addEventListener('pointercancel',cancel,options);
+    };
+    const cancel = () => { clearTimeout(holdTimer); const current=drag; drag=null; if (current) { if (!current.touch) release(current); reset(current.card); } };
+    // Native touch events let an ordinary vertical swipe scroll. Only a
+    // deliberately held upward gesture (or a horizontal swipe) prevents scroll.
+    root.addEventListener('touchstart', e => {
+        if (e.touches.length !== 1) { cancel(); return; }
+        const point=e.changedTouches[0]; start(e.target,point.clientX,point.clientY,point.identifier,true);
+    }, { ...options, passive:true });
+    root.addEventListener('touchmove', e => {
+        if (!drag?.touch || e.touches.length !== 1) { if (e.touches.length > 1) cancel(); return; }
+        const point=Array.from(e.touches).find(p=>p.identifier===drag.id);
+        if (point) move(point.clientX,point.clientY,()=>e.preventDefault());
+    }, { ...options, passive:false });
+    root.addEventListener('touchend', e => {
+        if (!drag?.touch) return;
+        const point=Array.from(e.changedTouches).find(p=>p.identifier===drag.id);
+        if (!point) return;
+        if (drag.horizontal || drag.up) e.preventDefault();
+        void end(point.clientX,point.clientY);
+    }, { ...options, passive:false });
+    root.addEventListener('touchcancel',cancel,options);
+    root.addEventListener('pointerdown', e => { if (e.pointerType !== 'touch' && e.button === 0) start(e.target,e.clientX,e.clientY,e.pointerId,false); }, options);
+    root.addEventListener('pointermove', e => { if (drag && !drag.touch && drag.id === e.pointerId) move(e.clientX,e.clientY,()=>e.preventDefault()); }, { ...options, passive:false });
+    root.addEventListener('pointerup', e => { if (drag && !drag.touch && drag.id === e.pointerId) void end(e.clientX,e.clientY); }, options);
+    root.addEventListener('pointercancel', () => { if (!drag?.touch) cancel(); }, options);
     // Touch starts with implicit capture on the photo/label. Ignore its loss
     // when capture transfers to the card for horizontal dragging.
-    root.addEventListener('lostpointercapture', e => { if (drag?.card === e.target && drag.id === e.pointerId) cancel(); }, options);
+    root.addEventListener('lostpointercapture', e => { if (drag && !drag.touch && drag.card === e.target && drag.id === e.pointerId) cancel(); }, options);
     window.addEventListener('blur',cancel,options);
     cleanup = () => { alive=false; cancel(); observer.disconnect(); arrival?.cancel(); if (leaving) restore(leaving.key); voteMotion=null; abort.abort(); releaseTodayInvalidation(handle); };
 }
-export async function dismiss(key, liked) { await voteMotion?.dismiss(key, liked); }
+export async function dismiss(key, liked, superLiked = false) { await voteMotion?.dismiss(key, liked, superLiked); }
 export function restore(key) { voteMotion?.restore(key); }
 export function dispose() { cleanup?.(); cleanup=null; }

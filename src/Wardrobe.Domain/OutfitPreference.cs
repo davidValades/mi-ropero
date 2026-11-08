@@ -5,7 +5,10 @@ namespace Wardrobe.Domain;
 
 public enum OutfitPreferenceValue { Like = 1, Dislike = 2 }
 
-public sealed record OutfitPreference(string Key, IReadOnlyList<string> ItemIds, OutfitPreferenceValue Value);
+public sealed record OutfitPreference(string Key, IReadOnlyList<string> ItemIds, OutfitPreferenceValue Value)
+{
+    public bool IsSuperLike { get; init; }
+}
 
 public static class OutfitPreferenceKey
 {

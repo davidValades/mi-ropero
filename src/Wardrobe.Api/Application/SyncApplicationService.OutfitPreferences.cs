@@ -40,6 +40,10 @@ public sealed partial class SyncApplicationService
         }
         catch (JsonException) { throw new OperationRejectedException("invalid_payload"); }
         catch (ArgumentException) { throw new OperationRejectedException("invalid_payload"); }
+        if (value.SuperLikeProtocol is not (0 or 1) ||
+            value.IsSuperLike && (value.IsDeleted || value.Value != OutfitPreferenceValue.Like || value.SuperLikeProtocol != 1) ||
+            value.SuperLikeProtocol == 1 && value.PreferenceProtocol != 2)
+            throw new OperationRejectedException("invalid_payload");
         if (value.PreferenceProtocol is not (0 or 2) ||
             (value.PreferenceProtocol == 2 || value.PreviousPreferenceOperationId is not null) && protocol < 2)
             throw new OperationRejectedException("recommendation_protocol_required");
@@ -64,7 +68,7 @@ public sealed partial class SyncApplicationService
                 g.EntityId == id && (value.IsDeleted || !g.IsDeleted), ct);
             if (!owned) throw new OperationRejectedException("entity_not_found");
         }
-        var canonical = value with { Version = (state?.Version ?? 0) + 1, PreferenceProtocol = 0, PreviousPreferenceOperationId = null,
+        var canonical = value with { Version = (state?.Version ?? 0) + 1, PreferenceProtocol = 0, SuperLikeProtocol = 0, PreviousPreferenceOperationId = null,
             ItemIds = Array.AsReadOnly(value.ItemIds.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray()) };
         var json = JsonSerializer.Serialize(canonical, Json);
         if (state is null) { state = new() { OwnerId = ownerId, Key = value.Key }; db.OutfitPreferences.Add(state); }

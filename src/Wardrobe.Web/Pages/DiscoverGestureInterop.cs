@@ -11,9 +11,9 @@ internal sealed class DiscoverGestureInterop(IJSRuntime javascript) : IAsyncDisp
         _module = await javascript.InvokeAsync<IJSObjectReference>("import", "./Pages/Descubrir.razor.js");
         await _module.InvokeVoidAsync("initialize", root, reference);
     }
-    public async ValueTask DismissAsync(string key, bool liked)
+    public async ValueTask DismissAsync(string key, bool liked, bool superLiked = false)
     {
-        if (_module is not null) await _module.InvokeVoidAsync("dismiss", key, liked);
+        if (_module is not null) await _module.InvokeVoidAsync("dismiss", key, liked, superLiked);
     }
     public async ValueTask RestoreAsync(string key)
     {

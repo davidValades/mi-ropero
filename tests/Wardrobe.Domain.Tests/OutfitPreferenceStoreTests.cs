@@ -8,6 +8,31 @@ namespace Wardrobe.Domain.Tests;
 public sealed class OutfitPreferenceStoreTests
 {
     [Fact]
+    public void SuperLikeCatalogRetainsIntensityAcrossSqliteReopenAndRejectsInvalidStrength()
+    {
+        var directory = Directory.CreateTempSubdirectory("wardrobe-superlike-store-");
+        try
+        {
+            var path = Path.Combine(directory.FullName, "test.db");
+            var store = new WardrobeStore(path); store.Initialize();
+            store.Save(ClothingItem.Create("W1", "Camisa"));
+            var key = OutfitPreferenceKey.Create(["W1"]);
+            var strong = new OutfitPreferenceSnapshot(key, ["W1"], OutfitPreferenceValue.Like, false, 1) { IsSuperLike = true };
+            store.ApplyOutfitPreferenceCatalog(new(5, [strong]));
+            var reopened = new WardrobeStore(path); reopened.Initialize();
+            Assert.True(Assert.Single(reopened.GetOutfitPreferences()).IsSuperLike);
+            reopened.ApplyOutfitPreferenceCatalog(new(6, [strong with { IsSuperLike = false }]));
+            Assert.False(Assert.Single(reopened.GetOutfitPreferences()).IsSuperLike);
+            reopened.ApplyOutfitPreferenceCatalog(new(7, [strong]));
+            Assert.True(Assert.Single(reopened.GetOutfitPreferences()).IsSuperLike);
+            Assert.Throws<ArgumentException>(() => reopened.ApplyOutfitPreferenceCatalog(new(6, [strong with { Value = OutfitPreferenceValue.Dislike, Version = 2 }])));
+            Assert.Equal(1, Assert.Single(reopened.GetOutfitPreferences()).Version);
+            Assert.DoesNotContain(reopened.GetPendingSyncOperations(), p => p.Operation.EntityKind == SyncEntityKind.OutfitPreference);
+        }
+        finally { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); directory.Delete(true); }
+    }
+
+    [Fact]
     public void ConfirmedRemovalDoesNotResurrectAnOlderRejectedLike()
     {
         var directory = Directory.CreateTempSubdirectory("wardrobe-preference-superseded-");

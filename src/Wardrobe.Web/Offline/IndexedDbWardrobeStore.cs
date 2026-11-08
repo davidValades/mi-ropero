@@ -123,7 +123,9 @@ public sealed class IndexedDbWardrobeStore : ILocalWardrobeStore, IAsyncDisposab
         IReadOnlyDictionary<string, OutfitPreferenceSnapshot>? CanonicalOutfitPreferences = null,
         IReadOnlyDictionary<Guid, LaundryHold>? PendingUndoLaundry = null,
         int RecommendationProtocol = 0,
-        Guid? RecommendationCapabilityDeviceId = null)
+        Guid? RecommendationCapabilityDeviceId = null,
+        int SuperLikeProtocol = 0,
+        bool SuperLikeCatalogInitialized = false)
     {
         public static PersistedState From(LocalWardrobeState state) => new(
             state.Cursor,
@@ -136,7 +138,7 @@ public sealed class IndexedDbWardrobeStore : ILocalWardrobeStore, IAsyncDisposab
             state.WearLooks, state.WearLookVersions, state.WearSources, state.WearLookProjections,
             state.Brands, state.BrandCatalogRevision, state.BrandCatalogInitialized,
             state.OutfitPreferences, state.OutfitPreferencesInitialized, state.OutfitPreferenceRevision, state.CanonicalOutfitPreferences,
-            state.PendingUndoLaundry, state.RecommendationProtocol, state.RecommendationCapabilityDeviceId);
+            state.PendingUndoLaundry, state.RecommendationProtocol, state.RecommendationCapabilityDeviceId, state.SuperLikeProtocol, state.SuperLikeCatalogInitialized);
 
         public LocalWardrobeState ToLocalState(IReadOnlyList<SyncOperation> outbox) => new(
             Cursor,
@@ -149,6 +151,8 @@ public sealed class IndexedDbWardrobeStore : ILocalWardrobeStore, IAsyncDisposab
             outbox)
         {
             RecommendationProtocol = RecommendationProtocol,
+            SuperLikeProtocol = SuperLikeProtocol,
+            SuperLikeCatalogInitialized = SuperLikeCatalogInitialized,
             RecommendationCapabilityDeviceId = RecommendationCapabilityDeviceId,
             PendingBasePayloads = PendingBasePayloads ?? new Dictionary<Guid, string>(),
             WearVersions = WearVersions ?? new Dictionary<string, long>(StringComparer.Ordinal),

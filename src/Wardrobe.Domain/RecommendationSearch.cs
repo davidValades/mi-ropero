@@ -90,11 +90,11 @@ public static class RecommendationSearch
             if (!await Tick()) return new([], false, true, nodes);
             if (wear.Date <= request.Context.Day) lastWorn[wear.ItemId] = Math.Max(lastWorn.GetValueOrDefault(wear.ItemId, -1), wear.Date.DayNumber);
         }
-        var preferences = new Dictionary<string, OutfitPreferenceValue>(StringComparer.Ordinal);
+        var preferences = new List<OutfitPreference>();
         foreach (var preference in request.Context.Preferences)
         {
             if (!await Tick()) return new([], false, true, nodes);
-            preferences[preference.Key] = preference.Value;
+            preferences.Add(preference);
         }
         var searchSlots = slots.Where(s => !request.ProtectedEmptySlots.Contains(s) && !pieces.Any(i => OutfitSlots.Resolve(i.Category) == s) &&
             (s != OutfitSlot.Outerwear || request.IncludeOuterwear) &&
@@ -153,13 +153,11 @@ public static class RecommendationSearch
         // Final ordering has bounded input; yield/check before sorting as well as during traversal.
         if (yield) await Task.Yield();
         ct.ThrowIfCancellationRequested();
-        int Preference(string signature) => preferences.GetValueOrDefault(signature) switch
-            { OutfitPreferenceValue.Like => 0, OutfitPreferenceValue.Dislike => 2, _ => 1 };
         int LayerPreference(OutfitSearchResult candidate) => candidate.Outfit.Items.Any(i => OutfitSlots.Resolve(i.Category) == OutfitSlot.MidLayer) &&
             !candidate.Outfit.Items.Any(i => OutfitSlots.Resolve(i.Category) == OutfitSlot.Base) ? 1 : 0;
         int TshirtPreference(OutfitSearchResult candidate) => request.Anchor.Category.Equals("Sudadera", StringComparison.OrdinalIgnoreCase) &&
             !candidate.Outfit.Items.Any(i => i.Category.Equals("Camiseta", StringComparison.OrdinalIgnoreCase)) ? 1 : 0;
-        var taste = OutfitTasteProfile.Build(wardrobe, request.Context.Preferences);
+        var taste = OutfitTasteProfile.Build(wardrobe, preferences);
         var comparer = Comparer<((int, int, int, int, int, double, long, int) Rank, string Signature)>.Create((a, b) =>
         {
             var order = a.Rank.CompareTo(b.Rank);
@@ -176,7 +174,7 @@ public static class RecommendationSearch
                 candidate.Outfit.Items.FirstOrDefault(i => OutfitSlots.Resolve(i.Category) == OutfitSlots.Resolve(request.Anchor.Category)) ?? candidate.Outfit.Items[0];
             var rank = ((int)candidate.Evaluation!.Tier, LayerPreference(candidate), TshirtPreference(candidate),
                 OutfitStyleRules.Assess(request.Quality.Occasion, reference, candidate.Outfit.Items).AffinityPenalty,
-                Preference(pair.Key), -taste.Affinity(candidate.Outfit.Items.Select(i => i.Id).ToArray()), candidate.Outfit.Items.Sum(i => (long)lastWorn.GetValueOrDefault(i.Id, -1)),
+                taste.ExactRank(pair.Key), -taste.Affinity(candidate.Outfit.Items.Select(i => i.Id).ToArray()), candidate.Outfit.Items.Sum(i => (long)lastWorn.GetValueOrDefault(i.Id, -1)),
                 candidate.Outfit.Items.Count(i => request.PreviousSelectionIds.Contains(i.Id)));
             var signature = string.Join("|", candidate.Outfit.Items.Select(i => i.Id).Order(StringComparer.Ordinal));
             ranked.Add((rank, signature + "\0" + pair.Key), candidate);

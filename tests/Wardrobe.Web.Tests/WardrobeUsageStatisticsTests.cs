@@ -326,7 +326,8 @@ public sealed class WardrobeUsageStatisticsTests
             Assert.True(await more.EvaluateAsync<bool>("e=>e.getBoundingClientRect().height>=44"));
             await more.ClickAsync(); Assert.Equal(5, await page.Locator("[data-usage-section='unused'] .usage-row:visible").CountAsync());
             Assert.True(await page.Locator(".usage-photo .garment-image-frame").First.EvaluateAsync<bool>("e=>e.getBoundingClientRect().width>=65 && Math.abs(e.getBoundingClientRect().height/e.getBoundingClientRect().width-1.25)<.05"));
-            Assert.Equal(4, await page.Locator(".app-navigation a").CountAsync());
+            Assert.Equal(5, await page.Locator(".app-navigation a").CountAsync());
+            await Assertions.Expect(page.Locator(".app-navigation a").Nth(2)).ToHaveAttributeAsync("href", "/descubrir");
             await page.ScreenshotAsync(new() { Path = Path.Combine(screenshots, $"task7-statistics-{width}-{(large ? "large" : "normal")}.png"), FullPage = true });
         }
     }

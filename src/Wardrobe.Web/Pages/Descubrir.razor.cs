@@ -91,17 +91,23 @@ public partial class Descubrir
     });
     private async Task VoteAsync(bool liked)
         => await SaveVoteAsync(liked ? OutfitPreferenceValue.Like : OutfitPreferenceValue.Dislike);
+    [JSInvokable] public Task SuperLikeDiscover(string key) => InvokeAsync(async () =>
+    {
+        if (Current?.Key == key) await SuperLikeAsync();
+        if (!_disposed) StateHasChanged();
+    });
+    private Task SuperLikeAsync() => Wardrobe.CanSuperLike ? SaveVoteAsync(OutfitPreferenceValue.Like, true) : Task.CompletedTask;
     private Task RemoveVoteAsync() => SaveVoteAsync(null);
-    private async Task SaveVoteAsync(OutfitPreferenceValue? value)
+    private async Task SaveVoteAsync(OutfitPreferenceValue? value, bool isSuperLike = false)
     {
         if (_busy || _loading || !Wardrobe.CanDiscoverVote || Current is not { } card) return;
         _busy = true; _notice = null;
         try
         {
             if (value is { } reaction && _gesture is not null)
-                await _gesture.DismissAsync(card.Key, reaction == OutfitPreferenceValue.Like);
+                await _gesture.DismissAsync(card.Key, reaction == OutfitPreferenceValue.Like, isSuperLike);
             if (_disposed || Current?.Key != card.Key || Wardrobe.Local.DeviceId != _session.DeviceId) return;
-            var receipt = await Wardrobe.SetDiscoverPreferenceAsync(card.ItemIds, value, _lifetime.Token);
+            var receipt = await Wardrobe.SetDiscoverPreferenceAsync(card.ItemIds, value, _lifetime.Token, isSuperLike);
             if (_disposed || Wardrobe.Local.DeviceId != _session.DeviceId) return;
             if (receipt is not null) { _session.LastVote = receipt; _session.LastCard = card; }
             _session.Advance(card); _cards.Remove(card);
@@ -141,7 +147,9 @@ public partial class Descubrir
         catch (OperationCanceledException) when (_disposed) { }
         finally { if (!_disposed) _busy = false; }
     }
-    private Task KeyAsync(KeyboardEventArgs e) => e.Key switch { "ArrowRight" => VoteAsync(true), "ArrowLeft" => VoteAsync(false), _ => Task.CompletedTask };
+    private Task KeyAsync(KeyboardEventArgs e) => e.Key switch { "ArrowRight" => VoteAsync(true), "ArrowLeft" => VoteAsync(false), "ArrowUp" => SuperLikeAsync(), _ => Task.CompletedTask };
+    private string VoteLabel(string key) => Wardrobe.Local.OutfitPreferences.GetValueOrDefault(key) is { IsSuperLike: true } ? "★ Superlike" :
+        Wardrobe.Local.OutfitPreferences.GetValueOrDefault(key)?.Value == OutfitPreferenceValue.Like ? "Me gusta" : "No me gusta";
     private async Task ToggleReviewAsync() { if (_busy) return; _reviewing = !_reviewing; _session.Reset(); _notice = null; await LoadDeckAsync(); }
     private async Task SelectOccasionAsync(OutfitOccasion occasion)
     { if (!_busy && Enum.IsDefined(occasion)) { _occasion = occasion; _occasionOpen = false; _session.Reset(); _notice = null; await LoadDeckAsync(); } }

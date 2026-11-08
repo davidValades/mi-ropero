@@ -153,7 +153,7 @@ public sealed partial class PublishedPwaOfflineTests
         }, touch:true);
     }
 
-    private static Task WatchDiscoverMotion(IPage page) => page.EvaluateAsync("""()=>{const card=document.querySelector('[data-discover-card]');const record=window.discoverMotion={samples:[]};const frame=()=>{if(record.stopped||!card.isConnected)return;const m=new DOMMatrix(getComputedStyle(card).transform);record.samples.push([m.m41,Math.atan2(m.b,m.a),document.documentElement.scrollWidth]);requestAnimationFrame(frame);};requestAnimationFrame(frame);}""");
+    private static Task WatchDiscoverMotion(IPage page) => page.EvaluateAsync("""()=>{const card=document.querySelector('[data-discover-card]');const record=window.discoverMotion={samples:[]};const frame=()=>{if(record.stopped||!card.isConnected)return;const m=new DOMMatrix(getComputedStyle(card).transform);record.samples.push([m.m41,Math.atan2(m.b,m.a),document.documentElement.scrollWidth,m.m42]);requestAnimationFrame(frame);};requestAnimationFrame(frame);}""");
 
     [Fact]
     public async Task DiscoverHorizontalSwipeHandlesLegacyPreferencesAndIdentityInvalidation()
