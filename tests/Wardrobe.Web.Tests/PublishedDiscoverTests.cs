@@ -89,6 +89,7 @@ public sealed partial class PublishedPwaOfflineTests
             await page.GotoAsync(host.Url + "/descubrir");
             var card = page.Locator("[data-discover-card]");
             await Assertions.Expect(card).ToBeVisibleAsync();
+            await Assertions.Expect(card).ToHaveAttributeAsync("data-arrived", "true");
             await WatchDiscoverMotion(page);
             var box = (await card.BoundingBoxAsync())!;
             var touch = await context.NewCDPSessionAsync(page);

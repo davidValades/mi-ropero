@@ -3,6 +3,7 @@ let cleanup;
 let voteMotion;
 const ON_SWIPE = 'SwipeDiscover';
 const ON_SUPERLIKE = 'SuperLikeDiscover';
+const GESTURE_SLOP = 16;
 export function initialize(root, reference) {
     dispose();
     const abort = new AbortController();
@@ -82,9 +83,9 @@ export function initialize(root, reference) {
         const card = target.closest('[data-discover-card]');
         if (!card || drag || leaving || card.dataset.busy === 'true' || card.dataset.canVote !== 'true' || target.closest('button,a,select')) return;
         arrival?.cancel(); arrival = null;
-        const current = drag = { card, id, x, y, touch, horizontal:false, up:false, armed:false, cancelled:false };
+        const current = drag = { card, id, x, y, touch, startScrollY:scrollY, horizontal:false, up:false, armed:false, cancelled:false };
         if (card.dataset.canSuperlike === 'true') holdTimer = setTimeout(() => {
-            if (alive && drag === current && !current.cancelled && !current.horizontal) {
+            if (alive && drag === current && !current.cancelled && !current.horizontal && Math.abs(scrollY-current.startScrollY)<2) {
                 current.armed = true; card.classList.add('is-superlike-ready');
             }
         }, 320);
@@ -92,12 +93,18 @@ export function initialize(root, reference) {
     const move = (x, y, prevent) => {
         if (!drag || drag.cancelled) return;
         const dx = x-drag.x, dy = y-drag.y;
-        if (!drag.armed && Math.max(Math.abs(dx),Math.abs(dy)) > 8) clearTimeout(holdTimer);
-        if (!drag.horizontal && !drag.up && Math.abs(dy)>12 && Math.abs(dy)>Math.abs(dx)*1.2) {
+        if (!drag.horizontal && (drag.up || Math.abs(dy)>Math.abs(dx)*1.2) && Math.abs(scrollY-drag.startScrollY)>=2) {
+            drag.cancelled=true; clearTimeout(holdTimer); reset(drag.card); return;
+        }
+        // Small touchmoves may be delivered before the browser commits to a
+        // scroll. Use the same tolerance for holding and choosing a gesture;
+        // the former 8px/12px gap permanently disarmed an otherwise valid hold.
+        if (!drag.armed && Math.max(Math.abs(dx),Math.abs(dy)) > GESTURE_SLOP) clearTimeout(holdTimer);
+        if (!drag.horizontal && !drag.up && Math.abs(dy)>GESTURE_SLOP && Math.abs(dy)>Math.abs(dx)*1.2) {
             if (drag.armed && dy<0) drag.up=true;
             else { drag.cancelled=true; clearTimeout(holdTimer); reset(drag.card); return; }
         }
-        if (!drag.horizontal && !drag.up && Math.abs(dx)>12 && Math.abs(dx)>Math.abs(dy)*1.2) {
+        if (!drag.horizontal && !drag.up && Math.abs(dx)>GESTURE_SLOP && Math.abs(dx)>Math.abs(dy)*1.2) {
             drag.horizontal=true;
             clearTimeout(holdTimer);
             if (!drag.touch) try { drag.card.setPointerCapture(drag.id); } catch { }
@@ -118,7 +125,7 @@ export function initialize(root, reference) {
         const dx=x-current.x, dy=y-current.y;
         if (!current.touch) release(current);
         try {
-            if (!current.cancelled && current.up && current.armed && -dy>=80 && Math.abs(dy)>Math.abs(dx)*1.2)
+            if (!current.cancelled && current.up && current.armed && Math.abs(scrollY-current.startScrollY)<2 && -dy>=80 && Math.abs(dy)>Math.abs(dx)*1.2)
                 await reference.invokeMethodAsync(ON_SUPERLIKE,current.card.dataset.discoverCard);
             else if (!current.cancelled && current.horizontal && Math.abs(dx)>=threshold(current.card) && Math.abs(dx)>Math.abs(dy)*1.2)
                 await reference.invokeMethodAsync(ON_SWIPE,current.card.dataset.discoverCard,dx>0);

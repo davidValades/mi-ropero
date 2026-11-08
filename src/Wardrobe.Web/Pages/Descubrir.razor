@@ -37,7 +37,7 @@
                 <button type="button" class="discover-superlike-button" aria-label="Superlike" title="Me encanta · doble peso" disabled="@(_busy || !Wardrobe.CanSuperLike)" @onclick="SuperLikeAsync"><span aria-hidden="true">★</span><small>Superlike</small></button>
                 <button type="button" class="discover-like-button" aria-label="Me gusta" disabled="@(_busy || !Wardrobe.CanDiscoverVote)" @onclick="() => VoteAsync(true)"><span aria-hidden="true">♡</span><small>Me gusta</small></button>
             </div>
-            <p class="discover-superlike-hint">★ ¿Te encanta? Mantén pulsado y desliza hacia arriba.</p>
+            <p class="discover-superlike-hint">Mantén pulsado hasta ver la estrella azul y desliza hacia arriba.</p>
         }
         else { <div class="empty-state"><h2>@(_partial ? "Podemos buscar más ideas." : _reviewing ? "Ya has revisado estas valoraciones." : "Ya has visto estas ideas.")</h2><p>@(_reviewing ? "Puedes volver a descubrir combinaciones nuevas." : "Prueba otra ocasión o revisa los conjuntos que has valorado.")</p>@if (_partial) { <button class="button button-quiet" @onclick="LoadDeckAsync">Buscar más conjuntos</button> }</div> }
         <div class="discover-footer"><button class="text-button" aria-label="Deshacer última valoración" disabled="@(_busy || _session.LastVote is null || !Wardrobe.CanDiscoverVote)" @onclick="UndoAsync">↶ Deshacer</button><a href="/ajustes" class="text-button">@(Wardrobe.Local.Outbox.Count > 0 ? "Valoraciones guardadas · sincronizar" : "Tus preferencias se conservan")</a></div>

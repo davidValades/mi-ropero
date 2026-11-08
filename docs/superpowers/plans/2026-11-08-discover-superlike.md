@@ -10,7 +10,7 @@
 ## Global Constraints
 
 - Peso 2 antes de suavizar; soporte independiente sigue contando cada combinación una vez; 65/25/10.
-- Mantener 320 ms, tolerancia inicial 8 px y subida mínima 80 px. No escribir al hacer scroll o cancelar.
+- Mantener 320 ms, tolerancia unificada de 16 px y subida mínima 80 px. No escribir superlikes al hacer scroll o cancelar. Ajuste posterior documentado en la especificación para corregir la cancelación por pequeños movimientos.
 - No tocar inventario real, workflows ni paquetes. No instalar/cerrar el escritorio para esta entrega web.
 - Guardar, deshacer y sincronizar manteniendo identificadores/versiones. APIs incompatibles retienen operaciones de intensidad y sus dependientes.
 

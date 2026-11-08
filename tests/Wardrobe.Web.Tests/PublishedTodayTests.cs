@@ -142,10 +142,10 @@ public sealed partial class PublishedPwaOfflineTests
         });
     }
     private static Task<string> ReadHoyCatalog(IPage page) => page.EvaluateAsync<string>("async()=> (await import('/js/wardrobe-indexeddb.js')).read()");
-    private static async Task WithHoyPage(Func<IPage, IBrowserContext, PublishedPwaHost, List<IRequest>, Task> test, bool trusted = true, bool slowSync = false, bool touch = false)
+    private static async Task WithHoyPage(Func<IPage, IBrowserContext, PublishedPwaHost, List<IRequest>, Task> test, bool trusted = true, bool slowSync = false, bool touch = false, bool webkit = false)
     {
         await using var host = await PublishedPwaHost.StartAsync();
-        using var playwright = await Playwright.CreateAsync(); await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
+        using var playwright = await Playwright.CreateAsync(); await using var browser = await (webkit ? playwright.Webkit : playwright.Chromium).LaunchAsync(new() { Headless = true });
         await using var context = await browser.NewContextAsync(new() { ServiceWorkers = ServiceWorkerPolicy.Block, ViewportSize = new() { Width = 390, Height = 844 }, HasTouch = touch, IsMobile = touch });
         // The trusted local fixture represents this host's signed-in device, too.
         // Otherwise optional catalog requests return 401 instead of the intended sync outage.
