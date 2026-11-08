@@ -98,6 +98,9 @@ public partial class Descubrir
         _busy = true; _notice = null;
         try
         {
+            if (value is { } reaction && _gesture is not null)
+                await _gesture.DismissAsync(card.Key, reaction == OutfitPreferenceValue.Like);
+            if (_disposed || Current?.Key != card.Key || Wardrobe.Local.DeviceId != _session.DeviceId) return;
             var receipt = await Wardrobe.SetDiscoverPreferenceAsync(card.ItemIds, value, _lifetime.Token);
             if (_disposed || Wardrobe.Local.DeviceId != _session.DeviceId) return;
             if (receipt is not null) { _session.LastVote = receipt; _session.LastCard = card; }
@@ -108,7 +111,14 @@ public partial class Descubrir
         catch (Exception e) when (e is InvalidOperationException or IOException or JSException)
         { if (!_disposed) _notice = e is InvalidOperationException ? e.Message : "No se guardó la valoración. Vuelve a intentarlo."; }
         catch (OperationCanceledException) when (_disposed) { }
-        finally { if (!_disposed) _busy = false; }
+        finally
+        {
+            if (!_disposed)
+            {
+                try { if (_gesture is not null && Current?.Key == card.Key) await _gesture.RestoreAsync(card.Key); }
+                finally { _busy = false; }
+            }
+        }
     }
     private Task SkipAsync()
     {

@@ -6,6 +6,155 @@ namespace Wardrobe.Web.Tests;
 
 public sealed partial class PublishedPwaOfflineTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task DiscoverVoteButtonsFlyOutInChosenDirectionBeforeAdvancing(bool liked)
+    {
+        await WithHoyPage(async (page, context, host, _) => {
+            await page.GotoAsync(host.Url + "/descubrir");
+            var card = page.Locator("[data-discover-card]");
+            await Assertions.Expect(card).ToBeVisibleAsync();
+            await WatchDiscoverMotion(page);
+            await page.GetByRole(AriaRole.Button, new() { Name=liked ? "Me gusta" : "No me gusta", Exact=true }).ClickAsync();
+            await Assertions.Expect(page.GetByRole(AriaRole.Button, new() { Name="Deshacer última valoración", Exact=true })).ToBeEnabledAsync();
+            var samples = await page.EvaluateAsync<double[][]>("window.discoverMotion.samples");
+            var sign = liked ? 1 : -1;
+            Assert.True(samples.Count(s => s[0] * sign > 12) >= 3, "The card must visibly travel through several frames in the chosen direction.");
+            Assert.True(samples.Any(s => s[0] * sign > 390), "The card must leave the viewport before it is replaced.");
+            Assert.True(samples.Any(s => s[1] * sign > .08), "The outgoing card must tilt in the chosen direction.");
+            using var saved = JsonDocument.Parse(await ReadHoyCatalog(page));
+            var operation = Assert.Single(saved.RootElement.GetProperty("outbox").EnumerateArray());
+            using var payload = JsonDocument.Parse(operation.GetProperty("payloadJson").GetString()!);
+            Assert.Equal(liked ? 1 : 2, payload.RootElement.GetProperty("value").GetInt32());
+            Assert.True(await page.EvaluateAsync<bool>("document.documentElement.scrollWidth <= innerWidth"));
+        }, touch:true);
+    }
+
+    [Fact]
+    public async Task DiscoverHeldTouchShowsGradualFeedbackAndSpringsBackWithoutVoting()
+    {
+        await WithHoyPage(async (page, context, host, _) => {
+            await page.GotoAsync(host.Url + "/descubrir");
+            var card = page.Locator("[data-discover-card]");
+            await Assertions.Expect(card).ToBeVisibleAsync();
+            await page.WaitForFunctionAsync("()=>document.querySelector('[data-discover-card]').getAnimations().every(a=>a.playState==='finished')");
+            var box = (await card.BoundingBoxAsync())!;
+            var touch = await context.NewCDPSessionAsync(page);
+            var x = box.X + 100; var y = box.Y + 90;
+            await Touch(touch, "touchStart", x, y);
+            await Touch(touch, "touchMove", x + 32, y + 2);
+            await page.WaitForFunctionAsync("()=>Math.abs(new DOMMatrix(getComputedStyle(document.querySelector('[data-discover-card]')).transform).m41-32)<1");
+            var early = await card.Locator(".discover-like").EvaluateAsync<double>("e=>Number(getComputedStyle(e).opacity)");
+            await Touch(touch, "touchMove", x + 65, y + 4);
+            await page.WaitForFunctionAsync("()=>Math.abs(new DOMMatrix(getComputedStyle(document.querySelector('[data-discover-card]')).transform).m41-65)<1");
+            var later = await card.Locator(".discover-like").EvaluateAsync<double>("e=>Number(getComputedStyle(e).opacity)");
+            Assert.InRange(early, .1, .7);
+            Assert.True(later > early + .15, $"Vote feedback must grow with the drag distance: early={early}, later={later}.");
+            Assert.InRange(await card.EvaluateAsync<double>("e=>new DOMMatrix(getComputedStyle(e).transform).m41"), 62, 68);
+            await Touch(touch, "touchEnd");
+            await page.WaitForFunctionAsync("()=>Math.abs(new DOMMatrix(getComputedStyle(document.querySelector('[data-discover-card]')).transform).m41)<.5");
+            await touch.DetachAsync();
+            using var saved = JsonDocument.Parse(await ReadHoyCatalog(page));
+            Assert.Empty(saved.RootElement.GetProperty("outbox").EnumerateArray());
+            Assert.Equal("0", await card.Locator(".discover-like").EvaluateAsync<string>("e=>getComputedStyle(e).opacity"));
+        }, touch:true);
+    }
+
+    [Fact]
+    public async Task DiscoverReducedMotionVotesByKeyboardWithoutFlyingTheCard()
+    {
+        await WithHoyPage(async (page, context, host, _) => {
+            await page.EmulateMediaAsync(new() { ReducedMotion=ReducedMotion.Reduce });
+            await page.GotoAsync(host.Url + "/descubrir");
+            var card = page.Locator("[data-discover-card]");
+            await Assertions.Expect(card).ToBeVisibleAsync();
+            await WatchDiscoverMotion(page);
+            await card.FocusAsync();
+            await page.Keyboard.PressAsync("ArrowLeft");
+            await Assertions.Expect(page.GetByRole(AriaRole.Button, new() { Name="Deshacer última valoración", Exact=true })).ToBeEnabledAsync();
+            var samples = await page.EvaluateAsync<double[][]>("window.discoverMotion.samples");
+            Assert.All(samples, s => { Assert.InRange(Math.Abs(s[0]), 0, 1); Assert.InRange(Math.Abs(s[1]), 0, .001); });
+            using var saved = JsonDocument.Parse(await ReadHoyCatalog(page));
+            Assert.Single(saved.RootElement.GetProperty("outbox").EnumerateArray());
+        }, touch:true);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task DiscoverTouchSwipeFliesFromTheFingerAndSavesOnce(bool liked)
+    {
+        await WithHoyPage(async (page, context, host, _) => {
+            await page.GotoAsync(host.Url + "/descubrir");
+            var card = page.Locator("[data-discover-card]");
+            await Assertions.Expect(card).ToBeVisibleAsync();
+            await WatchDiscoverMotion(page);
+            var box = (await card.BoundingBoxAsync())!;
+            var touch = await context.NewCDPSessionAsync(page);
+            var x = box.X + (liked ? 80 : box.Width - 80); var y = box.Y + 90;
+            var distance = liked ? 125 : -125;
+            await Touch(touch, "touchStart", x, y);
+            await Touch(touch, "touchMove", x + distance / 2, y + 2);
+            await Touch(touch, "touchMove", x + distance, y + 4);
+            await page.WaitForFunctionAsync("dx=>Math.abs(new DOMMatrix(getComputedStyle(document.querySelector('[data-discover-card]')).transform).m41-dx)<1", distance);
+            using var before = JsonDocument.Parse(await ReadHoyCatalog(page));
+            Assert.Empty(before.RootElement.GetProperty("outbox").EnumerateArray());
+            await Touch(touch, "touchEnd");
+            await Assertions.Expect(page.GetByRole(AriaRole.Button, new() { Name="Deshacer última valoración", Exact=true })).ToBeEnabledAsync();
+            var samples = await page.EvaluateAsync<double[][]>("window.discoverMotion.samples");
+            Assert.Contains(samples, s => s[0] * (liked ? 1 : -1) > 390);
+            Assert.All(samples, s => Assert.InRange(s[2], 0, 390));
+            using var saved = JsonDocument.Parse(await ReadHoyCatalog(page));
+            var operation = Assert.Single(saved.RootElement.GetProperty("outbox").EnumerateArray());
+            using var payload = JsonDocument.Parse(operation.GetProperty("payloadJson").GetString()!);
+            Assert.Equal(liked ? 1 : 2, payload.RootElement.GetProperty("value").GetInt32());
+            await touch.DetachAsync();
+        }, touch:true);
+    }
+
+    [Fact]
+    public async Task DiscoverFailedWriteRestoresTheCardAndAllowsRetry()
+    {
+        await WithHoyPage(async (page, context, host, _) => {
+            await page.GotoAsync(host.Url + "/descubrir");
+            var card = page.Locator("[data-discover-card]");
+            await Assertions.Expect(card).ToBeVisibleAsync();
+            var key = await card.GetAttributeAsync("data-discover-card");
+            await page.EvaluateAsync("""()=>{const put=IDBObjectStore.prototype.put;window.rejectDiscoverWrites=true;IDBObjectStore.prototype.put=function(...args){if(window.rejectDiscoverWrites)throw new DOMException('Test storage failure','QuotaExceededError');return put.apply(this,args);};}""");
+            await page.GetByRole(AriaRole.Button, new() { Name="Me gusta", Exact=true }).ClickAsync();
+            await Assertions.Expect(page.GetByText("No se guardó la valoración. Vuelve a intentarlo.", new() { Exact=true })).ToBeVisibleAsync();
+            await Assertions.Expect(card).ToHaveAttributeAsync("data-discover-card", key!);
+            await page.WaitForFunctionAsync("()=>{const c=document.querySelector('[data-discover-card]');return new DOMMatrix(getComputedStyle(c).transform).m41===0&&getComputedStyle(c).opacity==='1';}");
+            using var failed = JsonDocument.Parse(await ReadHoyCatalog(page));
+            Assert.Empty(failed.RootElement.GetProperty("outbox").EnumerateArray());
+            await page.EvaluateAsync("window.rejectDiscoverWrites=false");
+            await page.GetByRole(AriaRole.Button, new() { Name="Me gusta", Exact=true }).ClickAsync();
+            await Assertions.Expect(page.GetByRole(AriaRole.Button, new() { Name="Deshacer última valoración", Exact=true })).ToBeEnabledAsync();
+            using var saved = JsonDocument.Parse(await ReadHoyCatalog(page));
+            Assert.Single(saved.RootElement.GetProperty("outbox").EnumerateArray());
+        }, touch:true);
+    }
+
+    [Fact]
+    public async Task DiscoverLateContentDoesNotRestartArrivalDuringExit()
+    {
+        await WithHoyPage(async (page, context, host, _) => {
+            await page.GotoAsync(host.Url + "/descubrir");
+            await Assertions.Expect(page.Locator("[data-discover-card]")).ToBeVisibleAsync();
+            await WatchDiscoverMotion(page);
+            await page.EvaluateAsync("""async()=>{const module=await import('/Pages/Descubrir.razor.js');const card=document.querySelector('[data-discover-card]');delete card.dataset.arrived;module.initialize(document.querySelector('.discover-page'),{invokeMethodAsync:async()=>{}});const exit=module.dismiss(card.dataset.discoverCard,true);card.appendChild(document.createElement('span'));await exit;window.discoverMotion.stopped=true;module.restore(card.dataset.discoverCard);}""");
+            var samples = await page.EvaluateAsync<double[][]>("window.discoverMotion.samples");
+            Assert.Contains(samples, s => s[0] > 390);
+            for (var i=1; i<samples.Length; i++)
+                Assert.True(samples[i][0] >= samples[i-1][0] - 1, "Late content must not pull an outgoing card back to the center.");
+            using var saved = JsonDocument.Parse(await ReadHoyCatalog(page));
+            Assert.Empty(saved.RootElement.GetProperty("outbox").EnumerateArray());
+        }, touch:true);
+    }
+
+    private static Task WatchDiscoverMotion(IPage page) => page.EvaluateAsync("""()=>{const card=document.querySelector('[data-discover-card]');const record=window.discoverMotion={samples:[]};const frame=()=>{if(record.stopped||!card.isConnected)return;const m=new DOMMatrix(getComputedStyle(card).transform);record.samples.push([m.m41,Math.atan2(m.b,m.a),document.documentElement.scrollWidth]);requestAnimationFrame(frame);};requestAnimationFrame(frame);}""");
+
     [Fact]
     public async Task DiscoverHorizontalSwipeHandlesLegacyPreferencesAndIdentityInvalidation()
     {
@@ -19,6 +168,7 @@ public sealed partial class PublishedPwaOfflineTests
             await Assertions.Expect(card).ToBeVisibleAsync();
             await Assertions.Expect(card.Locator(".discover-photo-batch")).ToHaveAttributeAsync("aria-busy","true");
             await Assertions.Expect(page.Locator("[data-outfit-feedback]")).ToHaveCountAsync(0);
+            await page.WaitForFunctionAsync("()=>document.querySelector('[data-discover-card]').getAnimations().every(a=>a.playState==='finished')");
             var initial = await card.BoundingBoxAsync();
             photosReady.TrySetResult();
             await Assertions.Expect(card.Locator(".discover-photo-batch")).ToHaveAttributeAsync("aria-busy","false");
@@ -78,6 +228,7 @@ public sealed partial class PublishedPwaOfflineTests
             Assert.Empty(voted.RootElement.GetProperty("state").GetProperty("wearHistory").EnumerateArray());
             Assert.Single(voted.RootElement.GetProperty("state").GetProperty("outfits").EnumerateObject());
             await page.GetByRole(AriaRole.Button, new() { Name="Deshacer última valoración", Exact=true }).ClickAsync();
+            await Assertions.Expect(page.GetByText("Valoración anterior recuperada.", new() { Exact=true })).ToBeVisibleAsync();
             using var undone = JsonDocument.Parse(await ReadHoyCatalog(page));
             var ops = undone.RootElement.GetProperty("outbox").EnumerateArray().OrderBy(o => o.GetProperty("clientChangedAtUtc").GetDateTimeOffset()).ToArray();
             Assert.Equal(2, ops.Length);

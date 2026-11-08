@@ -22,12 +22,14 @@
         @if (_loading) { <div class="discover-loading" aria-busy="true"><span class="skeleton-block"></span><span class="skeleton-block"></span><span class="skeleton-block"></span><span class="skeleton-status" role="status">Preparando conjuntos…</span></div> }
         else if (Current is { } card)
         {
+            <div class="discover-deck">
             <article @key="card.Key" class="discover-card" data-discover-card="@card.Key" data-busy="@(_busy ? "true" : "false")" data-can-vote="@(Wardrobe.CanDiscoverVote ? "true" : "false")" tabindex="0" @onkeydown="KeyAsync" aria-label="Conjunto para valorar">
                 <span class="discover-swipe-label discover-like" aria-hidden="true">Me gusta</span><span class="discover-swipe-label discover-dislike" aria-hidden="true">No me gusta</span>
                 <div class="discover-card-heading"><span>@OriginLabel(card.Origin)</span><small>@OutfitOccasionLabels.Label(card.Occasion)</small></div>
                 <DiscoverCardView @key="card.Key" Card="card" Garments="Wardrobe.Local.Garments" />
                 @if (_reviewing) { <div class="discover-current-vote">Valoración actual: @(Wardrobe.Local.OutfitPreferences.GetValueOrDefault(card.Key)?.Value == OutfitPreferenceValue.Like ? "Me gusta" : "No me gusta") <button type="button" class="text-button" disabled="@(_busy || !Wardrobe.CanDiscoverVote)" @onkeydown:stopPropagation="true" @onclick="RemoveVoteAsync">Retirar valoración</button></div> }
             </article>
+            </div>
             <div class="discover-actions" aria-label="Valorar conjunto">
                 <button type="button" class="discover-dislike-button" aria-label="No me gusta" disabled="@(_busy || !Wardrobe.CanDiscoverVote)" @onclick="() => VoteAsync(false)"><span aria-hidden="true">×</span><small>No me gusta</small></button>
                 <button type="button" class="discover-skip-button" aria-label="Saltar este conjunto" disabled="@_busy" @onclick="SkipAsync"><span aria-hidden="true">→</span><small>Saltar</small></button>

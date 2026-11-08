@@ -60,3 +60,28 @@ La pasada amplia también detectó dos fallos de registro del servicio del punto
 - Antes de declarar publicación completa, comprobar que la API anuncie RecommendationProtocol 2 y que la web publicada corresponda al mismo cambio; registrar URLs, commit y estado reales en el recibo local.
 
 La restauración/persistencia y los votos están cubiertos por pruebas; no se ha migrado ni modificado el inventario real para esta tarea. Sigue apareciendo la advertencia NU1903 previa de Microsoft.AspNetCore.Components.WebAssembly.Server 10.0.13; esta función no cambia paquetes.
+
+## Continuación: animación al valorar
+
+Petición posterior del usuario: un gesto visual similar a Tinder, especialmente al deslizar. La tarjeta sigue al dedo, gira hasta 14 grados y muestra el rótulo de forma proporcional. Al confirmar continúa desde esa posición hacia el lado elegido durante 340 ms, conservándose fuera hasta terminar el guardado local. La tarjeta siguiente entra en 220 ms; si falla la escritura se recupera la actual. Con movimiento reducido se usa un fundido de 70 ms sin desplazamiento ni giro. Cancelar o soltar bajo el umbral vuelve al centro sin escribir.
+
+Comando de verificación: `dotnet test tests/Wardrobe.Web.Tests/Wardrobe.Web.Tests.csproj -c Release --no-restore --filter 'FullyQualifiedName~DiscoverVoteButtons|FullyQualifiedName~DiscoverHeldTouch|FullyQualifiedName~DiscoverReducedMotion|FullyQualifiedName~DiscoverTouchSwipe|FullyQualifiedName~DiscoverFailedWrite|FullyQualifiedName~DiscoverLateContent|FullyQualifiedName~DiscoverHorizontalSwipe|FullyQualifiedName~DiscoverReviewCan|FullyQualifiedName~DiscoverVotesOffline|FullyQualifiedName~DiscoverVerticalAnd' --nologo -v quiet --logger 'trx;LogFileName=discover-motion-final.trx' --results-directory artifacts/discover`.
+
+Resultado final: **12 correctas, 0 fallos, 0 omitidas**, 1 min 28 s. TRX: `artifacts/discover/discover-motion-final.trx`.
+
+| Requisito | Evidencia |
+| --- | --- |
+| Botones: salida gradual a izquierda/derecha y un solo voto | `DiscoverVoteButtonsFlyOutInChosenDirectionBeforeAdvancing`, ambas direcciones |
+| Arrastre táctil continuo, rótulo gradual y retorno bajo umbral | `DiscoverHeldTouchShowsGradualFeedbackAndSpringsBackWithoutVoting` |
+| Salida desde el dedo sin desbordar la página | `DiscoverTouchSwipeFliesFromTheFingerAndSavesOnce`, ambas direcciones; entrada CDP táctil real de Chromium |
+| Teclado y movimiento reducido sin vuelo ni giro | `DiscoverReducedMotionVotesByKeyboardWithoutFlyingTheCard` |
+| Error de almacenamiento: recuperar tarjeta y reintentar sin duplicar | `DiscoverFailedWriteRestoresTheCardAndAllowsRetry` |
+| Una foto tardía no reinicia la entrada durante una salida | `DiscoverLateContentDoesNotRestartArrivalDuringExit` |
+| Persistencia anterior, cierre de sesión y altura del skeleton | `DiscoverHorizontalSwipeHandlesLegacyPreferencesAndIdentityInvalidation` |
+| Retirar valoración y recuperar la anterior | `DiscoverReviewCanWithdrawAPreviousRatingAndUndoTheWithdrawal` |
+| Votar offline sin guardar outfit ni registrar uso; deshacer condicional | `DiscoverVotesOfflineWithoutSavingOrWearingAndUndoIsConditional` |
+| Scroll vertical, cancelación y saltar sin escrituras | `DiscoverVerticalAndCancelledGesturesDoNotVoteAndSkipHasNoWrite` |
+
+La prueba de altura espera al final de la entrada visual antes de comparar skeleton y fotos. La comprobación offline espera la confirmación de deshacer antes de leer IndexedDB. La nueva prueba de botones falló primero por ausencia del recorrido animado, confirmando la regresión antes de implementar.
+
+Revisión independiente focalizada: se corrigió una posible animación de entrada superpuesta al llegar contenido tardío. El revisor comprobó los cambios y no encontró bloqueos. También se distingue la pérdida de captura del hijo, que se produce al transferir la captura táctil a la tarjeta, de una cancelación real. No hay cambios de API, algoritmo, sincronización ni datos de inventario. Safari e iPhone físico siguen sin verificarse.

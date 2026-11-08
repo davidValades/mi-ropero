@@ -30,6 +30,7 @@ Plataforma inicial: web adaptable, priorizando iPhone. El aprendizaje reside en 
 - Una explicación breve al comenzar: «Desliza para enseñarnos qué conjuntos te gustan». Las acciones tienen texto accesible y funcionan con teclado y pulsación, además del gesto.
 - La tarjeta siguiente solo se convierte en activa cuando se ha guardado la reacción local. Mientras se guarda, se bloquean votos repetidos. Si falla, la tarjeta y el voto elegido se conservan para reintentar.
 - Un gesto cancelado o por debajo del umbral vuelve al centro sin votar. El scroll vertical y el gesto del menú inferior siguen funcionando. Respeta movimiento reducido.
+- Mejora visual solicitada después de publicar: el arrastre sigue al dedo con giro y rótulo proporcional al desplazamiento. Al votar, la tarjeta continúa desde su posición y sale hacia el lado elegido; botones y teclado usan la misma salida. Como ajuste del constructor, la salida dura 340 ms y la siguiente tarjeta entra en 220 ms; con movimiento reducido se usa un fundido breve sin desplazamiento ni giro. El guardado local sigue siendo necesario para avanzar, y un error recupera la tarjeta. No se modifica el algoritmo ni el significado de los votos.
 - Consultar, generar, saltar, arrastrar o valorar nunca guarda un outfit, registra uso ni activa lavado. La valoración sí crea su operación de preferencia pendiente cuando corresponde.
 
 ### Disponibilidad, época y ocasión
