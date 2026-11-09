@@ -1,0 +1,35 @@
+@using Microsoft.JSInterop
+@inject IJSRuntime Javascript
+@implements IAsyncDisposable
+<div class="modal-backdrop" role="presentation" @onclick="CloseAsync">
+    <section id="discover-help-dialog" class="garment-modal discover-help-dialog" role="dialog" aria-modal="true" aria-labelledby="discover-help-title" tabindex="-1" @onclick:stopPropagation="true" @onkeydown="KeyAsync">
+        <header class="modal-header"><div><p class="eyebrow">Tu estilo</p><h2 id="discover-help-title">Descubrir tu estilo</h2></div><button type="button" class="icon-button" aria-label="Cerrar ayuda de Descubrir" @onclick="CloseAsync">×</button></header>
+        <p>Desliza para enseñarnos qué conjuntos te gustan.</p>
+        <ul class="discover-gesture-guide"><li><strong>← No me gusta</strong><span>Desliza hacia la izquierda.</span></li><li><strong>Me gusta →</strong><span>Desliza hacia la derecha.</span></li><li><strong>↑ Superlike</strong><span>Mantén pulsado hasta ver la estrella azul y desliza hacia arriba.</span></li></ul>
+        <p>También puedes usar los botones. Con teclado: flechas izquierda, derecha y arriba.</p>
+        <p>Un superlike pesa el doble que un «me gusta». Saltar no valora el conjunto; Deshacer recupera tu última valoración.</p>
+        <p>Valorar enseña tus gustos a las recomendaciones. Para registrar que llevas un conjunto, utiliza «Me lo pongo hoy» en Inicio o Mis outfits.</p>
+        @if (Notice is not null) { <p class="notice" role="status">@Notice</p> }
+        @ChildContent
+    </section>
+</div>
+@code {
+    [Parameter] public string? Notice { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public EventCallback OnClosed { get; set; }
+    private DiscoverHelpInterop? _interop;
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    { if (firstRender) { _interop = new(Javascript); await _interop.InitializeAsync(); } }
+    private Task CloseAsync() => OnClosed.InvokeAsync();
+    private Task KeyAsync(KeyboardEventArgs e) => e.Key == "Escape" ? CloseAsync() : Task.CompletedTask;
+    public async ValueTask DisposeAsync() { if (_interop is not null) await _interop.DisposeAsync(); }
+
+    private sealed class DiscoverHelpInterop(IJSRuntime javascript) : IAsyncDisposable
+    {
+        private IJSObjectReference? _module;
+        public async Task InitializeAsync()
+        { _module = await javascript.InvokeAsync<IJSObjectReference>("import", "./Components/DiscoverHelpDialog.razor.js"); await _module.InvokeVoidAsync("initialize"); }
+        public async ValueTask DisposeAsync()
+        { if (_module is not null) { await _module.InvokeVoidAsync("dispose"); await _module.DisposeAsync(); } }
+    }
+}

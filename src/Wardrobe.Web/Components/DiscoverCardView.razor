@@ -3,21 +3,24 @@
 @inject Microsoft.JSInterop.IJSRuntime Javascript
 @implements IAsyncDisposable
 <div class="discover-photo-batch" aria-busy="@(!_ready ? "true" : "false")">
-    <div class="discover-collage @(!_ready ? "is-loading" : "")" aria-hidden="@(!_ready)">
+    <div class="discover-collage @(!_ready ? "is-loading" : "")" data-count="@Card.ItemIds.Count" aria-hidden="@(!_ready)">
         @foreach (var id in Card.ItemIds)
         {
             var garment = Garments.GetValueOrDefault(id);
             var frame = _frames.FirstOrDefault(f => f.Id == id);
-            <figure @key="id"><span class="garment-image-frame">
+            var caption = garment?.Model ?? garment?.Category ?? "Prenda";
+            <figure @key="id" data-slot="@OutfitSlots.Resolve(garment?.Category)"><span class="garment-image-frame">
                 @if (!_ready) { <span class="photo-skeleton skeleton-block" aria-hidden="true"></span> }
                 else if (frame?.Url is { } url) { <img src="@url" draggable="false" alt="@(garment?.Model ?? garment?.Category ?? "Prenda")" /> }
                 else { <span class="garment-image-placeholder">◇</span> }
-            </span><figcaption>@(garment?.Model ?? garment?.Category ?? "Prenda")</figcaption></figure>
+            </span><figcaption title="@caption">@caption</figcaption></figure>
         }
     </div>
-    @if (!_ready) { <span class="skeleton-status" role="status">Preparando las fotos del conjunto…</span> }
-    else if (_frames.Any(f => f.Url is null))
-    { <div class="discover-photo-warning"><span>Alguna foto no está disponible.</span><button type="button" class="text-button" @onkeydown:stopPropagation="true" @onclick="Retry">Reintentar fotos</button></div> }
+    <div class="discover-photo-feedback">
+        @if (!_ready) { <span class="skeleton-status" role="status">Preparando las fotos del conjunto…</span> }
+        else if (_frames.Any(f => f.Url is null))
+        { <div class="discover-photo-warning"><span title="Alguna foto no está disponible.">Alguna foto no está disponible.</span><button type="button" class="text-button" @onkeydown:stopPropagation="true" @onclick="Retry">Reintentar fotos</button></div> }
+    </div>
 </div>
 @code {
     [Parameter, EditorRequired] public DiscoverCard Card { get; set; } = default!;

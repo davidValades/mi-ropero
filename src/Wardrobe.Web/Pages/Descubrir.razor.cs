@@ -16,7 +16,7 @@ public partial class Descubrir
     private readonly CancellationTokenSource _lifetime = new();
     private CancellationTokenSource? _build;
     private List<DiscoverCard> _cards = [];
-    private bool _loading = true, _hasAccess, _busy, _reviewing, _partial, _disposed, _occasionOpen;
+    private bool _loading = true, _hasAccess, _busy, _reviewing, _partial, _disposed, _occasionOpen, _helpOpen;
     private int _generation;
     private CancellationTokenSource? _prefetchCancellation;
     private Task _prefetch = Task.CompletedTask;

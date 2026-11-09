@@ -13,6 +13,7 @@ public sealed partial class PublishedPwaOfflineTests
             await page.GotoAsync(host.Url+"/descubrir");
             var card=page.Locator("[data-discover-card]");
             await Assertions.Expect(card).ToHaveAttributeAsync("data-arrived","true");
+            await AllowUnexpectedPageScrollForGestureGuard(page);
             await page.EvaluateAsync("document.querySelector('.discover-page').style.minHeight='1800px'");
             var box=(await card.BoundingBoxAsync())!;var x=box.X+80;var y=box.Y+100;
             var touch=await context.NewCDPSessionAsync(page);
@@ -33,6 +34,7 @@ public sealed partial class PublishedPwaOfflineTests
             var card=page.Locator("[data-discover-card]");
             await Assertions.Expect(card).ToHaveAttributeAsync("data-can-superlike","true");
             await Assertions.Expect(card).ToHaveAttributeAsync("data-arrived","true");
+            await AllowUnexpectedPageScrollForGestureGuard(page);
             await page.EvaluateAsync("document.querySelector('.discover-page').style.minHeight='1800px'");
             var box=(await card.BoundingBoxAsync())!;var x=box.X+box.Width/2;var y=box.Y+145;
             var touch=await context.NewCDPSessionAsync(page);
@@ -53,6 +55,7 @@ public sealed partial class PublishedPwaOfflineTests
     {
         await WithHoyPage(async(page,context,host,_)=>{
             await page.GotoAsync(host.Url+"/descubrir");
+            if (webkit) await page.GetByRole(AriaRole.Button,new(){Name="Ocasión para descubrir",Exact=true}).WaitForAsync(new(){Timeout=20000});
             var card=page.Locator("[data-discover-card]");
             await Assertions.Expect(card).ToHaveAttributeAsync("data-can-superlike","true");
             await Assertions.Expect(card).ToHaveAttributeAsync("data-arrived","true");
@@ -177,7 +180,7 @@ public sealed partial class PublishedPwaOfflineTests
     }
 
     [Fact]
-    public async Task SuperLikeQuickVerticalScrollAndCancelledHoldNeverVote()
+    public async Task SuperLikeQuickVerticalDragAndCancelledHoldNeverVoteOrScroll()
     {
         await WithHoyPage(async(page,context,host,_)=>{
             await page.GotoAsync(host.Url+"/descubrir");
@@ -185,11 +188,10 @@ public sealed partial class PublishedPwaOfflineTests
             await Assertions.Expect(card).ToHaveAttributeAsync("data-can-superlike","true");
             await Assertions.Expect(card).ToHaveAttributeAsync("data-arrived","true");
             var key=await card.GetAttributeAsync("data-discover-card");
-            await page.EvaluateAsync("document.querySelector('.discover-page').style.minHeight='1800px'");
             var box=(await card.BoundingBoxAsync())!;var x=box.X+box.Width/2;var y=box.Y+145;
             var touch=await context.NewCDPSessionAsync(page);
             await Touch(touch,"touchStart",x,y);await Touch(touch,"touchMove",x,y-40);await Touch(touch,"touchMove",x,y-115);await Touch(touch,"touchEnd");
-            await page.WaitForFunctionAsync("()=>scrollY>20");
+            Assert.InRange(await page.EvaluateAsync<double>("scrollY"),0,1);
             await Assertions.Expect(card).ToHaveAttributeAsync("data-discover-card",key!);
             await page.EvaluateAsync("scrollTo(0,0)");
             box=(await card.BoundingBoxAsync())!;y=box.Y+145;
@@ -200,4 +202,8 @@ public sealed partial class PublishedPwaOfflineTests
             await touch.DetachAsync();
         },touch:true);
     }
+
+    // External restoration/browser movement must still cancel a held superlike,
+    // even though the normal Discover screen now prevents page scrolling.
+    private static Task AllowUnexpectedPageScrollForGestureGuard(IPage page) => page.EvaluateAsync("document.documentElement.style.overflow='auto';document.body.style.overflow='auto';document.body.style.height='2200px'");
 }

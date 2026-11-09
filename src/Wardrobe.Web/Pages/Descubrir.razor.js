@@ -6,6 +6,8 @@ const ON_SUPERLIKE = 'SuperLikeDiscover';
 const GESTURE_SLOP = 16;
 export function initialize(root, reference) {
     dispose();
+    window.scrollTo(0, 0);
+    document.querySelector('.app-navigation')?.classList.remove('is-scroll-hidden');
     const abort = new AbortController();
     const options = { signal: abort.signal };
     let drag = null;

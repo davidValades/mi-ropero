@@ -22,9 +22,10 @@ public sealed partial class PublishedPwaOfflineTests
                 await Assertions.Expect(card).ToHaveAttributeAsync("data-can-superlike", "true");
                 await Assertions.Expect(card.Locator(".discover-photo-batch")).ToHaveAttributeAsync("aria-busy", "true");
                 await page.WaitForFunctionAsync("()=>document.querySelector('[data-discover-card]').getAnimations().every(a=>a.playState==='finished')");
-                await page.EvaluateAsync("document.addEventListener('touchstart',e=>window.originalSuperlikeTarget=e.target,{once:true,passive:true});document.querySelector('.discover-page').style.minHeight='2200px'");
+                await page.EvaluateAsync("document.addEventListener('touchstart',e=>window.originalSuperlikeTarget=e.target,{once:true,passive:true})");
                 var box = (await card.Locator(".photo-skeleton").Nth(1).BoundingBoxAsync())!;
                 var x = box.X + box.Width / 2; var y = box.Y + box.Height / 2;
+                Assert.InRange(y,0,page.ViewportSize!.Height);
                 var touch = await context.NewCDPSessionAsync(page);
                 await Touch(touch, "touchStart", x, y); await Task.Delay(420);
                 await Assertions.Expect(card).ToHaveClassAsync(new System.Text.RegularExpressions.Regex("is-superlike-ready"));
@@ -56,6 +57,7 @@ public sealed partial class PublishedPwaOfflineTests
     {
         await WithHoyPage(async (page, context, host, _) => {
             await page.GotoAsync(host.Url + "/descubrir");
+            if (webkit) await page.GetByRole(AriaRole.Button,new(){Name="Ocasión para descubrir",Exact=true}).WaitForAsync(new(){Timeout=20000});
             var card = page.Locator("[data-discover-card]");
             await Assertions.Expect(card).ToHaveAttributeAsync("data-arrived", "true");
             await Assertions.Expect(card).ToHaveAttributeAsync("data-can-superlike", "true");
@@ -82,15 +84,13 @@ public sealed partial class PublishedPwaOfflineTests
     }
 
     [Fact]
-    public async Task SuperLikeNativeUpwardDragKeepsScrolledPageStillAndReleasesScrolling()
+    public async Task SuperLikeNativeUpwardDragKeepsScreenStillAndLeavingRestoresScrolling()
     {
         await WithHoyPage(async (page, context, host, _) => {
             await page.GotoAsync(host.Url + "/descubrir");
             var card=page.Locator("[data-discover-card]");
             await Assertions.Expect(card).ToHaveAttributeAsync("data-arrived", "true");
             await Assertions.Expect(card).ToHaveAttributeAsync("data-can-superlike", "true");
-            await page.EvaluateAsync("document.querySelector('.discover-page').style.minHeight='2200px';scrollTo(0,70)");
-            await page.WaitForFunctionAsync("()=>Math.abs(scrollY-70)<1");
             var scroll=await page.EvaluateAsync<double>("scrollY");
             var heading=(await page.Locator(".discover-page .page-heading").BoundingBoxAsync())!;
             var box=(await card.BoundingBoxAsync())!;var x=box.X+box.Width/2;var y=box.Y+150;
@@ -106,6 +106,9 @@ public sealed partial class PublishedPwaOfflineTests
             await Touch(touch,"touchEnd");
             await Assertions.Expect(page.GetByRole(AriaRole.Button,new(){Name="Deshacer última valoración",Exact=true})).ToBeEnabledAsync();
             Assert.InRange(Math.Abs(await page.EvaluateAsync<double>("scrollY")-scroll),0,1);
+            await page.GetByRole(AriaRole.Navigation,new(){Name="Navegación principal"}).GetByRole(AriaRole.Link,new(){Name="Armario",Exact=true}).ClickAsync();
+            await page.GetByRole(AriaRole.Heading,new(){Name="Elige con calma.",Exact=true}).WaitForAsync();
+            await page.EvaluateAsync("document.querySelector('.wardrobe-surface').style.minHeight='2200px'");
             await Touch(touch,"touchStart",320,550);await Touch(touch,"touchMove",320,480);await Touch(touch,"touchMove",320,350);await Touch(touch,"touchEnd");
             await page.WaitForFunctionAsync("before=>scrollY>before+30",scroll);
             using var saved=JsonDocument.Parse(await ReadHoyCatalog(page));Assert.Single(saved.RootElement.GetProperty("outbox").EnumerateArray());

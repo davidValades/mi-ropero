@@ -1,0 +1,8 @@
+.discover-help-dialog { padding:1.2rem; }
+.discover-help-dialog .modal-header > div { min-width:0; overflow-wrap:anywhere; }
+.discover-help-dialog .icon-button { flex-shrink:0; min-width:44px; min-height:44px; }
+.discover-help-dialog > p { line-height:1.55; color:#506057; }
+.discover-gesture-guide { padding:0; list-style:none; display:grid; gap:.6rem; }
+.discover-gesture-guide li { display:grid; gap:.25rem; padding:.85rem 1rem; border-radius:1rem; background:#edf2ec; color:#21483d; }
+.discover-gesture-guide li:last-child { background:#edf5ff; color:#2473cf; }
+.discover-gesture-guide span { font-size:.9rem; line-height:1.45; }

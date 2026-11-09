@@ -1,12 +1,21 @@
-.discover-photo-batch { padding:0 .7rem .8rem; }
-.discover-collage { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.45rem; align-items:stretch; }
-.discover-collage figure { min-width:0; margin:0; }
-.discover-collage .garment-image-frame { display:block; position:relative; aspect-ratio:4/6; border-radius:1rem; background:#f3efe7; overflow:hidden; }
-.discover-collage img { width:100%; height:100%; object-fit:contain; display:block; }
-.discover-collage figcaption { color:#617269; font-size:.73rem; text-align:center; margin:.55rem .2rem 0; line-height:1.35; min-height:2rem; overflow-wrap:anywhere; }
+.discover-photo-batch { flex:1; min-height:0; min-width:0; display:flex; flex-direction:column; padding:0 .55rem .35rem; }
+.discover-collage { --collage-columns:2; --collage-rows:2; flex:1; min-height:0; min-width:0; display:grid; grid-template-columns:repeat(var(--collage-columns),minmax(0,1fr)); grid-template-rows:repeat(var(--collage-rows),minmax(0,1fr)); grid-auto-flow:row dense; gap:clamp(.2rem,1vmin,.45rem); align-items:stretch; }
+.discover-collage[data-count="1"] { --collage-columns:1; --collage-rows:1; }
+.discover-collage[data-count="2"] { --collage-rows:1; }
+.discover-collage[data-count="5"], .discover-collage[data-count="6"] { --collage-columns:3; }
+.discover-collage[data-count="7"], .discover-collage[data-count="8"], .discover-collage[data-count="9"] { --collage-columns:3; --collage-rows:3; }
+.discover-collage[data-count="10"], .discover-collage[data-count="11"], .discover-collage[data-count="12"] { --collage-columns:4; --collage-rows:3; }
+.discover-collage[data-count="3"] figure[data-slot="Bottoms"], .discover-collage[data-count="3"] figure[data-slot="Swimwear"] { grid-column:2; grid-row:1 / -1; }
+.discover-collage[data-count="3"] figure[data-slot="Footwear"] { grid-column:1; grid-row:2; }
+.discover-collage figure { display:flex; flex-direction:column; min-height:0; min-width:0; margin:0; }
+.discover-collage .garment-image-frame { flex:1; min-height:0; min-width:0; display:block; position:relative; aspect-ratio:auto; border-radius:.75rem; background:#f3efe7; overflow:hidden; }
+.discover-collage img { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; display:block; }
+.discover-collage figcaption { flex-shrink:0; color:#617269; font-size:.68rem; text-align:center; margin:.2rem .1rem 0; line-height:1.2; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .discover-collage.is-loading figcaption { visibility:hidden; }
-.discover-photo-warning { display:flex; justify-content:space-between; gap:.5rem; align-items:center; margin-top:.5rem; font-size:.75rem; color:#617269; }
-.discover-photo-warning button { font-size:.75rem; }
+.discover-photo-feedback { flex:0 0 1.75rem; min-width:0; display:flex; align-items:center; }
+.discover-photo-warning { width:100%; min-width:0; display:flex; justify-content:space-between; gap:.35rem; align-items:center; font-size:.7rem; line-height:1.2; color:#617269; }
+.discover-photo-warning > span { min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.discover-photo-warning button { flex-shrink:0; min-height:0; padding:.25rem .4rem; font-size:.7rem; line-height:1.2; white-space:nowrap; }
 .garment-image-placeholder { width:100%; height:100%; border-radius:0; background:transparent; display:grid; place-items:center; color:#949c95; font-size:2rem; }
 .photo-skeleton { position:absolute; inset:0; }
-@media (min-width:40rem) { .discover-collage .garment-image-frame { aspect-ratio:4/5; } .discover-collage figcaption { font-size:.85rem; } }
+@media (min-width:40rem) { .discover-collage figcaption { font-size:.73rem; } }
