@@ -193,6 +193,8 @@ public sealed partial class PublishedPwaOfflineTests
             var json = JsonSerializer.Serialize(catalog, new JsonSerializerOptions(JsonSerializerDefaults.Web));
             await page.EvaluateAsync("async json=>{const m=await import('/js/wardrobe-indexeddb.js'); await m.saveSnapshot(json,'[]');}", json);
             await page.ReloadAsync();
+            if (webkit)
+                await page.GetByRole(AriaRole.Heading, new() { Name = "¿Qué te pones hoy?", Exact = true }).WaitForAsync(new() { Timeout = 20000 });
         }
         try { await test(page, context, host, requests); }
         catch (Exception error)

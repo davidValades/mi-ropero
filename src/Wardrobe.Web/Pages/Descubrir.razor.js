@@ -26,6 +26,8 @@ export function initialize(root, reference) {
         card.classList.remove('is-dragging', 'is-leaving', 'is-superlike-ready');
     };
     const release = current => {
+        current.touchEvents?.abort();
+        if (current.touch) return;
         try { if (current.card.hasPointerCapture(current.id)) current.card.releasePointerCapture(current.id); } catch { }
     };
     const restore = key => {
@@ -62,7 +64,7 @@ export function initialize(root, reference) {
     const initialCard = root.querySelector('[data-discover-card]');
     if (initialCard) initialCard.dataset.arrived = 'true';
     const observer = new MutationObserver(() => {
-        if (drag && !drag.card.isConnected) { release(drag); reset(drag.card); drag = null; }
+        if (drag && !drag.card.isConnected) cancel();
         if (leaving && !leaving.card.isConnected) restore(leaving.key);
         const card = root.querySelector('[data-discover-card]');
         if (!card || card === arrival?.effect?.target || card.dataset.arrived) return;
@@ -89,6 +91,7 @@ export function initialize(root, reference) {
                 current.armed = true; card.classList.add('is-superlike-ready');
             }
         }, 320);
+        return current;
     };
     const move = (x, y, prevent) => {
         if (!drag || drag.cancelled) return;
@@ -123,7 +126,7 @@ export function initialize(root, reference) {
         const current = drag; drag=null;
         clearTimeout(holdTimer);
         const dx=x-current.x, dy=y-current.y;
-        if (!current.touch) release(current);
+        release(current);
         try {
             if (!current.cancelled && current.up && current.armed && Math.abs(scrollY-current.startScrollY)<2 && -dy>=80 && Math.abs(dy)>Math.abs(dx)*1.2)
                 await reference.invokeMethodAsync(ON_SUPERLIKE,current.card.dataset.discoverCard);
@@ -132,26 +135,38 @@ export function initialize(root, reference) {
         } catch { }
         finally { reset(current.card); }
     };
-    const cancel = () => { clearTimeout(holdTimer); const current=drag; drag=null; if (current) { if (!current.touch) release(current); reset(current.card); } };
+    const cancel = () => { clearTimeout(holdTimer); const current=drag; drag=null; if (current) { release(current); reset(current.card); } };
     // Native touch events let an ordinary vertical swipe scroll. Only a
     // deliberately held upward gesture (or a horizontal swipe) prevents scroll.
-    root.addEventListener('touchstart', e => {
-        if (e.touches.length !== 1) { cancel(); return; }
-        const point=e.changedTouches[0]; start(e.target,point.clientX,point.clientY,point.identifier,true);
-    }, { ...options, passive:true });
-    root.addEventListener('touchmove', e => {
+    const touchMove = e => {
         if (!drag?.touch || e.touches.length !== 1) { if (e.touches.length > 1) cancel(); return; }
         const point=Array.from(e.touches).find(p=>p.identifier===drag.id);
+        // Once the hold owns the gesture, block even its first sub-threshold
+        // movement. Letting that move scroll cannot be undone by a later move.
+        if (point && drag.armed && !drag.cancelled) e.preventDefault();
         if (point) move(point.clientX,point.clientY,()=>e.preventDefault());
-    }, { ...options, passive:false });
-    root.addEventListener('touchend', e => {
+    };
+    const touchEnd = e => {
         if (!drag?.touch) return;
         const point=Array.from(e.changedTouches).find(p=>p.identifier===drag.id);
         if (!point) return;
-        if (drag.horizontal || drag.up) e.preventDefault();
+        if (drag.armed || drag.horizontal || drag.up) e.preventDefault();
         void end(point.clientX,point.clientY);
-    }, { ...options, passive:false });
-    root.addEventListener('touchcancel',cancel,options);
+    };
+    root.addEventListener('touchstart', e => {
+        if (e.touches.length !== 1) { cancel(); return; }
+        const point=e.changedTouches[0];
+        const current=start(e.target,point.clientX,point.clientY,point.identifier,true);
+        if (!current) return;
+        // Touch events keep their original target, even when a loaded photo
+        // replaces its skeleton. Follow that target until release or cancel;
+        // delegated listeners on root would lose the rest of the gesture.
+        current.touchEvents=new AbortController();
+        const touchOptions={ signal:current.touchEvents.signal, passive:false };
+        e.target.addEventListener('touchmove',touchMove,touchOptions);
+        e.target.addEventListener('touchend',touchEnd,touchOptions);
+        e.target.addEventListener('touchcancel',cancel,{ ...touchOptions, passive:true });
+    }, { ...options, passive:true });
     root.addEventListener('pointerdown', e => { if (e.pointerType !== 'touch' && e.button === 0) start(e.target,e.clientX,e.clientY,e.pointerId,false); }, options);
     root.addEventListener('pointermove', e => { if (drag && !drag.touch && drag.id === e.pointerId) move(e.clientX,e.clientY,()=>e.preventDefault()); }, { ...options, passive:false });
     root.addEventListener('pointerup', e => { if (drag && !drag.touch && drag.id === e.pointerId) void end(e.clientX,e.clientY); }, options);
