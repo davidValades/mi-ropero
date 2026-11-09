@@ -7,7 +7,7 @@ namespace Wardrobe.Web.Tests;
 public sealed partial class PublishedPwaOfflineTests
 {
     [Fact]
-    public async Task SuperLikeHoldSurvivesPhotoReplacingTheOriginalTouchTarget()
+    public async Task SuperLikeDirectDragSurvivesPhotoReplacingTheOriginalTouchTarget()
     {
         await WithHoyPage(async (page, context, host, _) => {
             var photosReady = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -27,8 +27,7 @@ public sealed partial class PublishedPwaOfflineTests
                 var x = box.X + box.Width / 2; var y = box.Y + box.Height / 2;
                 Assert.InRange(y,0,page.ViewportSize!.Height);
                 var touch = await context.NewCDPSessionAsync(page);
-                await Touch(touch, "touchStart", x, y); await Task.Delay(420);
-                await Assertions.Expect(card).ToHaveClassAsync(new System.Text.RegularExpressions.Regex("is-superlike-ready"));
+                await Touch(touch, "touchStart", x, y);
                 photosReady.TrySetResult();
                 await Assertions.Expect(card.Locator("img")).ToHaveCountAsync(3);
                 Assert.False(await page.EvaluateAsync<bool>("window.originalSuperlikeTarget.isConnected"));
@@ -53,7 +52,7 @@ public sealed partial class PublishedPwaOfflineTests
     [InlineData(false, true)]
     [InlineData(true, false)]
     [InlineData(true, true)]
-    public async Task SuperLikeOwnsFirstSmallMoveAfterArmingAndSuppressesReleaseClick(bool webkit, bool commit)
+    public async Task SuperLikeOwnsFirstSmallMoveImmediatelyAndSuppressesReleaseClick(bool webkit, bool commit)
     {
         await WithHoyPage(async (page, context, host, _) => {
             await page.GotoAsync(host.Url + "/descubrir");
@@ -62,16 +61,14 @@ public sealed partial class PublishedPwaOfflineTests
             await Assertions.Expect(card).ToHaveAttributeAsync("data-arrived", "true");
             await Assertions.Expect(card).ToHaveAttributeAsync("data-can-superlike", "true");
             await page.EvaluateAsync("""()=>{const card=document.querySelector('[data-discover-card]');const r=card.getBoundingClientRect();window.deliverOwnedTouch=(type,dy)=>{const point={identifier:96,target:card,clientX:r.x+r.width/2,clientY:r.y+130+dy};const points=type==='touchend'?[]:[point];const event=new Event(type,{bubbles:true,cancelable:true});Object.defineProperties(event,{touches:{value:points},targetTouches:{value:points},changedTouches:{value:[point]}});card.dispatchEvent(event);return event.defaultPrevented;};deliverOwnedTouch('touchstart',0);}""");
-            await Task.Delay(420);
-            await Assertions.Expect(card).ToHaveClassAsync(new System.Text.RegularExpressions.Regex("is-superlike-ready"));
-            Assert.True(await page.EvaluateAsync<bool>("deliverOwnedTouch('touchmove',-6)"), "The first small move after arming must prevent native scrolling.");
+            Assert.True(await page.EvaluateAsync<bool>("deliverOwnedTouch('touchmove',-6)"), "The first small move must prevent native scrolling without waiting.");
             Assert.True(await page.EvaluateAsync<bool>("deliverOwnedTouch('touchmove',-12)"));
             if (commit) await page.EvaluateAsync("deliverOwnedTouch('touchmove',-110)");
-            Assert.True(await page.EvaluateAsync<bool>(commit ? "deliverOwnedTouch('touchend',-110)" : "deliverOwnedTouch('touchend',-12)"), "Releasing an armed gesture must suppress a synthetic focus/click.");
+            Assert.True(await page.EvaluateAsync<bool>(commit ? "deliverOwnedTouch('touchend',-110)" : "deliverOwnedTouch('touchend',-12)"), "Releasing a drag must suppress a synthetic focus/click.");
             if (commit)
                 await Assertions.Expect(page.GetByRole(AriaRole.Button, new() { Name="Deshacer última valoración", Exact=true })).ToBeEnabledAsync();
             else
-                await Assertions.Expect(card).Not.ToHaveClassAsync(new System.Text.RegularExpressions.Regex("is-superlike-ready|is-dragging"));
+                await Assertions.Expect(card).Not.ToHaveClassAsync(new System.Text.RegularExpressions.Regex("is-grabbed|is-superlike-ready|is-dragging"));
             using var saved = JsonDocument.Parse(await ReadHoyCatalog(page));
             var operations = saved.RootElement.GetProperty("outbox").EnumerateArray().ToArray();
             Assert.Equal(commit ? 1 : 0, operations.Length);
@@ -95,8 +92,7 @@ public sealed partial class PublishedPwaOfflineTests
             var heading=(await page.Locator(".discover-page .page-heading").BoundingBoxAsync())!;
             var box=(await card.BoundingBoxAsync())!;var x=box.X+box.Width/2;var y=box.Y+150;
             var touch=await context.NewCDPSessionAsync(page);
-            await Touch(touch,"touchStart",x,y);await Task.Delay(420);
-            await Assertions.Expect(card).ToHaveClassAsync(new System.Text.RegularExpressions.Regex("is-superlike-ready"));
+            await Touch(touch,"touchStart",x,y);
             foreach(var dy in new[]{6,12,30,75,110})
             {
                 await Touch(touch,"touchMove",x,y-dy);

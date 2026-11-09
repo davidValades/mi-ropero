@@ -14,7 +14,6 @@ export function initialize(root, reference) {
     let leaving = null;
     let arrival = null;
     let alive = true;
-    let holdTimer;
     const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
     const threshold = card => Math.max(64, Math.min(100, card.clientWidth * .24));
     const notify = async () => { try { await reference.invokeMethodAsync('DiscoverInvalidated'); } catch { } };
@@ -25,7 +24,7 @@ export function initialize(root, reference) {
         card.style.removeProperty('transform');
         card.style.removeProperty('--swipe-progress');
         card.removeAttribute('data-direction');
-        card.classList.remove('is-dragging', 'is-leaving', 'is-superlike-ready');
+        card.classList.remove('is-grabbed', 'is-dragging', 'is-leaving', 'is-superlike-ready');
     };
     const release = current => {
         current.touchEvents?.abort();
@@ -44,7 +43,7 @@ export function initialize(root, reference) {
             if (!alive || !card || card.dataset.discoverCard !== key || leaving) return;
             arrival?.cancel(); arrival = null;
             const from = getComputedStyle(card).transform;
-            card.classList.remove('is-dragging');
+            card.classList.remove('is-grabbed', 'is-dragging');
             card.classList.add('is-leaving');
             card.dataset.direction = superLiked ? 'up' : liked ? 'right' : 'left';
             card.style.setProperty('--swipe-progress', '1');
@@ -87,72 +86,60 @@ export function initialize(root, reference) {
         const card = target.closest('[data-discover-card]');
         if (!card || drag || leaving || card.dataset.busy === 'true' || card.dataset.canVote !== 'true' || target.closest('button,a,select')) return;
         arrival?.cancel(); arrival = null;
-        const current = drag = { card, id, x, y, touch, startScrollY:scrollY, horizontal:false, up:false, armed:false, cancelled:false };
-        if (card.dataset.canSuperlike === 'true') holdTimer = setTimeout(() => {
-            if (alive && drag === current && !current.cancelled && !current.horizontal && Math.abs(scrollY-current.startScrollY)<2) {
-                current.armed = true; card.classList.add('is-superlike-ready');
-            }
-        }, 320);
+        const current = drag = { card, id, x, y, touch, startScrollY:scrollY, horizontal:false, up:false, canSuperlike:card.dataset.canSuperlike === 'true', cancelled:false };
+        card.classList.add('is-grabbed');
+        if (!touch) try { card.setPointerCapture(id); } catch { }
         return current;
     };
     const move = (x, y, prevent) => {
         if (!drag || drag.cancelled) return;
         const dx = x-drag.x, dy = y-drag.y;
         if (!drag.horizontal && (drag.up || Math.abs(dy)>Math.abs(dx)*1.2) && Math.abs(scrollY-drag.startScrollY)>=2) {
-            drag.cancelled=true; clearTimeout(holdTimer); reset(drag.card); return;
+            drag.cancelled=true; reset(drag.card); return;
         }
-        // Small touchmoves may be delivered before the browser commits to a
-        // scroll. Use the same tolerance for holding and choosing a gesture;
-        // the former 8px/12px gap permanently disarmed an otherwise valid hold.
-        if (!drag.armed && Math.max(Math.abs(dx),Math.abs(dy)) > GESTURE_SLOP) clearTimeout(holdTimer);
+        // Follow the finger immediately; the slop only selects the vote axis.
+        // Voting still requires a deliberate distance and happens on release.
         if (!drag.horizontal && !drag.up && Math.abs(dy)>GESTURE_SLOP && Math.abs(dy)>Math.abs(dx)*1.2) {
-            if (drag.armed && dy<0) drag.up=true;
-            else { drag.cancelled=true; clearTimeout(holdTimer); reset(drag.card); return; }
+            if (drag.canSuperlike && dy<0) { drag.up=true; drag.card.classList.add('is-superlike-ready'); }
+            else { drag.cancelled=true; reset(drag.card); return; }
         }
         if (!drag.horizontal && !drag.up && Math.abs(dx)>GESTURE_SLOP && Math.abs(dx)>Math.abs(dy)*1.2) {
             drag.horizontal=true;
-            clearTimeout(holdTimer);
-            if (!drag.touch) try { drag.card.setPointerCapture(drag.id); } catch { }
         }
-        if (!drag.horizontal && !drag.up) return;
         prevent();
         drag.card.classList.add('is-dragging');
-        drag.card.dataset.direction = drag.up ? 'up' : dx>0 ? 'right' : 'left';
-        drag.card.style.setProperty('--swipe-progress', String(Math.min(1, drag.up ? Math.max(0,-dy)/80 : Math.abs(dx)/threshold(drag.card))));
-        const rotate = reduced() || drag.up ? 0 : Math.max(-14,Math.min(14,dx/18));
-        const lift = reduced() ? 0 : drag.up ? Math.min(0,dy) : Math.max(-24,Math.min(24,dy*.3));
+        if (drag.horizontal || drag.up) drag.card.dataset.direction = drag.up ? 'up' : dx>0 ? 'right' : 'left';
+        drag.card.style.setProperty('--swipe-progress', String(Math.min(1, drag.up ? Math.max(0,-dy)/80 : drag.horizontal ? Math.abs(dx)/threshold(drag.card) : 0)));
+        const rotate = reduced() || !drag.horizontal ? 0 : Math.max(-14,Math.min(14,dx/18));
+        const lift = reduced() ? 0 : drag.up ? Math.min(0,dy) : drag.horizontal ? Math.max(-24,Math.min(24,dy*.3)) : dy;
         drag.card.style.transform = `translate3d(${reduced() || drag.up ? 0 : dx}px, ${lift}px, 0) rotate(${rotate}deg)`;
     };
     const end = async (x, y) => {
         if (!drag) return;
         const current = drag; drag=null;
-        clearTimeout(holdTimer);
         const dx=x-current.x, dy=y-current.y;
         release(current);
         try {
-            if (!current.cancelled && current.up && current.armed && Math.abs(scrollY-current.startScrollY)<2 && -dy>=80 && Math.abs(dy)>Math.abs(dx)*1.2)
+            if (!current.cancelled && current.up && current.canSuperlike && Math.abs(scrollY-current.startScrollY)<2 && -dy>=80 && Math.abs(dy)>Math.abs(dx)*1.2)
                 await reference.invokeMethodAsync(ON_SUPERLIKE,current.card.dataset.discoverCard);
             else if (!current.cancelled && current.horizontal && Math.abs(dx)>=threshold(current.card) && Math.abs(dx)>Math.abs(dy)*1.2)
                 await reference.invokeMethodAsync(ON_SWIPE,current.card.dataset.discoverCard,dx>0);
         } catch { }
         finally { reset(current.card); }
     };
-    const cancel = () => { clearTimeout(holdTimer); const current=drag; drag=null; if (current) { release(current); reset(current.card); } };
-    // Native touch events let an ordinary vertical swipe scroll. Only a
-    // deliberately held upward gesture (or a horizontal swipe) prevents scroll.
+    const cancel = () => { const current=drag; drag=null; if (current) { release(current); reset(current.card); } };
+    // The fixed Discover screen owns a one-finger drag from the first move.
+    // Multiple touches cancel it so pinch zoom remains available.
     const touchMove = e => {
         if (!drag?.touch || e.touches.length !== 1) { if (e.touches.length > 1) cancel(); return; }
         const point=Array.from(e.touches).find(p=>p.identifier===drag.id);
-        // Once the hold owns the gesture, block even its first sub-threshold
-        // movement. Letting that move scroll cannot be undone by a later move.
-        if (point && drag.armed && !drag.cancelled) e.preventDefault();
         if (point) move(point.clientX,point.clientY,()=>e.preventDefault());
     };
     const touchEnd = e => {
         if (!drag?.touch) return;
         const point=Array.from(e.changedTouches).find(p=>p.identifier===drag.id);
         if (!point) return;
-        if (drag.armed || drag.horizontal || drag.up) e.preventDefault();
+        if (drag.card.classList.contains('is-dragging')) e.preventDefault();
         void end(point.clientX,point.clientY);
     };
     root.addEventListener('touchstart', e => {

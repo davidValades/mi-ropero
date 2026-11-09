@@ -8,7 +8,7 @@
 **Spec:** `docs/superpowers/specs/2026-11-09-discover-screen-design.md`.
 
 ## Global Constraints
-- Conservar pulsación 320 ms, tolerancia 16 px y subida 80 px; votos, pesos y datos intactos.
+- Petición posterior del usuario: sustituir la pulsación de 320 ms por arrastre directo (plan `2026-11-09-discover-direct-drag.md`), conservando tolerancia de dirección 16 px y subida 80 px; votos, pesos y datos intactos.
 - Navegación visible y desbloqueo del scroll al salir de Descubrir.
 - Skeleton y fotos con la misma geometría; fotos completas con contain.
 - No tocar API, paquetes, workflows ni inventario real.

@@ -27,7 +27,7 @@ public sealed partial class PublishedPwaOfflineTests
     }
 
     [Fact]
-    public async Task SuperLikePageScrollDuringHoldCannotArmOrVote()
+    public async Task SuperLikeExternalPageScrollCancelsDirectUpDragWithoutVoting()
     {
         await WithHoyPage(async(page,context,host,_)=>{
             await page.GotoAsync(host.Url+"/descubrir");
@@ -40,7 +40,6 @@ public sealed partial class PublishedPwaOfflineTests
             var touch=await context.NewCDPSessionAsync(page);
             await Touch(touch,"touchStart",x,y);
             await page.EvaluateAsync("scrollTo(0,45)");
-            await Task.Delay(420);
             await Assertions.Expect(card).Not.ToHaveClassAsync(new System.Text.RegularExpressions.Regex("is-superlike-ready"));
             await Touch(touch,"touchMove",x,y-110);await Touch(touch,"touchEnd");
             using var saved=JsonDocument.Parse(await ReadHoyCatalog(page));Assert.Empty(saved.RootElement.GetProperty("outbox").EnumerateArray());
@@ -51,7 +50,7 @@ public sealed partial class PublishedPwaOfflineTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task SuperLikeSmallDeliveredTouchDriftDoesNotPermanentlyDisarmHold(bool webkit)
+    public async Task SuperLikeSmallDeliveredTouchMoveFollowsImmediatelyBeforeChoosingUp(bool webkit)
     {
         await WithHoyPage(async(page,context,host,_)=>{
             await page.GotoAsync(host.Url+"/descubrir");
@@ -62,10 +61,9 @@ public sealed partial class PublishedPwaOfflineTests
             // Replay the small touchmove which some engines deliver before the
             // native scroll threshold; Chromium CDP can coalesce these moves.
             await page.EvaluateAsync("""()=>{const card=document.querySelector('[data-discover-card]');const r=card.getBoundingClientRect();window.deliverSuperTouch=(type,dy)=>{const point={identifier:89,target:card,clientX:r.x+r.width/2,clientY:r.y+120+dy};const points=type==='touchend'?[]:[point];const event=new Event(type,{bubbles:true,cancelable:true});Object.defineProperties(event,{touches:{value:points},targetTouches:{value:points},changedTouches:{value:[point]}});card.dispatchEvent(event);};deliverSuperTouch('touchstart',0);}""");
-            await Task.Delay(80);
             await page.EvaluateAsync("deliverSuperTouch('touchmove',-10)");
-            await Task.Delay(350);
-            await Assertions.Expect(card).ToHaveClassAsync(new System.Text.RegularExpressions.Regex("is-superlike-ready"));
+            await Assertions.Expect(card).Not.ToHaveClassAsync(new System.Text.RegularExpressions.Regex("is-superlike-ready"));
+            Assert.InRange(await card.EvaluateAsync<double>("e=>new DOMMatrix(getComputedStyle(e).transform).m42"),-11,-9);
             await page.EvaluateAsync("deliverSuperTouch('touchmove',-110);deliverSuperTouch('touchend',-110)");
             await Assertions.Expect(page.GetByRole(AriaRole.Button,new(){Name="Deshacer última valoración",Exact=true})).ToBeEnabledAsync();
             using var saved=JsonDocument.Parse(await ReadHoyCatalog(page));
@@ -76,7 +74,7 @@ public sealed partial class PublishedPwaOfflineTests
     }
 
     [Fact]
-    public async Task SuperLikeHoldToleratesSmallFingerDriftOverLoadedPhoto()
+    public async Task SuperLikeDirectDragToleratesSmallFingerDriftOverLoadedPhoto()
     {
         await WithHoyPage(async(page,context,host,_)=>{
             await context.RouteAsync("**/api/media/**", route=>route.FulfillAsync(new(){ContentType="image/svg+xml",Body="<svg xmlns='http://www.w3.org/2000/svg' width='160' height='200'><rect width='160' height='200' fill='#eee9df'/><path d='M45 40h70v120H45z' fill='#819181'/></svg>"}));
@@ -89,11 +87,11 @@ public sealed partial class PublishedPwaOfflineTests
             var box=(await card.Locator("img").Nth(1).BoundingBoxAsync())!;
             var x=box.X+box.Width/2;var y=box.Y+box.Height/2;
             var touch=await context.NewCDPSessionAsync(page);
-            await Touch(touch,"touchStart",x,y);await Task.Delay(80);
-            await Touch(touch,"touchMove",x+5,y-6);await Task.Delay(80);
-            await Touch(touch,"touchMove",x+7,y-9);await Task.Delay(240);
-            await Assertions.Expect(card).ToHaveClassAsync(new System.Text.RegularExpressions.Regex("is-superlike-ready"));
+            await Touch(touch,"touchStart",x,y);
+            await Touch(touch,"touchMove",x+5,y-6);
+            await Touch(touch,"touchMove",x+7,y-9);
             await Touch(touch,"touchMove",x+8,y-60);
+            await Assertions.Expect(card).ToHaveClassAsync(new System.Text.RegularExpressions.Regex("is-superlike-ready"));
             await Touch(touch,"touchMove",x+10,y-115);
             await Touch(touch,"touchEnd");
             await Assertions.Expect(page.GetByRole(AriaRole.Button,new(){Name="Deshacer última valoración",Exact=true})).ToBeEnabledAsync();
@@ -147,7 +145,7 @@ public sealed partial class PublishedPwaOfflineTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task SuperLikeHeldUpGestureSavesOnceAndRespectsReducedMotion(bool reduce)
+    public async Task SuperLikeDirectUpGestureSavesOnceAndRespectsReducedMotion(bool reduce)
     {
         await WithHoyPage(async(page,context,host,_)=>{
             if(reduce)await page.EmulateMediaAsync(new(){ReducedMotion=ReducedMotion.Reduce});
@@ -160,9 +158,9 @@ public sealed partial class PublishedPwaOfflineTests
             var box=(await card.BoundingBoxAsync())!;
             var x=box.X+box.Width/2;var y=box.Y+145;
             var touch=await context.NewCDPSessionAsync(page);
-            await Touch(touch,"touchStart",x,y);await Task.Delay(420);
-            await Assertions.Expect(card).ToHaveClassAsync(new System.Text.RegularExpressions.Regex("is-superlike-ready"));
+            await Touch(touch,"touchStart",x,y);
             await Touch(touch,"touchMove",x+2,y-50);
+            await Assertions.Expect(card).ToHaveClassAsync(new System.Text.RegularExpressions.Regex("is-superlike-ready"));
             await Touch(touch,"touchMove",x+3,y-110);
             await Assertions.Expect(card).ToHaveAttributeAsync("data-direction","up");
             await Touch(touch,"touchEnd");
@@ -180,7 +178,7 @@ public sealed partial class PublishedPwaOfflineTests
     }
 
     [Fact]
-    public async Task SuperLikeQuickVerticalDragAndCancelledHoldNeverVoteOrScroll()
+    public async Task SuperLikeQuickUpDragSavesOnceAndCancelledNextDragDoesNotVote()
     {
         await WithHoyPage(async(page,context,host,_)=>{
             await page.GotoAsync(host.Url+"/descubrir");
@@ -192,18 +190,19 @@ public sealed partial class PublishedPwaOfflineTests
             var touch=await context.NewCDPSessionAsync(page);
             await Touch(touch,"touchStart",x,y);await Touch(touch,"touchMove",x,y-40);await Touch(touch,"touchMove",x,y-115);await Touch(touch,"touchEnd");
             Assert.InRange(await page.EvaluateAsync<double>("scrollY"),0,1);
-            await Assertions.Expect(card).ToHaveAttributeAsync("data-discover-card",key!);
+            await Assertions.Expect(page.GetByRole(AriaRole.Button,new(){Name="Deshacer última valoración",Exact=true})).ToBeEnabledAsync();
+            await Assertions.Expect(card).Not.ToHaveAttributeAsync("data-discover-card",key!);
             await page.EvaluateAsync("scrollTo(0,0)");
             box=(await card.BoundingBoxAsync())!;y=box.Y+145;
-            await Touch(touch,"touchStart",x,y);await Task.Delay(420);
+            await Touch(touch,"touchStart",x,y);
             await Touch(touch,"touchMove",x,y-100);await Touch(touch,"touchCancel");
-            await Assertions.Expect(card).Not.ToHaveClassAsync(new System.Text.RegularExpressions.Regex("is-superlike-ready|is-dragging"));
-            using var saved=JsonDocument.Parse(await ReadHoyCatalog(page));Assert.Empty(saved.RootElement.GetProperty("outbox").EnumerateArray());
+            await Assertions.Expect(card).Not.ToHaveClassAsync(new System.Text.RegularExpressions.Regex("is-grabbed|is-superlike-ready|is-dragging"));
+            using var saved=JsonDocument.Parse(await ReadHoyCatalog(page));Assert.Single(saved.RootElement.GetProperty("outbox").EnumerateArray());
             await touch.DetachAsync();
         },touch:true);
     }
 
-    // External restoration/browser movement must still cancel a held superlike,
+    // External restoration/browser movement must still cancel an upward drag,
     // even though the normal Discover screen now prevents page scrolling.
     private static Task AllowUnexpectedPageScrollForGestureGuard(IPage page) => page.EvaluateAsync("document.documentElement.style.overflow='auto';document.body.style.overflow='auto';document.body.style.height='2200px'");
 }

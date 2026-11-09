@@ -154,7 +154,7 @@ public sealed partial class PublishedPwaOfflineTests
             await help.ClickAsync();
             var dialog=page.GetByRole(AriaRole.Dialog,new(){Name="Descubrir tu estilo",Exact=true});
             await Assertions.Expect(dialog).ToBeVisibleAsync();
-            await Assertions.Expect(dialog.GetByText("Mantén pulsado hasta ver la estrella azul y desliza hacia arriba.",new(){Exact=true})).ToBeVisibleAsync();
+            await Assertions.Expect(dialog.GetByText("Desliza hacia arriba para dar un superlike, sin mantener pulsado.",new(){Exact=true})).ToBeVisibleAsync();
             await page.Keyboard.PressAsync("Escape");
             await Assertions.Expect(dialog).ToHaveCountAsync(0);
             await Assertions.Expect(help).ToBeFocusedAsync();

@@ -16,6 +16,8 @@
 .discover-deck::after { background:#f6f5ee; transform:translateY(6px) scale(.975); }
 .discover-card { height:100%; min-height:0; display:flex; flex-direction:column; overflow:hidden; position:relative; border:1px solid #e6e2d8; border-radius:1.8rem; background:#fffdf9; box-shadow:0 12px 36px #21483d0e; touch-action:pinch-zoom; -webkit-touch-callout:none; transform-origin:50% 80%; transition:transform .48s cubic-bezier(.18,.85,.3,1.08); outline-offset:4px; }
 .discover-card:focus-visible { outline:2px solid #3478f6; }
+.discover-card { cursor:grab; }
+.discover-card.is-grabbed { cursor:grabbing; }
 .discover-card.is-dragging,.discover-card.is-leaving { transition:none; will-change:transform; }
 .discover-card.is-leaving { pointer-events:none; }
 .discover-card { user-select:none; -webkit-user-select:none; }
@@ -28,7 +30,6 @@
 .discover-dislike { right:1rem; color:#a34f42; transform:rotate(8deg); }
 .discover-superlike { left:50%; top:2.7rem; white-space:nowrap; color:#2473cf; background:#f0f7fff0; transform:translateX(-50%) rotate(-3deg); }
 .discover-card.is-superlike-ready { box-shadow:0 0 0 3px #3488e833,0 12px 36px #2473cf20; }
-.discover-card.is-superlike-ready:not(.is-dragging) .discover-superlike { opacity:.65; }
 [data-direction=up] .discover-superlike { opacity:var(--swipe-progress,0); }
 [data-direction=right] .discover-like,[data-direction=left] .discover-dislike { opacity:var(--swipe-progress,0); }
 .discover-actions { display:flex; justify-content:center; align-items:center; gap:clamp(10px,5vw,24px); flex-shrink:0; margin:.15rem 0 0; }
