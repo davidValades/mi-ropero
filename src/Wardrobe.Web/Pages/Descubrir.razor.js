@@ -4,6 +4,11 @@ let voteMotion;
 const ON_SWIPE = 'SwipeDiscover';
 const ON_SUPERLIKE = 'SuperLikeDiscover';
 const GESTURE_SLOP = 16;
+const directionFor = (dx, dy, canSuperlike) => {
+    if (canSuperlike && -dy>GESTURE_SLOP && -dy>Math.abs(dx)*1.2) return 'up';
+    if (Math.abs(dx)>GESTURE_SLOP && Math.abs(dx)>Math.abs(dy)*1.2) return dx>0 ? 'right' : 'left';
+    return null;
+};
 export function initialize(root, reference) {
     dispose();
     window.scrollTo(0, 0);
@@ -86,7 +91,7 @@ export function initialize(root, reference) {
         const card = target.closest('[data-discover-card]');
         if (!card || drag || leaving || card.dataset.busy === 'true' || card.dataset.canVote !== 'true' || target.closest('button,a,select')) return;
         arrival?.cancel(); arrival = null;
-        const current = drag = { card, id, x, y, touch, startScrollY:scrollY, horizontal:false, up:false, canSuperlike:card.dataset.canSuperlike === 'true', cancelled:false };
+        const current = drag = { card, id, x, y, touch, startScrollY:scrollY, canSuperlike:card.dataset.canSuperlike === 'true', cancelled:false };
         card.classList.add('is-grabbed');
         if (!touch) try { card.setPointerCapture(id); } catch { }
         return current;
@@ -94,35 +99,36 @@ export function initialize(root, reference) {
     const move = (x, y, prevent) => {
         if (!drag || drag.cancelled) return;
         const dx = x-drag.x, dy = y-drag.y;
-        if (!drag.horizontal && (drag.up || Math.abs(dy)>Math.abs(dx)*1.2) && Math.abs(scrollY-drag.startScrollY)>=2) {
+        if (Math.abs(dy)>Math.abs(dx)*1.2 && Math.abs(scrollY-drag.startScrollY)>=2) {
             drag.cancelled=true; reset(drag.card); return;
         }
         // Follow the finger immediately; the slop only selects the vote axis.
         // Voting still requires a deliberate distance and happens on release.
-        if (!drag.horizontal && !drag.up && Math.abs(dy)>GESTURE_SLOP && Math.abs(dy)>Math.abs(dx)*1.2) {
-            if (drag.canSuperlike && dy<0) { drag.up=true; drag.card.classList.add('is-superlike-ready'); }
-            else { drag.cancelled=true; reset(drag.card); return; }
-        }
-        if (!drag.horizontal && !drag.up && Math.abs(dx)>GESTURE_SLOP && Math.abs(dx)>Math.abs(dy)*1.2) {
-            drag.horizontal=true;
-        }
+        // Re-evaluate throughout the drag so a sideways start can turn upward,
+        // return to the center, or switch sides without releasing the card.
+        const direction = directionFor(dx,dy,drag.canSuperlike);
         prevent();
         drag.card.classList.add('is-dragging');
-        if (drag.horizontal || drag.up) drag.card.dataset.direction = drag.up ? 'up' : dx>0 ? 'right' : 'left';
-        drag.card.style.setProperty('--swipe-progress', String(Math.min(1, drag.up ? Math.max(0,-dy)/80 : drag.horizontal ? Math.abs(dx)/threshold(drag.card) : 0)));
-        const rotate = reduced() || !drag.horizontal ? 0 : Math.max(-14,Math.min(14,dx/18));
-        const lift = reduced() ? 0 : drag.up ? Math.min(0,dy) : drag.horizontal ? Math.max(-24,Math.min(24,dy*.3)) : dy;
-        drag.card.style.transform = `translate3d(${reduced() || drag.up ? 0 : dx}px, ${lift}px, 0) rotate(${rotate}deg)`;
+        drag.card.classList.toggle('is-superlike-ready',direction === 'up');
+        if (direction) drag.card.dataset.direction=direction;
+        else drag.card.removeAttribute('data-direction');
+        drag.card.style.setProperty('--swipe-progress', String(Math.min(1, direction === 'up' ? -dy/80 : direction ? Math.abs(dx)/threshold(drag.card) : 0)));
+        const rotate = reduced() ? 0 : Math.max(-14,Math.min(14,dx/18));
+        drag.card.style.transform = `translate3d(${reduced() ? 0 : dx}px, ${reduced() ? 0 : dy}px, 0) rotate(${rotate}deg)`;
     };
     const end = async (x, y) => {
         if (!drag) return;
+        // Release can carry a final position without a matching move event.
+        if (drag.card.classList.contains('is-dragging')) move(x,y,()=>{});
         const current = drag; drag=null;
         const dx=x-current.x, dy=y-current.y;
+        const direction=directionFor(dx,dy,current.canSuperlike);
+        const moved=current.card.classList.contains('is-dragging');
         release(current);
         try {
-            if (!current.cancelled && current.up && current.canSuperlike && Math.abs(scrollY-current.startScrollY)<2 && -dy>=80 && Math.abs(dy)>Math.abs(dx)*1.2)
+            if (!current.cancelled && moved && direction === 'up' && Math.abs(scrollY-current.startScrollY)<2 && -dy>=80)
                 await reference.invokeMethodAsync(ON_SUPERLIKE,current.card.dataset.discoverCard);
-            else if (!current.cancelled && current.horizontal && Math.abs(dx)>=threshold(current.card) && Math.abs(dx)>Math.abs(dy)*1.2)
+            else if (!current.cancelled && moved && (direction === 'right' || direction === 'left') && Math.abs(dx)>=threshold(current.card))
                 await reference.invokeMethodAsync(ON_SWIPE,current.card.dataset.discoverCard,dx>0);
         } catch { }
         finally { reset(current.card); }
