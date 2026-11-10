@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using Wardrobe.App.Today;
 using Wardrobe.Domain;
 
 namespace Wardrobe.App;
@@ -9,9 +10,17 @@ public partial class WardrobeDashboard
     private OutfitComposer? _composer;
     private bool _renderingOccasion;
 
+    private RecommendationContext ReadDesktopRecommendationContext(IReadOnlyCollection<ClothingItem> wardrobe)
+    {
+        var now = _clock.GetUtcNow();
+        var day = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, _clock.LocalTimeZone).DateTime);
+        return DesktopTodayCatalog.ReadRecommendationContext(_store, wardrobe, day, now);
+    }
+
     private void InitializeBuilder(ClothingItem? anchor)
     {
-        _composer = new OutfitComposer(_store.GetAll(), null);
+        var wardrobe = _store.GetAll();
+        _composer = new OutfitComposer(wardrobe, null, clock: _clock, recommendationContext: ReadDesktopRecommendationContext(wardrobe));
         if (anchor is not null && anchor.Availability == Availability.Available && OutfitComposer.Slots.Contains(OutfitSlots.Resolve(anchor.Category)))
         {
             var group = OutfitSlots.Resolve(anchor.Category);

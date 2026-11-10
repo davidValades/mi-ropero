@@ -93,7 +93,9 @@ public partial class WardrobeDashboard : UserControl
         if (_composer is null) InitializeBuilder(anchor);
         else
         {
-            var removed = _composer.RefreshWardrobe(_store.GetAll());
+            var wardrobe = _store.GetAll();
+            var removed = _composer.RefreshWardrobe(wardrobe);
+            _composer.RefreshRecommendationContext(ReadDesktopRecommendationContext(wardrobe));
             if (removed > 0) BuilderHint.Text = $"{removed} pieza(s) ya no están disponibles. El resto del conjunto y su nombre se conservan; elige las piezas que faltan.";
             RenderBuilder();
         }
@@ -103,7 +105,10 @@ public partial class WardrobeDashboard : UserControl
             return;
         }
         AnchorText.Text = "Propuestas a partir de " + new ItemRow(anchor, _photosRoot).Title;
-        var outfits = StyledOutfitEngine.GetFor(anchor, _store.GetAll(), occasion: _composer!.Occasion);
+        var proposalWardrobe = _store.GetAll();
+        var recommendationContext = ReadDesktopRecommendationContext(proposalWardrobe);
+        var outfits = StyledOutfitEngine.GetFor(anchor, proposalWardrobe, occasion: _composer!.Occasion,
+            now: recommendationContext.Now, recommendationContext: recommendationContext);
         if (outfits.Count == 0)
         {
             OutfitCards.Children.Add(Label("Para proponer estilos, la prenda base debe estar disponible, tener un color principal conocido y ser una pieza de conjunto. Puedes volver al editor y elegir las piezas manualmente."));
@@ -141,7 +146,7 @@ public partial class WardrobeDashboard : UserControl
                 var wardrobe = _store.GetAll();
                 if (outfit.Items.Any(i => !wardrobe.Any(c => c.Id == i.Id && c.Availability == Availability.Available && c.Category == i.Category)))
                     throw new InvalidOperationException("Alguna pieza ya no está disponible. Vuelve a abrir las propuestas.");
-                var draft = new OutfitComposer(wardrobe, anchor.Id, _composer!.Occasion);
+                var draft = new OutfitComposer(wardrobe, anchor.Id, _composer!.Occasion, _clock, ReadDesktopRecommendationContext(wardrobe));
                 // Keep the actual base, but restore the pictured proposal, not constructor autofill.
                 foreach (var slot in draft.ActiveSlots.Where(slot => !draft.IsLocked(slot))) draft.Choose(slot, null);
                 foreach (var item in outfit.Items)

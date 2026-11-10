@@ -6,7 +6,12 @@ namespace Wardrobe.Web.Offline;
 public sealed record WearSourceProvenance(Guid DeviceId, Guid OperationId, Guid UndoOperationId,
     Guid? LookId, long Version, bool IsCurrent, bool IsUndone);
 public enum WearLookPhase { Pending, AwaitingRevision, NeedsReview, Accepted }
-public sealed record WearLookProjection(WearLookPhase Phase, IReadOnlyList<Guid> SourceOperationIds, bool Hidden = false);
+public sealed record WearLookMemberSource(Guid? OperationId, long Version);
+public sealed record WearLookProjection(WearLookPhase Phase, IReadOnlyList<Guid> SourceOperationIds, bool Hidden = false)
+{
+    public IReadOnlyDictionary<string, WearLookMemberSource> MemberSources { get; init; }
+        = new Dictionary<string, WearLookMemberSource>(StringComparer.Ordinal);
+}
 
 public sealed partial record LocalWardrobeState
 {
@@ -57,17 +62,33 @@ public sealed partial record LocalWardrobeState
         var looks = WearLooks.ToDictionary(l => l.Id);
         var versions = new Dictionary<Guid, long>(WearLookVersions);
         var projections = new Dictionary<Guid, WearLookProjection>(WearLookProjections);
+        // Normalize old local captures before a mutation can replace their current
+        // per-entity source. Only complete original group provenance can be migrated.
+        foreach (var look in looks.Values)
+        {
+            var previous = projections.GetValueOrDefault(look.Id);
+            if (previous?.MemberSources.Count > 0 || look.IsDeleted || look.ItemIds.Count == 0) continue;
+            var originals = look.ItemIds.Select(id => WearSources.GetValueOrDefault($"{id}|{look.Date:yyyy-MM-dd}")).ToArray();
+            if (originals.Any(source => source is null || source.LookId != look.Id)) continue;
+            var manifest = previous is { SourceOperationIds.Count: > 0 } ? previous.SourceOperationIds
+                : originals.Select(source => source!.OperationId).OrderBy(id => id.ToString("N"), StringComparer.Ordinal).ToArray();
+            projections[look.Id] = new(previous?.Phase ?? (look.Version > 0 ? WearLookPhase.Accepted : WearLookPhase.Pending),
+                manifest, previous?.Hidden ?? false) { MemberSources = CaptureLookMemberSources(look, manifest) };
+        }
         foreach (var op in before.Outbox.Where(o => o.Kind == SyncOperationKind.WearWithLaundry))
         {
             var envelope = JsonSerializer.Deserialize<WearWithLaundrySnapshot>(op.PayloadJson, Json)!;
             if (envelope.Look is not { } look || versions.GetValueOrDefault(look.Id) > 0) continue;
+            var previous = projections.GetValueOrDefault(look.Id);
+            var members = previous?.MemberSources.Count > 0 ? previous.MemberSources
+                : CaptureLookMemberSources(look, envelope.GroupOperationIds);
             looks[look.Id] = look;
             versions.TryAdd(look.Id, 0);
             var phase = receipts.Any(r => envelope.GroupOperationIds.Contains(r.OperationId) && r.Status == SyncApplyStatus.Rejected)
                 ? WearLookPhase.NeedsReview
                 : receipts.Any(r => envelope.GroupOperationIds.Contains(r.OperationId) && r.Status is SyncApplyStatus.Applied or SyncApplyStatus.AlreadyApplied)
                     ? WearLookPhase.AwaitingRevision : projections.GetValueOrDefault(look.Id)?.Phase ?? WearLookPhase.Pending;
-            projections[look.Id] = new(phase, envelope.GroupOperationIds.ToArray());
+            projections[look.Id] = new(phase, envelope.GroupOperationIds.ToArray()) { MemberSources = members };
         }
         foreach (var change in pull.Changes.Where(c => c.EntityKind == SyncEntityKind.WearLook).OrderBy(c => c.ServerRevision))
         {
@@ -87,7 +108,8 @@ public sealed partial record LocalWardrobeState
             }
             versions[look.Id] = change.EntityVersion;
             looks[look.Id] = incoming;
-            projections.Remove(look.Id);
+            if (projections.TryGetValue(look.Id, out var local))
+                projections[look.Id] = local with { Phase = WearLookPhase.Accepted, Hidden = false };
         }
         foreach (var pair in projections.ToArray())
         {
@@ -96,5 +118,22 @@ public sealed partial record LocalWardrobeState
             projections[pair.Key] = pair.Value with { Hidden = hidden };
         }
         return this with { WearLooks = looks.Values.OrderBy(l => l.Id).ToArray(), WearLookVersions = versions, WearLookProjections = projections };
+    }
+
+    private IReadOnlyDictionary<string, WearLookMemberSource> CaptureLookMemberSources(WearLookSnapshot look,
+        IReadOnlyList<Guid> manifest)
+    {
+        var members = new Dictionary<string, WearLookMemberSource>(StringComparer.Ordinal);
+        foreach (var id in look.ItemIds)
+        {
+            var entity = $"{id}|{look.Date:yyyy-MM-dd}";
+            var source = WearSources.GetValueOrDefault(entity);
+            var original = source is not null && source.LookId == look.Id && manifest.Contains(source.OperationId);
+            // Recovery can prove original group members only. Reused-member
+            // references are captured by the actual confirmation's atomic write.
+            if (original)
+                members[id] = new(source?.OperationId, WearVersions.GetValueOrDefault(entity));
+        }
+        return new System.Collections.ObjectModel.ReadOnlyDictionary<string, WearLookMemberSource>(members);
     }
 }

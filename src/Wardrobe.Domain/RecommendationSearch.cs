@@ -1,7 +1,11 @@
 namespace Wardrobe.Domain;
 
 public sealed record RecommendationContext(DateOnly Day, DateTimeOffset Now,
-    IReadOnlyList<WearEntry> History, IReadOnlyList<OutfitPreference> Preferences);
+    IReadOnlyList<WearEntry> History, IReadOnlyList<OutfitPreference> Preferences)
+{
+    public IReadOnlyList<WearLookEntry> WornLooks { get; init; } = [];
+    public IReadOnlyCollection<ClothingItem>? LearningWardrobe { get; init; }
+}
 public sealed record RecommendationSearchRequest(ClothingItem Anchor, IReadOnlyCollection<ClothingItem> Wardrobe,
     OutfitQualityContext Quality, RecommendationContext Context, IReadOnlyCollection<string> FixedIds,
     IReadOnlyCollection<OutfitSlot> ProtectedEmptySlots, IReadOnlySet<string> ShownSignatures,
@@ -39,6 +43,7 @@ public static class RecommendationSearch
         ArgumentNullException.ThrowIfNull(request.ShownSignatures);
         ArgumentNullException.ThrowIfNull(request.Context.History);
         ArgumentNullException.ThrowIfNull(request.Context.Preferences);
+        ArgumentNullException.ThrowIfNull(request.Context.WornLooks);
         if (!Enum.IsDefined(request.Quality.Occasion) || request.Quality.Intent is { } mode && !Enum.IsDefined(mode) ||
             request.ProtectedEmptySlots.Any(s => !Enum.IsDefined(s))) throw new ArgumentException("Contexto de búsqueda no válido.");
         if (options.MaxVisitedNodes < 1 || options.YieldEveryNodes < 1) throw new ArgumentOutOfRangeException(nameof(options));
@@ -60,6 +65,18 @@ public static class RecommendationSearch
             if (!projected.TryAdd(item.Id, item.ForAvailabilityEvaluation(request.Context.Now))) throw new ArgumentException("Identidad de prenda duplicada.");
         }
         var wardrobe = projected.Values.ToArray();
+        IReadOnlyCollection<ClothingItem> learningWardrobe = wardrobe;
+        if (request.Context.LearningWardrobe is { } metadata)
+        {
+            var prepared = new List<ClothingItem>();
+            foreach (var item in metadata)
+            {
+                if (!await Tick()) return new([], false, true, nodes);
+                ArgumentNullException.ThrowIfNull(item);
+                prepared.Add(item);
+            }
+            learningWardrobe = prepared;
+        }
         var slots = OutfitEligibility.ActiveSlotsFor(request.Anchor);
         var fixedIds = request.FixedIds.ToHashSet(StringComparer.Ordinal);
         var pieces = wardrobe.Where(i => fixedIds.Contains(i.Id)).ToList();
@@ -83,7 +100,7 @@ public static class RecommendationSearch
         if (pieces.Count != fixedIds.Count || pieces.Any(i => !Eligible(i) || request.ProtectedEmptySlots.Contains(OutfitSlots.Resolve(i.Category))) ||
             pieces.GroupBy(i => OutfitSlots.Resolve(i.Category)).Any(g => g.Count() > 1) ||
             !OutfitStyleRules.Assess(request.Quality.Occasion, request.Anchor, pieces).IsCompatible)
-            return new([], true, false);
+            return new([], true, false, nodes);
         var lastWorn = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var wear in request.Context.History)
         {
@@ -96,20 +113,30 @@ public static class RecommendationSearch
             if (!await Tick()) return new([], false, true, nodes);
             preferences.Add(preference);
         }
+        var wornLooks = new List<WearLookEntry>();
+        foreach (var look in request.Context.WornLooks)
+        {
+            if (!await Tick()) return new([], false, true, nodes);
+            wornLooks.Add(look);
+        }
         var searchSlots = slots.Where(s => !request.ProtectedEmptySlots.Contains(s) && !pieces.Any(i => OutfitSlots.Resolve(i.Category) == s) &&
             (s != OutfitSlot.Outerwear || request.IncludeOuterwear) &&
             (s != OutfitSlot.MidLayer || request.IncludeMidLayer || !pieces.Any(i => OutfitSlots.Resolve(i.Category) == OutfitSlot.Base))).ToArray();
+        var slotIndices = searchSlots.Select((slot, index) => (slot, index)).ToDictionary(p => p.slot, p => p.index);
+        var preparedPools = searchSlots.Select(_ => new List<ClothingItem>()).ToArray();
+        // Partition once: rescanning the complete wardrobe for every slot can use
+        // the interactive budget before the first combination is explored.
+        foreach (var item in wardrobe)
+        {
+            if (!await Tick()) return new([], false, true, nodes);
+            if (slotIndices.TryGetValue(OutfitSlots.Resolve(item.Category), out var index) && Eligible(item) && AdmittedColor(item) &&
+                OutfitStyleRules.Assess(request.Quality.Occasion, request.Anchor, [.. pieces, item]).IsCompatible)
+                preparedPools[index].Add(item);
+        }
         var pools = new ClothingItem[searchSlots.Length][];
         for (var index = 0; index < searchSlots.Length; index++)
         {
-            var pool = new List<ClothingItem>();
-            foreach (var item in wardrobe)
-            {
-                if (!await Tick()) return new([], false, true, nodes);
-                if (OutfitSlots.Resolve(item.Category) == searchSlots[index] && Eligible(item) && AdmittedColor(item) &&
-                    OutfitStyleRules.Assess(request.Quality.Occasion, request.Anchor, [.. pieces, item]).IsCompatible) pool.Add(item);
-            }
-            pools[index] = pool.OrderBy(i => lastWorn.GetValueOrDefault(i.Id, -1)).ThenBy(i => i.Id, StringComparer.Ordinal).ToArray();
+            pools[index] = preparedPools[index].OrderBy(i => lastWorn.GetValueOrDefault(i.Id, -1)).ThenBy(i => i.Id, StringComparer.Ordinal).ToArray();
             ct.ThrowIfCancellationRequested();
         }
         var results = new Dictionary<string, OutfitSearchResult>(StringComparer.Ordinal);
@@ -157,7 +184,9 @@ public static class RecommendationSearch
             !candidate.Outfit.Items.Any(i => OutfitSlots.Resolve(i.Category) == OutfitSlot.Base) ? 1 : 0;
         int TshirtPreference(OutfitSearchResult candidate) => request.Anchor.Category.Equals("Sudadera", StringComparison.OrdinalIgnoreCase) &&
             !candidate.Outfit.Items.Any(i => i.Category.Equals("Camiseta", StringComparison.OrdinalIgnoreCase)) ? 1 : 0;
-        var taste = OutfitTasteProfile.Build(wardrobe, preferences);
+        ct.ThrowIfCancellationRequested();
+        var taste = OutfitTasteProfile.Build(learningWardrobe, preferences, wornLooks, request.Context.Day);
+        ct.ThrowIfCancellationRequested();
         var comparer = Comparer<((int, int, int, int, int, double, long, int) Rank, string Signature)>.Create((a, b) =>
         {
             var order = a.Rank.CompareTo(b.Rank);
@@ -170,11 +199,14 @@ public static class RecommendationSearch
             ct.ThrowIfCancellationRequested();
             if (yield && ++rankedCount % options.YieldEveryNodes == 0) await Task.Yield();
             var candidate = pair.Value;
+            var ids = candidate.Outfit.Items.Select(i => i.Id).ToArray();
+            if (taste.Explain(ids) is { } personalReason)
+                candidate = candidate with { Explanation = candidate.Explanation + " " + personalReason };
             var reference = candidate.Outfit.Items.FirstOrDefault(i => i.Id == request.Anchor.Id) ??
                 candidate.Outfit.Items.FirstOrDefault(i => OutfitSlots.Resolve(i.Category) == OutfitSlots.Resolve(request.Anchor.Category)) ?? candidate.Outfit.Items[0];
             var rank = ((int)candidate.Evaluation!.Tier, LayerPreference(candidate), TshirtPreference(candidate),
                 OutfitStyleRules.Assess(request.Quality.Occasion, reference, candidate.Outfit.Items).AffinityPenalty,
-                taste.ExactRank(pair.Key), -taste.Affinity(candidate.Outfit.Items.Select(i => i.Id).ToArray()), candidate.Outfit.Items.Sum(i => (long)lastWorn.GetValueOrDefault(i.Id, -1)),
+                taste.ExactRank(pair.Key), -taste.Affinity(ids), candidate.Outfit.Items.Sum(i => (long)lastWorn.GetValueOrDefault(i.Id, -1)),
                 candidate.Outfit.Items.Count(i => request.PreviousSelectionIds.Contains(i.Id)));
             var signature = string.Join("|", candidate.Outfit.Items.Select(i => i.Id).Order(StringComparer.Ordinal));
             ranked.Add((rank, signature + "\0" + pair.Key), candidate);

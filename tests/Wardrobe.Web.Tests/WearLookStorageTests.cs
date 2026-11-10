@@ -83,6 +83,8 @@ public sealed class WearLookStorageTests
         var pending = await store.ReadAsync(default);
         var source = pending.Outbox.Single();
         var look = pending.WearLooks.Single();
+        var originalManifest = pending.WearLookProjections[look.Id].SourceOperationIds.ToArray();
+        var originalMember = pending.WearLookProjections[look.Id].MemberSources["W001"];
         await store.ApplyRemoteAsync([new(source.OperationId, SyncApplyStatus.Applied, 1, null)], new(2, [
             new(1, SyncEntityKind.Wear, source.EntityId, SyncOperationKind.Upsert, 1, source.ClientChangedAtUtc,
                 JsonSerializer.Serialize(new WearSnapshot("W001", result.Date, false, 1), JsonSerializerOptions.Web)),
@@ -97,7 +99,15 @@ public sealed class WearLookStorageTests
         Assert.Equal(1, reloaded.WearSources[source.EntityId].Version);
         Assert.Equal(source.OperationId, reloaded.WearSources[source.EntityId].OperationId);
         Assert.True(reloaded.WearSources[source.EntityId].IsCurrent);
-        Assert.Empty(reloaded.WearLookProjections);
+        var projection = Assert.Single(reloaded.WearLookProjections);
+        Assert.Equal(look.Id, projection.Key);
+        Assert.Equal(WearLookPhase.Accepted, projection.Value.Phase);
+        Assert.False(projection.Value.Hidden);
+        Assert.Equal(originalManifest, projection.Value.SourceOperationIds);
+        var member = Assert.Single(projection.Value.MemberSources);
+        Assert.Equal("W001", member.Key);
+        Assert.Equal(source.OperationId, member.Value.OperationId);
+        Assert.Equal(originalMember, member.Value);
     }
 
     [Fact]
@@ -137,6 +147,31 @@ public sealed class WearLookStorageTests
                 const look = {id: lookId, date: '2026-10-11', itemIds: ['W001'], sourceOutfitId: null, sourceOutfitName: null, version: 0, isDeleted: false};
                 const operation = {operationId, deviceId: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', entityKind: 3, entityId: 'W001|2026-10-11', kind: 4,
                     baseVersion: 0, clientChangedAtUtc: '2026-10-11T12:00:00Z', payloadJson: JSON.stringify({look, groupId: lookId, groupOperationIds: [operationId]})};
+                const memberState = {...legacy, wearLooks: [{...look, version: 1}], wearLookVersions: {[lookId]: 1},
+                    wearLookProjections: {[lookId]: {phase: 3, sourceOperationIds: [operationId], hidden: false,
+                        memberSources: {W001: {operationId, version: 1}}}}};
+                await m.saveSnapshot(JSON.stringify(memberState), '[]');
+                const memberBefore = JSON.parse(await m.read());
+                const memberAfter = structuredClone(memberBefore);
+                const replacementId = '33333333-3333-3333-3333-333333333333';
+                memberAfter.state.wearLookProjections[lookId].memberSources.W001.operationId = replacementId;
+                if (!await m.trySaveSnapshot(JSON.stringify(memberBefore), JSON.stringify(memberAfter))) return false;
+                if (await m.trySaveSnapshot(JSON.stringify(memberBefore), JSON.stringify(memberBefore))) return false;
+                const memberSaved = JSON.parse(await m.read());
+                if (memberSaved.state.wearLookProjections[lookId].memberSources.W001.operationId !== replacementId) return false;
+                const missingLook = {...look, itemIds: ['W001','W002']};
+                const missingOperation = {...operation, payloadJson: JSON.stringify({look: missingLook, groupId: lookId, groupOperationIds: [operationId]})};
+                const missingState = {...legacy, wearHistory: [{itemId:'W002',date:look.date,isDeleted:false,version:1}],
+                    wearSources: {
+                        [`W001|${look.date}`]: {operationId,lookId,isCurrent:true,isUndone:false},
+                        [`W002|${look.date}`]: {operationId:replacementId,lookId:replacementId,isCurrent:true,isUndone:false}}};
+                await m.saveSnapshot(JSON.stringify(missingState),JSON.stringify([missingOperation]));
+                const recoveredMissing = {state:{...missingState,wearVersions:{[`W002|${look.date}`]:1},
+                    wearLooks:[missingLook],wearLookVersions:{[lookId]:0},wearLookProjections:{[lookId]:{
+                        phase:0,sourceOperationIds:[operationId],hidden:false,
+                        memberSources:{W001:{operationId,version:0}}}}},outbox:[missingOperation]};
+                const afterMissing=structuredClone(recoveredMissing);afterMissing.state.cursor=1;
+                if(!await m.trySaveSnapshot(JSON.stringify(recoveredMissing),JSON.stringify(afterMissing)))return false;
                 await m.saveSnapshot(JSON.stringify(legacy), JSON.stringify([operation]));
                 const recovered = {state: {...legacy, pendingBasePayloads: {}, wearVersions: {}, changeReviews: [], wearLooks: [look],
                     wearLookVersions: {[lookId]: 0}, wearSources: {}, wearLookProjections: {[lookId]: {phase: 0, sourceOperationIds: [operationId], hidden: false}}}, outbox: [operation]};

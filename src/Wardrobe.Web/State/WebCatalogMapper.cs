@@ -1,15 +1,38 @@
+using System.Security.Cryptography;
+using System.Text.Json;
 using Wardrobe.Contracts;
 using Wardrobe.Domain;
+using Wardrobe.Today;
 using Wardrobe.Web.Offline;
 
 namespace Wardrobe.Web.State;
 
-public static class WebCatalogMapper
+public static partial class WebCatalogMapper
 {
     public static RecommendationContext ToRecommendationContext(LocalWardrobeState catalog, DateOnly day, DateTimeOffset now)
-        => new(day, now, catalog.WearHistory.Where(w => !w.IsDeleted).Select(w => new WearEntry(w.ItemId, w.Date)).ToArray(),
+        => new(day, now, catalog.WearHistory.Where(w => !w.IsDeleted).OrderBy(w => w.Date).ThenBy(w => w.ItemId, StringComparer.Ordinal)
+                .Select(w => new WearEntry(w.ItemId, w.Date)).ToArray(),
             catalog.OutfitPreferences.Values.Where(p => !p.IsDeleted && p.Value.HasValue)
-                .Select(p => new OutfitPreference(p.Key, p.ItemIds.ToArray(), p.Value!.Value) { IsSuperLike = p.IsSuperLike }).ToArray());
+                .OrderBy(p => p.Key, StringComparer.Ordinal)
+                .Select(p => new OutfitPreference(p.Key, p.ItemIds.ToArray(), p.Value!.Value) { IsSuperLike = p.IsSuperLike }).ToArray())
+            {
+                WornLooks = ToWornLooks(catalog, day),
+                LearningWardrobe = ToDomain(catalog.Garments.Values, catalog.Brands).OrderBy(g => g.Id, StringComparer.Ordinal).ToArray()
+            };
+
+    public static TodayCatalogInput ToTodayCatalogInput(LocalWardrobeState catalog, DateOnly day, DateTimeOffset now)
+    {
+        var context = ToRecommendationContext(catalog, day, now);
+        var garments = context.LearningWardrobe!.ToArray();
+        var outfits = catalog.Outfits.Values.Where(o => !o.IsDeleted).OrderBy(o => o.Id, StringComparer.Ordinal)
+            .Select(o => new TodaySavedOutfit(o.Id, o.ItemIds.ToArray())).ToArray();
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            Garments = garments, Outfits = outfits, context.History, context.Preferences, context.WornLooks
+        });
+        return new(catalog.DeviceId ?? Guid.Empty, Convert.ToHexString(SHA256.HashData(bytes)), garments, outfits)
+            { History = context.History, Preferences = context.Preferences, WornLooks = context.WornLooks, LearningWardrobe = context.LearningWardrobe };
+    }
     public static IReadOnlyCollection<ClothingItem> ToDomain(IEnumerable<GarmentSnapshot> snapshots, IReadOnlyDictionary<Guid, BrandSnapshot>? brands = null)
     {
         ArgumentNullException.ThrowIfNull(snapshots);

@@ -8,6 +8,13 @@ public sealed partial class OutfitComposer
     private long _recommendationRevision;
     private CombinationRotation? _recommendationRotation;
     private CombinationSearchCache? _recommendationCache;
+    public void RefreshRecommendationContext(RecommendationContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        _recommendationContext = context;
+        _recommendationRevision++;
+        RestartAlternatives();
+    }
     private sealed record CombinationRotation(string Key, HashSet<string> Signatures);
     private sealed record CombinationSearchCache(string Key, int MaxVisitedNodes, RecommendationSearchResult Result);
     public bool SearchIsPartial { get; private set; }
@@ -26,6 +33,10 @@ public sealed partial class OutfitComposer
         Shape = ActiveSlots.Select(slot => new { Slot = slot, Occupied = Selected(slot) is not null }),
         History = CurrentRecommendationContext.History.OrderBy(h => h.ItemId, StringComparer.Ordinal).ThenBy(h => h.Date),
         Preferences = CurrentRecommendationContext.Preferences.OrderBy(p => p.Key, StringComparer.Ordinal),
+        WornLooks = CurrentRecommendationContext.WornLooks.OrderBy(l => l.Id)
+            .Select(l => new { l.Id, l.Date, ItemIds = l.ItemIds.Order(StringComparer.Ordinal) }),
+        Learning = CurrentRecommendationContext.LearningWardrobe?.OrderBy(i => i.Id, StringComparer.Ordinal)
+            .Select(i => new { i.Id, i.Category, i.StyleProfile, Color = GarmentColor.For(i), i.StyleAttributes }),
         Garments = _wardrobe.OrderBy(i => i.Id, StringComparer.Ordinal).Select(i => new { i.Id, i.Category, i.StyleProfile,
             Color = GarmentColor.For(i), i.Availability, i.StyleAttributes, i.Materials, i.Season, i.SleeveLength })
     });

@@ -16,6 +16,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../../src/Wardrobe.App/LoopbackPairingListener.cs" Link="Desktop/LoopbackPairingListener.cs" />
+    <Compile Include="../../src/Wardrobe.App/Today/DesktopTodayCatalog.cs" Link="Desktop/DesktopTodayCatalog.cs" />
     <ProjectReference Include="..\..\src\Wardrobe.Contracts\Wardrobe.Contracts.csproj" />
     <ProjectReference Include="..\..\src\Wardrobe.Today\Wardrobe.Today.csproj" />
     <ProjectReference Include="..\..\src\Wardrobe.DesktopSync\Wardrobe.DesktopSync.csproj" />

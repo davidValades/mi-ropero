@@ -20,22 +20,31 @@ public static class DiscoverDeckBuilder
         var garments = WebCatalogMapper.ToDomain(catalog.Garments.Values.Where(g => !g.IsDeleted && g.Availability != Availability.Retired)
             .Select(g => g with { Availability = Availability.Available, Laundry = null })).ToArray();
         var byId = garments.ToDictionary(g => g.Id, StringComparer.Ordinal);
-        var preferences = WebCatalogMapper.ToRecommendationContext(catalog, DateOnly.FromDateTime(DateTime.Today), DateTimeOffset.UtcNow).Preferences;
-        var taste = OutfitTasteProfile.Build(garments, preferences);
+        var now = DateTimeOffset.UtcNow;
+        var day = DateOnly.FromDateTime(now.LocalDateTime);
+        var context = WebCatalogMapper.ToRecommendationContext(catalog, day, now);
+        var learningWardrobe = context.LearningWardrobe ?? garments;
+        var taste = OutfitTasteProfile.Build(learningWardrobe, context.Preferences, context.WornLooks, day);
         var cards = new Dictionary<string, DiscoverCard>(StringComparer.Ordinal);
-        void Add(IEnumerable<string> source, DiscoverOrigin origin)
+        var deferred = new HashSet<string>(StringComparer.Ordinal);
+        bool Add(IEnumerable<string> source, DiscoverOrigin origin, bool defer = false)
         {
+            ct.ThrowIfCancellationRequested();
             var ids = source.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
-            if (ids.Length is < 1 or > 12 || ids.Any(id => !byId.ContainsKey(id))) return;
+            if (ids.Length is < 1 or > 12 || ids.Any(id => !byId.ContainsKey(id))) return false;
             var key = OutfitPreferenceKey.Create(ids);
-            if (shown.Contains(key) || cards.ContainsKey(key)) return;
+            if (shown.Contains(key) || cards.ContainsKey(key)) return false;
+            ct.ThrowIfCancellationRequested();
             var rated = catalog.OutfitPreferences.TryGetValue(key, out var vote) && !vote.IsDeleted && vote.Value is not null;
-            if (rated != reviewing) return;
+            if (rated != reviewing) return false;
             var pieces = ids.Select(id => byId[id]).ToArray();
             var anchor = pieces.FirstOrDefault(i => OutfitSlots.Resolve(i.Category) is OutfitSlot.Base or OutfitSlot.MidLayer or OutfitSlot.Swimwear) ?? pieces[0];
             if (OutfitSlots.Missing(OutfitEligibility.ActiveSlotsFor(anchor), pieces).Count > 0 ||
-                OutfitQualityEvaluator.Evaluate(pieces, new(occasion, null, anchor.Id)).Tier != RecommendationTier.Compatible) return;
+                OutfitQualityEvaluator.Evaluate(pieces, new(occasion, null, anchor.Id)).Tier != RecommendationTier.Compatible) return false;
+            if (defer) { deferred.Add(key); return false; }
             cards[key] = new(key, Array.AsReadOnly(ids), origin, occasion);
+            deferred.Remove(key);
+            return true;
         }
         foreach (var look in catalog.WearLooks.Where(l => !l.IsDeleted && catalog.WearLookProjections.GetValueOrDefault(l.Id)?.Hidden != true)
             .OrderByDescending(l => l.Date).ThenBy(l => l.Id))
@@ -46,24 +55,46 @@ public static class DiscoverDeckBuilder
             foreach (var preference in catalog.OutfitPreferences.Values.Where(p => !p.IsDeleted && p.Value is not null).OrderBy(p => p.Key, StringComparer.Ordinal))
                 Add(preference.ItemIds, DiscoverOrigin.Generated);
         var partial = false; var budget = 18000;
+        var excluded = new HashSet<string>(shown, StringComparer.Ordinal);
+        if (!reviewing)
+            foreach (var preference in catalog.OutfitPreferences.Where(p => !p.Value.IsDeleted && p.Value.Value is not null))
+            { ct.ThrowIfCancellationRequested(); excluded.Add(preference.Key); }
+        // Individual wear history continues to affect rotation only outside style exploration.
+        var searchContext = context with { History = [], LearningWardrobe = learningWardrobe };
         var anchors = garments.Where(g => OutfitSlots.Resolve(g.Category) is OutfitSlot.Base or OutfitSlot.MidLayer or OutfitSlot.Swimwear)
             .OrderBy(g => g.Id, StringComparer.Ordinal).ToArray();
+        var searchedAnchors = 0;
         for (var index = 0; !reviewing && index < anchors.Length && budget > 0 && cards.Count < 72; index++)
         {
             ct.ThrowIfCancellationRequested();
             var anchor = anchors[(index + turn % anchors.Length) % anchors.Length];
-            var now = DateTimeOffset.UtcNow;
+            var anchorsLeft = anchors.Length - index;
+            var includeOuterwear = index % 3 == 2;
+            var includeMidLayer = index % 3 == 1;
+            // Reserve all setup work plus traversal, rather than repeating setup-only searches.
+            // Full learning metadata has its own budgeted preparation in RecommendationSearch.
+            var productiveNodes = (long)garments.Length * 2 +
+                (searchContext.LearningWardrobe?.Count ?? 0) + searchContext.History.Count +
+                searchContext.Preferences.Count + searchContext.WornLooks.Count + 256;
+            if (productiveNodes > budget) continue;
+            var nodeAllowance = Math.Max((int)productiveNodes, Math.Min(6000, budget / anchorsLeft));
+            var cardAllowance = Math.Max(1, (72 - cards.Count + anchorsLeft - 1) / anchorsLeft);
             var request = new RecommendationSearchRequest(anchor, garments, new(occasion, null, anchor.Id),
-                new(DateOnly.FromDateTime(now.LocalDateTime), now, [], preferences), [anchor.Id], [], shown, index % 3 == 2, index % 3 == 1);
-            var found = await RecommendationSearch.FindAsync(request, new(Math.Min(budget, 6000), 128), ct);
+                searchContext, [anchor.Id], [], excluded, includeOuterwear, includeMidLayer);
+            var found = await RecommendationSearch.FindAsync(request, new(nodeAllowance, 128), ct);
+            searchedAnchors++;
             budget -= found.VisitedNodes; partial |= found.IsPartial;
+            var added = 0;
             foreach (var candidate in found.Candidates)
             {
-                Add(candidate.Outfit.Items.Select(i => i.Id), DiscoverOrigin.Generated);
-                if (cards.Count >= 72) break;
+                ct.ThrowIfCancellationRequested();
+                if (candidate.Evaluation?.Tier != RecommendationTier.Compatible) continue;
+                if (Add(candidate.Outfit.Items.Select(i => i.Id), DiscoverOrigin.Generated,
+                    defer: added >= cardAllowance || cards.Count >= 72)) added++;
             }
         }
-        partial |= !reviewing && (budget <= 0 || cards.Count >= 72);
+        // A quota is partial only while eligible unique looks remain absent; a later anchor may recover them.
+        partial |= !reviewing && searchedAnchors < anchors.Length;
         var remaining = cards.Values.ToList(); var ordered = new List<DiscoverCard>();
         IReadOnlyList<string> previous = [];
         while (remaining.Count > 0 && ordered.Count < 72)
@@ -76,6 +107,7 @@ public static class DiscoverDeckBuilder
                 .ThenBy(c => novel ? taste.Affinity(c.ItemIds) : -taste.Affinity(c.ItemIds)).ThenBy(c => c.Key, StringComparer.Ordinal).First();
             ordered.Add(next); remaining.Remove(next); previous = next.ItemIds;
         }
-        return new(ordered.AsReadOnly(), partial || remaining.Count > 0);
+        ct.ThrowIfCancellationRequested();
+        return new(ordered.AsReadOnly(), partial || deferred.Count > 0 || remaining.Count > 0);
     }
 }

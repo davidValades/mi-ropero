@@ -120,7 +120,8 @@ public sealed partial class OutfitComposer
         RefreshAvailability();
         ValidateSlot(group);
         var anchors = _selected.Where(pair => pair.Key != group).Select(pair => pair.Value).ToArray();
-        var taste = OutfitTasteProfile.Build(_wardrobe, CurrentRecommendationContext.Preferences);
+        var context = CurrentRecommendationContext;
+        var taste = OutfitTasteProfile.Build(context.LearningWardrobe ?? _wardrobe, context.Preferences, context.WornLooks, context.Day);
         return EligibleCandidates(group)
             .Select(item => new { Candidate = Rank(item, anchors), Quality = OutfitQualityEvaluator.Evaluate([.. anchors, item], new(Occasion, null,
                 Reference?.Id)), Assessment = OutfitStyleRules.Assess(Occasion,

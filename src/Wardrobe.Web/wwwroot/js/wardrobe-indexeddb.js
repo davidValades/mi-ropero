@@ -117,19 +117,53 @@ function comparableEnvelope(envelope) {
     // from an older/incomplete cache. Comparison must use the same view as read.
     const looks = new Map(state.wearLooks.map(look => [look.id, look]));
     state.wearLookVersions = { ...state.wearLookVersions };
-    state.wearLookProjections = { ...state.wearLookProjections };
+    state.wearLookProjections = Object.fromEntries(Object.entries(state.wearLookProjections).map(([id, projection]) =>
+        [id, { ...projection, memberSources: projection.memberSources ?? {} }]));
     for (const look of looks.values())
         state.wearLookVersions[look.id] = Math.max(state.wearLookVersions[look.id] ?? 0, look.version ?? 0);
+    const captureMembers = (look, manifest) => {
+        const members = {};
+        if (!Array.isArray(look.itemIds)) return members;
+        for (const id of look.itemIds) {
+            const entity = `${id}|${look.date}`;
+            const source = state.wearSources[entity];
+            const original = source && source.lookId === look.id && manifest.includes(source.operationId);
+            if (original)
+                members[id] = { operationId: source?.operationId ?? null, version: state.wearVersions[entity] ?? 0 };
+        }
+        return members;
+    };
+    // Match the C# migration while original local sources still exist. Partial
+    // legacy provenance is not enough to bind a capture to a later replacement.
+    for (const look of looks.values()) {
+        const previous = state.wearLookProjections[look.id];
+        if (Object.keys(previous?.memberSources ?? {}).length > 0 || look.isDeleted ||
+            !Array.isArray(look.itemIds) || look.itemIds.length === 0) continue;
+        const originals = look.itemIds.map(id => state.wearSources[`${id}|${look.date}`]);
+        if (originals.some(source => !source || source.lookId !== look.id)) continue;
+        const manifest = previous?.sourceOperationIds?.length > 0 ? previous.sourceOperationIds
+            : originals.map(source => source.operationId).sort();
+        state.wearLookProjections[look.id] = { ...previous,
+            phase: previous?.phase ?? (look.version > 0 ? 3 : 0),
+            sourceOperationIds: manifest,
+            hidden: previous?.hidden ?? false,
+            memberSources: captureMembers(look, manifest) };
+    }
     for (const operation of envelope.outbox ?? []) {
         if (operation.kind !== 4) continue;
         const payload = JSON.parse(operation.payloadJson);
         if (!payload.look || (state.wearLookVersions[payload.look.id] ?? 0) > 0) continue;
+        const previous = state.wearLookProjections[payload.look.id];
+        const members = Object.keys(previous?.memberSources ?? {}).length > 0 ? previous.memberSources
+            : captureMembers(payload.look, payload.groupOperationIds);
         looks.set(payload.look.id, payload.look);
         state.wearLookVersions[payload.look.id] ??= 0;
         state.wearLookProjections[payload.look.id] = {
-            phase: state.wearLookProjections[payload.look.id]?.phase ?? 0,
+            ...previous,
+            phase: previous?.phase ?? 0,
             sourceOperationIds: payload.groupOperationIds,
-            hidden: false
+            hidden: false,
+            memberSources: members
         };
     }
     for (const [id, projection] of Object.entries(state.wearLookProjections)) {

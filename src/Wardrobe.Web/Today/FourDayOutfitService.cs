@@ -61,10 +61,10 @@ public sealed class FourDayOutfitService(IForecastWindowClient client, IWeatherB
     {
         ct.ThrowIfCancellationRequested();
         var now = clock.GetUtcNow();
-        recordedToday = RecoverRecordedToday(catalog, today, recordedToday);
-        var garments = WebCatalogMapper.ToDomain(catalog.Garments.Values, catalog.Brands).ToArray();
-        var context = WebCatalogMapper.ToRecommendationContext(catalog, today, now);
-        var history = context.History.ToList();
+        var snapshot = WebCatalogMapper.ToTodayCatalogInput(catalog, today, now);
+        recordedToday = RecoverRecordedToday(catalog, today, recordedToday, snapshot.WornLooks);
+        var garments = snapshot.Garments;
+        var history = snapshot.History.ToList();
         var hypotheticalLaundry = new Dictionary<string, DateTimeOffset>(StringComparer.Ordinal);
         var previousCores = new HashSet<string>(StringComparer.Ordinal);
         var priorPieces = new List<string>();
@@ -77,9 +77,9 @@ public sealed class FourDayOutfitService(IForecastWindowClient client, IWeatherB
             var climate = forecast is null ? TodayClimateContext.Empty : ClimateFor(forecast, day, now, window.IsSaved);
             var at = day == today ? now : Noon(day, forecast?.TimeZone);
             var eligible = garments.Where(g => !hypotheticalLaundry.TryGetValue(g.Id, out var until) || at >= until).ToArray();
-            var input = new TodayCatalogInput(catalog.DeviceId ?? Guid.Empty, "four-day-preview", eligible,
-                catalog.Outfits.Values.Where(o => !o.IsDeleted).Select(o => new TodaySavedOutfit(o.Id, o.ItemIds)).ToArray())
-                { History = history.ToArray(), Preferences = context.Preferences };
+            // Rotation history and availability are hypothetical. Taste always uses
+            // the same real looks and complete metadata captured before the preview.
+            var input = snapshot with { Garments = eligible, History = history.ToArray(), LearningWardrobe = garments };
             var batch = day == today && recordedToday is not null
                 ? new TodayOutfitBatch([recordedToday], false)
                 : await engine.GenerateBatchAsync(input, climate, day, occasion, at, ct);
@@ -103,13 +103,13 @@ public sealed class FourDayOutfitService(IForecastWindowClient client, IWeatherB
         return result.AsReadOnly();
     }
 
-    private static TodayOutfitProposal? RecoverRecordedToday(LocalWardrobeState catalog, DateOnly day, TodayOutfitProposal? preferred)
+    private static TodayOutfitProposal? RecoverRecordedToday(LocalWardrobeState catalog, DateOnly day, TodayOutfitProposal? preferred,
+        IReadOnlyList<WearLookEntry> wornLooks)
     {
         var active = catalog.WearHistory.Where(w => !w.IsDeleted && w.Date == day).Select(w => w.ItemId).ToHashSet(StringComparer.Ordinal);
         if (preferred is not null && preferred.ItemIds.All(id => active.Contains(id) && catalog.Garments.GetValueOrDefault(id) is { IsDeleted: false }))
             return preferred with { Reason = "Ya te lo has puesto hoy" };
-        foreach (var look in catalog.WearLooks.Reverse().Where(l => !l.IsDeleted && l.Date == day &&
-            catalog.WearLookProjections.GetValueOrDefault(l.Id)?.Hidden != true))
+        foreach (var look in wornLooks.Reverse().Where(l => l.Date == day))
         {
             if (look.ItemIds.Count == 0 || look.ItemIds.Any(id => !active.Contains(id) || catalog.Garments.GetValueOrDefault(id) is not { IsDeleted: false })) continue;
             var pieces = WebCatalogMapper.ToDomain(look.ItemIds.Select(id => catalog.Garments[id])).ToArray();

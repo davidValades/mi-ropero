@@ -64,7 +64,12 @@ public sealed class TodayOutfitService(int maxVisitedNodes = 50000)
         var pool = wardrobe.Where(i => climate.Band != ThermalBand.Hot || climate.CoolLater || OutfitSlots.Resolve(i.Category) is not (OutfitSlot.MidLayer or OutfitSlot.Outerwear))
             .Where(i => climate.Band is not (ThermalBand.Cold or ThermalBand.Cool) || OutfitSlots.Resolve(i.Category) != OutfitSlot.Bottoms ||
                 !i.Category.StartsWith("Short", StringComparison.OrdinalIgnoreCase)).ToArray();
-        var context = new RecommendationContext(day, now, history, catalog.Preferences);
+        var learningWardrobe = catalog.LearningWardrobe ?? catalog.Garments;
+        var context = new RecommendationContext(day, now, history, catalog.Preferences)
+        {
+            WornLooks = catalog.WornLooks,
+            LearningWardrobe = learningWardrobe
+        };
         var remainingNodes = maxVisitedNodes;
         var isPartial = false;
         foreach (var anchor in pool.Where(i => OutfitSlots.Resolve(i.Category) is OutfitSlot.Base or OutfitSlot.MidLayer)
@@ -81,11 +86,14 @@ public sealed class TodayOutfitService(int maxVisitedNodes = 50000)
             isPartial |= result.IsPartial;
             foreach (var candidate in result.Candidates) Add(anchor, candidate.Outfit.Items, null, candidate.Evaluation, result.IsPartial);
         }
-        var taste = OutfitTasteProfile.Build(catalog.Garments, catalog.Preferences);
+        var taste = OutfitTasteProfile.Build(learningWardrobe, catalog.Preferences, catalog.WornLooks, day);
         var ranked = proposals.Values.OrderByDescending(p => p.WeatherAdjusted).ThenBy(p => p.Evaluation!.Tier)
             .ThenBy(p => styleAffinity[p.Key]).ThenBy(p => taste.ExactRank(p.ItemIds)).ThenByDescending(p => taste.Affinity(p.ItemIds)).ThenBy(p => p.LastWorn).ThenBy(p => p.SourceOutfitId is null ? 1 : 0)
             .ThenBy(p => p.SourceOutfitId, StringComparer.Ordinal).ThenBy(p => p.Key, StringComparer.Ordinal).ToArray();
-        return new(TodayProposalSelector.Select(ranked, byId), isPartial);
+        var selected = TodayProposalSelector.Select(ranked, byId, taste: taste);
+        ct.ThrowIfCancellationRequested();
+        return new(selected.Select(p => taste.Explain(p.ItemIds) is { Length: > 0 } explanation
+            ? p with { Reason = p.Reason + " · " + explanation } : p).ToArray(), isPartial);
     }
 
     private static bool Adjusted(IReadOnlyList<ClothingItem> items, TodayClimateContext climate)

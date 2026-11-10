@@ -10,7 +10,7 @@ public partial class WardrobeDashboard
             var byId = wardrobe.ToDictionary(i => i.Id, StringComparer.Ordinal);
             if (!proposal.ItemIds.Contains(proposal.BaseId) || proposal.ItemIds.Any(id => !byId.TryGetValue(id, out var item) || item.Availability != Availability.Available))
                 throw new InvalidOperationException("Alguna prenda ya no está disponible. Actualiza Hoy.");
-            var draft = new OutfitComposer(wardrobe, proposal.BaseId, proposal.Occasion);
+            var draft = new OutfitComposer(wardrobe, proposal.BaseId, proposal.Occasion, _clock, ReadDesktopRecommendationContext(wardrobe));
             foreach (var slot in draft.ActiveSlots.Where(s => !draft.IsLocked(s))) draft.Choose(slot, null);
             foreach (var id in proposal.ItemIds)
             {

@@ -115,7 +115,20 @@ public sealed partial class PwaWardrobeState
             var result = new OutfitWearResult(device, date, changes.AsReadOnly(), ids.Length - changes.Count)
                 { LookId = changes.Count == 0 ? null : groupId };
             if (changes.Count == 0) { Replace(current); return result; }
-            var next = LocalWardrobeState.ApplyRemote(current with { Outbox = [.. current.Outbox, .. operations], PendingBasePayloads = bases, WearSources = sources }, [], new(current.Cursor, []));
+            // Capture all members at the user's confirmation boundary, including
+            // earlier wears reused by this selection. Cache recovery cannot infer
+            // those original references from whatever source happens to be current.
+            var projections = new Dictionary<Guid, WearLookProjection>(current.WearLookProjections)
+            {
+                [groupId] = new(WearLookPhase.Pending, manifest)
+                {
+                    MemberSources = ids.ToDictionary(id => id, id => new WearLookMemberSource(
+                        sources.GetValueOrDefault(WearId(id, date))?.OperationId,
+                        current.WearVersions.GetValueOrDefault(WearId(id, date))), StringComparer.Ordinal)
+                }
+            };
+            var next = LocalWardrobeState.ApplyRemote(current with { Outbox = [.. current.Outbox, .. operations], PendingBasePayloads = bases,
+                WearSources = sources, WearLookProjections = projections }, [], new(current.Cursor, []));
             if (!await local.TrySaveSnapshotAsync(current, next, cancellationToken)) continue;
             Replace(next); LastSyncStatus = SyncStatus.PendingChanges;
             return result;
