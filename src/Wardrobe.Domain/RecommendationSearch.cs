@@ -13,7 +13,8 @@ public sealed record RecommendationSearchRequest(ClothingItem Anchor, IReadOnlyC
 {
     public IReadOnlySet<string> PreviousSelectionIds { get; init; } = new HashSet<string>();
 }
-public sealed record RecommendationSearchOptions(int MaxVisitedNodes = 50000, int YieldEveryNodes = 256);
+public sealed record RecommendationSearchOptions(int MaxVisitedNodes = 50000, int YieldEveryNodes = 256,
+    bool RankCandidates = true);
 public sealed record RecommendationSearchResult(IReadOnlyList<OutfitSearchResult> Candidates, bool IsExhausted, bool IsPartial, int VisitedNodes = 0)
 {
     public OutfitSearchResult? PartialOutfit { get; init; }
@@ -180,6 +181,10 @@ public static class RecommendationSearch
         // Final ordering has bounded input; yield/check before sorting as well as during traversal.
         if (yield) await Task.Yield();
         ct.ThrowIfCancellationRequested();
+        // Today ranks the combined candidates across anchors itself. Keep the
+        // normal ranked path for the creator and other interactive consumers.
+        if (!options.RankCandidates)
+            return new(Array.AsReadOnly(results.Values.ToArray()), !partial, partial, nodes) { PartialOutfit = partialOutfit };
         int LayerPreference(OutfitSearchResult candidate) => candidate.Outfit.Items.Any(i => OutfitSlots.Resolve(i.Category) == OutfitSlot.MidLayer) &&
             !candidate.Outfit.Items.Any(i => OutfitSlots.Resolve(i.Category) == OutfitSlot.Base) ? 1 : 0;
         int TshirtPreference(OutfitSearchResult candidate) => request.Anchor.Category.Equals("Sudadera", StringComparison.OrdinalIgnoreCase) &&

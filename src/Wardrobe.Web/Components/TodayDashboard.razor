@@ -25,7 +25,7 @@
                 { var proposal = _proposals[index]; var id = "today-idea-" + index; <TodayOutfitCard @key="proposal.Key" Proposal="proposal" Garments="Wardrobe.Local.Garments" Id="@id" OnOpen="() => OpenOutfitAsync(proposal,id)" /> }
             </div>
         }
-        <FourDayOutfitSuggestions Today="_day" CompactOnly="true" Occasion="_occasion" OnWearChanged="Recompute" />
+        <FourDayOutfitSuggestions Today="_day" CompactOnly="true" Occasion="_occasion" DeferGeneration="_preparingIdeas" OnWearChanged="Recompute" />
         <DataQualityQueue Queue="_quality" Garments="Wardrobe.Local.Garments" OnEdit="OpenQualityGarmentAsync" />
         @if (Wardrobe.GetLaundryBasket() is { Count: > 0 } laundry)
         {
@@ -46,7 +46,7 @@
                 </div>
             </details>
         }
-        <WardrobeGapIdeas Catalog="Wardrobe.Local" Occasion="_occasion" OnNavigateGarment="OpenGapGarmentAsync" />
+        <WardrobeGapIdeas Catalog="Wardrobe.Local" Occasion="_occasion" DeferGeneration="_preparingIdeas" OnNavigateGarment="OpenGapGarmentAsync" />
         @if (_notice is not null) { <p class="notice" role="status">@_notice</p> }
     }
 </section>

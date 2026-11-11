@@ -29,7 +29,8 @@ public partial class TodayDashboard
     private Guid? _device;
     private DateOnly _day;
     private OutfitOccasion _occasion = OutfitOccasion.Daily;
-    private TodayClimateContext _lastClimate = TodayClimateContext.Empty;
+    private RecommendationWeatherSnapshot? _lastWeather;
+    private string? _ideaKey;
     private IReadOnlyList<TodayOutfitProposal> _proposals = [];
     private IReadOnlyList<DataQualityEntry> _quality = [];
     private bool _editGarment;
@@ -114,6 +115,7 @@ public partial class TodayDashboard
     {
         _hasAccess = false;
         _ideaSearch?.Cancel(); ++_ideaGeneration;
+        _ideaKey = null; Ideas.ResetForSignOut();
         _proposals = []; _quality = []; _session = null; _garment = null;
         Weather.ResetForSignOut(); Gaps.Reset();
         await OnAccessLost.InvokeAsync();
@@ -121,26 +123,41 @@ public partial class TodayDashboard
     private async Task RefreshCatalog() { await Recompute(); _session?.Refresh(Wardrobe.Local); if (_garment is not null) _garment = Wardrobe.FindGarmentSnapshot(_garment.Id); }
     private async Task Recompute()
     {
+        var catalog = Wardrobe.Local;
+        var weather = RecommendationWeatherSnapshot.Capture(Weather.Display, _day, Clock.GetUtcNow());
+        var climate = weather.Climate; var occasion = _occasion; var day = weather.Day;
+        var inputKey = Ideas.InputKey(catalog, climate, day, occasion);
+        var key = inputKey + System.Text.Json.JsonSerializer.Serialize(weather.Selection);
+        _lastWeather = weather;
+        // Reloading the same catalog must neither cancel useful work nor erase its cards.
+        if (_ideaKey == key) return;
+        _ideaKey = key;
         _ideaSearch?.Cancel(); _ideaSearch?.Dispose();
         _ideaSearch = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         var token = _ideaSearch.Token; var generation = ++_ideaGeneration;
-        var catalog = Wardrobe.Local;
-        var weather = RecommendationWeatherSnapshot.Capture(Weather.Display, _day, Clock.GetUtcNow());
-        _lastClimate = weather.Climate;
-        var climate = _lastClimate; var occasion = _occasion;
-        var day = weather.Day;
         _proposals = []; _preparingIdeas = true; _ideasPartial = false;
+        var published = false;
         try
         {
             var batch = await Ideas.GenerateBatchAsync(catalog, climate, day, occasion, token);
-            if (_disposed || token.IsCancellationRequested || generation != _ideaGeneration || !ReferenceEquals(catalog, Wardrobe.Local) ||
-                !_hasAccess || occasion != _occasion || weather != RecommendationWeatherSnapshot.Capture(Weather.Display, _day, Clock.GetUtcNow())) return;
+            if (_disposed || token.IsCancellationRequested || generation != _ideaGeneration || occasion != _occasion) return;
+            if (!await CheckAccessAsync()) return;
+            if (Ideas.InputKey(Wardrobe.Local, climate, day, occasion) != inputKey ||
+                weather != RecommendationWeatherSnapshot.Capture(Weather.Display, _day, Clock.GetUtcNow()))
+            {
+                // Availability can expire while searching, without any catalog event.
+                // Replace the stale search instead of leaving an empty dashboard.
+                _ideaKey = null;
+                await Recompute();
+                return;
+            }
             _proposals = batch.Proposals;
             _ideasPartial = batch.IsPartial;
             _quality = WardrobeUsageInsights.GetDataQualityQueue(WebCatalogMapper.ToDomain(catalog.Garments.Values).ToArray());
+            published = true;
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-        finally { if (generation == _ideaGeneration) _preparingIdeas = false; }
+        finally { if (generation == _ideaGeneration) { _preparingIdeas = false; if (!published) _ideaKey = null; } }
     }
     private async Task<bool> RefreshDayAsync()
     {
@@ -152,7 +169,7 @@ public partial class TodayDashboard
     {
         try { await InvokeAsync(async () => {
             if (_disposed || !_hasAccess) return;
-            if (await RefreshDayAsync() || _lastClimate != Weather.Display.Climate) await Recompute();
+            if (await RefreshDayAsync() || _lastWeather != RecommendationWeatherSnapshot.Capture(Weather.Display, _day, Clock.GetUtcNow())) await Recompute();
             if (!_disposed) StateHasChanged();
         }); }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }

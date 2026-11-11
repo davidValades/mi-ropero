@@ -19,6 +19,7 @@ public partial class FourDayOutfitSuggestions
     [Parameter] public DateOnly Today { get; set; }
     [Parameter] public DateOnly? SelectedDay { get; set; }
     [Parameter] public bool CompactOnly { get; set; }
+    [Parameter] public bool DeferGeneration { get; set; }
     [Parameter] public OutfitOccasion Occasion { get; set; } = OutfitOccasion.Daily;
     [Parameter] public EventCallback OnWearChanged { get; set; }
     [Parameter] public EventCallback<DateOnly> OnTodayChanged { get; set; }
@@ -34,7 +35,7 @@ public partial class FourDayOutfitSuggestions
     private OutfitOccasion _occasion;
     private OutfitEditorSession? _session;
     private string? _returnId, _error, _notice;
-    private bool _started, _busy = true, _wearBusy, _disposed, _refreshAfterWear, _readingInvalidation;
+    private bool _started, _busy = true, _wearBusy, _disposed, _refreshAfterWear, _readingInvalidation, _waitingForPrimary;
     private long _generation;
     private ForecastOutfitDay? Featured => _days.FirstOrDefault(d => d.Day == (SelectedDay ?? _today));
     private IReadOnlyList<ForecastOutfitDay> SmallDays => _days.Where(d => CompactOnly ? d.Day > _today : d.Day != Featured?.Day).ToArray();
@@ -46,16 +47,25 @@ public partial class FourDayOutfitSuggestions
     }
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!_started) { _started = true; await RefreshAsync(); }
+        if ((!_started || _waitingForPrimary) && !DeferGeneration)
+        { _started = true; _waitingForPrimary = false; await RefreshAsync(); }
     }
     protected override async Task OnParametersSetAsync()
     {
-        if (_started && CompactOnly && Occasion != _occasion) { _occasion = Occasion; _rotations.Clear(); await RefreshAsync(); }
+        var changed = CompactOnly && Occasion != _occasion;
+        if (changed) { _occasion = Occasion; _rotations.Clear(); }
+        if (DeferGeneration)
+        {
+            if (!_waitingForPrimary) { _pending?.Cancel(); ++_generation; _busy = true; }
+            _waitingForPrimary = true;
+            return;
+        }
+        if (_started && !_waitingForPrimary && changed) await RefreshAsync();
     }
     private bool SameOwner => !_disposed && _owner is not null && Wardrobe.Local.DeviceId == _owner && Wardrobe.Local.IsOfflineEligible;
     private async Task RefreshAsync()
     {
-        if (_disposed) return;
+        if (_disposed || DeferGeneration) return;
         if (!SameOwner) { _pending?.Cancel(); _days = []; _session = null; _busy = false; StateHasChanged(); return; }
         if (_wearBusy) { _refreshAfterWear = true; return; }
         _pending?.Cancel(); _pending?.Dispose(); _pending = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);

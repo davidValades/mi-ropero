@@ -15,7 +15,8 @@ public sealed class WebAuthenticationState(
     ILocalWardrobeStore local,
     Wardrobe.Web.State.CatalogCoverSession? covers = null,
     Wardrobe.Web.Today.TodayWeatherState? today = null,
-    Wardrobe.Web.Today.WardrobeGapState? gaps = null)
+    Wardrobe.Web.Today.WardrobeGapState? gaps = null,
+    Wardrobe.Web.Today.TodayOutfitService? ideas = null)
 {
     public async Task<AuthenticationAvailability> GetAvailabilityAsync(CancellationToken cancellationToken)
     {
@@ -82,7 +83,7 @@ public sealed class WebAuthenticationState(
     public async Task SignOutAsync(CancellationToken cancellationToken)
     {
         try { await local.ClearForSignOutAsync(cancellationToken); covers?.Clear(); }
-        finally { today?.ResetForSignOut(); gaps?.Reset(); }
+        finally { today?.ResetForSignOut(); gaps?.Reset(); ideas?.ResetForSignOut(); }
     }
 
     private async Task RememberTrustedDeviceAsync(BrowserSession session, CancellationToken cancellationToken)
