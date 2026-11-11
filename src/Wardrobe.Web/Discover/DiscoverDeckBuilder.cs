@@ -12,7 +12,7 @@ public sealed record DiscoverDeckBatch(IReadOnlyList<DiscoverCard> Cards, bool I
 public static class DiscoverDeckBuilder
 {
     public static async Task<DiscoverDeckBatch> BuildAsync(LocalWardrobeState catalog, OutfitOccasion occasion,
-        IReadOnlySet<string> shown, CancellationToken ct, bool reviewing = false, int turn = 0)
+        IReadOnlySet<string> shown, CancellationToken ct, bool reviewing = false, int turn = 0, bool preview = false)
     {
         ct.ThrowIfCancellationRequested();
         if (!Enum.IsDefined(occasion)) throw new ArgumentOutOfRangeException(nameof(occasion));
@@ -52,7 +52,11 @@ public static class DiscoverDeckBuilder
         if (reviewing)
             foreach (var preference in catalog.OutfitPreferences.Values.Where(p => !p.IsDeleted && p.Value is not null).OrderBy(p => p.Key, StringComparer.Ordinal))
                 Add(preference.ItemIds, DiscoverOrigin.Generated);
-        var partial = false; var budget = 18000;
+        var partial = false;
+        var quickStart = preview && !reviewing;
+        var budget = quickStart ? 2600 : 18000;
+        var generationLimit = quickStart ? cards.Count + 12 : 72;
+        var deckLimit = quickStart ? 12 : 72;
         var excluded = new HashSet<string>(shown, StringComparer.Ordinal);
         if (!reviewing)
             foreach (var preference in catalog.OutfitPreferences.Where(p => !p.Value.IsDeleted && p.Value.Value is not null))
@@ -62,11 +66,13 @@ public static class DiscoverDeckBuilder
         var anchors = garments.Where(g => OutfitSlots.Resolve(g.Category) is OutfitSlot.Base or OutfitSlot.MidLayer or OutfitSlot.Swimwear)
             .OrderBy(g => g.Id, StringComparer.Ordinal).ToArray();
         var searchedAnchors = 0;
-        for (var index = 0; !reviewing && index < anchors.Length && budget > 0 && cards.Count < 72; index++)
+        var anchorLimit = quickStart ? Math.Min(3, anchors.Length) : anchors.Length;
+        for (var index = 0; !reviewing && index < anchorLimit && budget > 0 && cards.Count < generationLimit; index++)
         {
             ct.ThrowIfCancellationRequested();
-            var anchor = anchors[(index + turn % anchors.Length) % anchors.Length];
-            var anchorsLeft = anchors.Length - index;
+            var offset = quickStart ? index * anchors.Length / anchorLimit : index;
+            var anchor = anchors[(offset + turn % anchors.Length) % anchors.Length];
+            var anchorsLeft = anchorLimit - index;
             var includeOuterwear = index % 3 == 2;
             var includeMidLayer = index % 3 == 1;
             // Reserve all setup work plus traversal, rather than repeating setup-only searches.
@@ -75,8 +81,8 @@ public static class DiscoverDeckBuilder
                 (searchContext.LearningWardrobe?.Count ?? 0) + searchContext.History.Count +
                 searchContext.Preferences.Count + searchContext.WornLooks.Count + 256;
             if (productiveNodes > budget) continue;
-            var nodeAllowance = Math.Max((int)productiveNodes, Math.Min(6000, budget / anchorsLeft));
-            var cardAllowance = Math.Max(1, (72 - cards.Count + anchorsLeft - 1) / anchorsLeft);
+            var nodeAllowance = Math.Max((int)productiveNodes, Math.Min(quickStart ? 1200 : 6000, budget / anchorsLeft));
+            var cardAllowance = Math.Max(1, (generationLimit - cards.Count + anchorsLeft - 1) / anchorsLeft);
             var request = new RecommendationSearchRequest(anchor, garments, new(occasion, null, anchor.Id),
                 searchContext, [anchor.Id], [], excluded, includeOuterwear, includeMidLayer);
             var found = await RecommendationSearch.FindAsync(request, new(nodeAllowance, 128), ct);
@@ -88,14 +94,14 @@ public static class DiscoverDeckBuilder
                 ct.ThrowIfCancellationRequested();
                 if (candidate.Evaluation?.Tier != RecommendationTier.Compatible) continue;
                 if (Add(candidate.Outfit.Items.Select(i => i.Id), DiscoverOrigin.Generated,
-                    defer: added >= cardAllowance || cards.Count >= 72)) added++;
+                    defer: added >= cardAllowance || cards.Count >= generationLimit)) added++;
             }
         }
         // A quota is partial only while eligible unique looks remain absent; a later anchor may recover them.
         partial |= !reviewing && searchedAnchors < anchors.Length;
         var remaining = cards.Values.ToList(); var ordered = new List<DiscoverCard>();
         IReadOnlyList<string> previous = [];
-        while (remaining.Count > 0 && ordered.Count < 72)
+        while (remaining.Count > 0 && ordered.Count < deckLimit)
         {
             ct.ThrowIfCancellationRequested();
             var position = turn + ordered.Count; var origin = (DiscoverOrigin)(position % 3);

@@ -23,7 +23,9 @@ public sealed partial class PwaWardrobeState(ILocalWardrobeStore local, WebSyncC
 
     public async Task LoadAsync(CancellationToken cancellationToken)
     {
-        Replace(await local.ReadAsync(cancellationToken));
+        var saved = await local.ReadAsync(cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        Replace(saved);
     }
 
     public async Task<SyncStatus> SynchronizeAsync(CancellationToken cancellationToken)
@@ -213,6 +215,7 @@ public sealed partial class PwaWardrobeState(ILocalWardrobeStore local, WebSyncC
     {
         if (Local.DeviceId != localState.DeviceId) _observedSyncReceipts.Clear();
         Local = localState.Normalize();
+        DisplayGarments = Local.Garments.Values.Select(g => BrandDisplayResolver.Resolve(g, Local.Brands)).ToArray();
         VisibleGarments = WebCatalogMapper.ToDomain(DisplayGarments.Select(g => g with
             { Availability = LaundryPolicy.EffectiveAvailability(g.Availability, g.Laundry, _timeProvider.GetUtcNow()) }));
         Changed?.Invoke();

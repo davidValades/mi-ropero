@@ -15,24 +15,7 @@ public sealed partial class PublishedPwaOfflineTests
         {
             page.SetDefaultTimeout(90_000);
             await page.Locator("[data-today-outfit]").First.WaitForAsync();
-            await page.EvaluateAsync("""
-                async options=>{
-                    const m=await import('/js/wardrobe-indexeddb.js');const e=JSON.parse(await m.read());
-                    const templates={top:e.state.garments.W001,bottom:e.state.garments.W002,shoe:e.state.garments.W003};
-                    const garments={};
-                    for(const [prefix,category,count,template] of [
-                        ['T','Camisa',28,templates.top],['P','Chino',18,templates.bottom],
-                        ['F','Zapatos',14,templates.shoe],['M','Jersey',12,templates.top],['O','Chaqueta',8,templates.top]])
-                        for(let i=0;i<count;i++){
-                            const id=prefix+String(i).padStart(3,'0');
-                            garments[id]={...template,id,category,styleProfile:options.profile,model:id,photos:[],
-                                primaryColor:prefix==='T'?options.navy:options.white};
-                        }
-                    e.state.garments=garments;e.state.outfits={};e.state.wearHistory=[];e.state.wearLooks=[];
-                    e.state.wearSources={};e.state.wearLookProjections={};e.state.outfitPreferences={};
-                    await m.saveSnapshot(JSON.stringify(e.state),'[]');
-                }
-                """,new{profile=(int)GarmentStyleProfile.SmartCasual,navy=(int)ColorFamily.Navy,white=(int)ColorFamily.White});
+            await SeedEightyGarmentsAsync(page);
             var cdp=await context.NewCDPSessionAsync(page);
             await cdp.SendAsync("Emulation.setCPUThrottlingRate",new Dictionary<string,object>{{"rate",4}});
             await page.AddInitScriptAsync("""
@@ -77,4 +60,24 @@ public sealed partial class PublishedPwaOfflineTests
             Assert.False(await page.EvaluateAsync<bool>("window.homeGapBeforeIdeas"));
         },slowSync:true,touch:true);
     }
+
+    private static Task SeedEightyGarmentsAsync(IPage page) =>
+        page.EvaluateAsync("""
+        async options=>{
+            const m=await import('/js/wardrobe-indexeddb.js');const e=JSON.parse(await m.read());
+            const templates={top:e.state.garments.W001,bottom:e.state.garments.W002,shoe:e.state.garments.W003};
+            const garments={};
+            for(const [prefix,category,count,template] of [
+                ['T','Camisa',28,templates.top],['P','Chino',18,templates.bottom],
+                ['F','Zapatos',14,templates.shoe],['M','Jersey',12,templates.top],['O','Chaqueta',8,templates.top]])
+                for(let i=0;i<count;i++){
+                    const id=prefix+String(i).padStart(3,'0');
+                    garments[id]={...template,id,category,styleProfile:options.profile,model:id,photos:[],
+                        primaryColor:prefix==='T'?options.navy:options.white};
+                }
+            e.state.garments=garments;e.state.outfits={};e.state.wearHistory=[];e.state.wearLooks=[];
+            e.state.wearSources={};e.state.wearLookProjections={};e.state.outfitPreferences={};
+            await m.saveSnapshot(JSON.stringify(e.state),'[]');
+        }
+        """,new{profile=(int)GarmentStyleProfile.SmartCasual,navy=(int)ColorFamily.Navy,white=(int)ColorFamily.White});
 }

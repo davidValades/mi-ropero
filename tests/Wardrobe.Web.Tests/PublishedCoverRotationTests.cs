@@ -44,8 +44,22 @@ public sealed partial class PublishedPwaOfflineTests
             await page.GetByRole(AriaRole.Button, new() { Name = "← Volver a familias", Exact = true }).ClickAsync();
             await Assertions.Expect(tile).ToHaveAttributeAsync("data-cover-id", "C2");
             await page.GetByRole(AriaRole.Link, new() { Name = "Mis outfits", Exact = true }).ClickAsync();
+            await Assertions.Expect(tile).ToHaveCountAsync(0);
+            await page.EvaluateAsync("""
+                () => {
+                    window.returnedCoverIds = [];
+                    window.coverObserver = new MutationObserver(() => {
+                        const tile = document.querySelector("[data-family='Tops']");
+                        if (tile) window.returnedCoverIds.push(tile.getAttribute('data-cover-id'));
+                    });
+                    window.coverObserver.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-cover-id'] });
+                }
+                """);
             await page.GetByRole(AriaRole.Link, new() { Name = "Armario", Exact = true }).ClickAsync();
             await Assertions.Expect(tile).ToHaveAttributeAsync("data-cover-id", "C2");
+            var returnedCovers = await page.EvaluateAsync<string[]>("() => { window.coverObserver.disconnect(); return window.returnedCoverIds; }");
+            Assert.NotEmpty(returnedCovers);
+            Assert.All(returnedCovers, id => Assert.Equal("C2", id));
             if (!failPreferenceWrite)
             {
                 await page.ReloadAsync();

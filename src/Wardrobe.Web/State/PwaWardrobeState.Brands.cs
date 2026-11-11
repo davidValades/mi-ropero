@@ -31,7 +31,7 @@ public sealed partial class PwaWardrobeState
         return catalog;
     }
     public IReadOnlyList<BrandSnapshot> BrandCatalog => CatalogFor(Local);
-    public IReadOnlyList<GarmentSnapshot> DisplayGarments => Local.Garments.Values.Select(g => BrandDisplayResolver.Resolve(g, Local.Brands)).ToArray();
+    public IReadOnlyList<GarmentSnapshot> DisplayGarments { get; private set; } = [];
     public IReadOnlyDictionary<Guid, int> BrandUsage
     {
         get

@@ -17,6 +17,14 @@ public sealed class DiscoverDeckTests
         foreach(var i in Enumerable.Range(1,25)) garments["P"+i]=state.Garments["W002"] with {Id="P"+i};
         foreach(var i in Enumerable.Range(1,3)) garments["S"+i]=state.Garments["W003"] with {Id="S"+i};
         state=state with{Garments=garments};
+        var preview = await DiscoverDeckBuilder.BuildAsync(state, OutfitOccasion.Daily, new HashSet<string>(), default, preview: true);
+        Assert.InRange(preview.Cards.Count, 1, 12);
+        Assert.True(preview.IsPartial);
+        var shown = preview.Cards.Select(card => card.Key).ToHashSet();
+        var afterPreview = await DiscoverDeckBuilder.BuildAsync(state, OutfitOccasion.Daily, shown, default, turn: shown.Count);
+        Assert.NotEmpty(afterPreview.Cards);
+        Assert.DoesNotContain(afterPreview.Cards, card => shown.Contains(card.Key));
+
         var batch=await DiscoverDeckBuilder.BuildAsync(state,OutfitOccasion.Daily,new HashSet<string>(),default);
         Assert.Equal(72,batch.Cards.Count);Assert.True(batch.IsPartial);
         var next=await DiscoverDeckBuilder.BuildAsync(state,OutfitOccasion.Daily,batch.Cards.Select(c=>c.Key).ToHashSet(),default);

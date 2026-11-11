@@ -68,12 +68,11 @@ else
     {
         try
         {
-            _availability = await Authentication.GetAvailabilityAsync(_lifetime.Token);
+            await Wardrobe.LoadAsync(_lifetime.Token);
+            if (_disposed) return;
+            _availability = await Authentication.GetAvailabilityAsync(Wardrobe.Local, _lifetime.Token);
             if (_availability == AuthenticationAvailability.Authenticated)
-            {
-                await Wardrobe.LoadAsync(_lifetime.Token);
                 _device = Wardrobe.Local.DeviceId;
-            }
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
         catch (Exception error) { Logger.LogWarning(error, "Unable to load the local wardrobe."); if (!_disposed) _loadError = true; }
