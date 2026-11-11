@@ -303,7 +303,8 @@ public sealed partial class PublishedPwaOfflineTests
     [Theory]
     [InlineData("/armario")]
     [InlineData("/crear-outfit")]
-    public async Task LeavingCatalogCancelsBackgroundWorkWithoutBreakingTheNextPage(string path)
+    [InlineData("/ajustes")]
+    public async Task LeavingPrivatePageCancelsBackgroundWorkWithoutBreakingTheNextPage(string path)
     {
         await WithLoadingPage(async (page, context, host) =>
         {
@@ -327,12 +328,19 @@ public sealed partial class PublishedPwaOfflineTests
             {
                 await page.GotoAsync(host.Url + path);
                 await entered.Task.WaitAsync(TimeSpan.FromSeconds(15));
-                await page.Locator(".app-navigation").GetByRole(AriaRole.Link, new() { Name = "Ajustes", Exact = true }).ClickAsync();
-                await page.GetByRole(AriaRole.Heading, new() { Name = "Fotos en este dispositivo", Exact = true }).WaitForAsync();
+                var leavingSettings = path == "/ajustes";
+                var destination = leavingSettings ? "Armario" : "Ajustes";
+                await page.Locator(".app-navigation").GetByRole(AriaRole.Link, new() { Name = destination, Exact = true }).ClickAsync();
+                await page.GetByRole(AriaRole.Heading, new()
+                {
+                    Name = leavingSettings ? "Elige con calma." : "Fotos en este dispositivo",
+                    Exact = true
+                }).WaitForAsync();
                 release.TrySetResult();
                 await canceled.Task.WaitAsync(TimeSpan.FromSeconds(10));
-                await Assertions.Expect(page).ToHaveURLAsync(host.Url + "/ajustes");
-                await Assertions.Expect(page.GetByRole(AriaRole.Button, new() { Name = "Sincronizar ahora", Exact = true })).ToBeEnabledAsync();
+                await Assertions.Expect(page).ToHaveURLAsync(host.Url + (leavingSettings ? "/armario" : "/ajustes"));
+                if (leavingSettings) await Assertions.Expect(page.Locator(".sync-pill")).ToHaveTextAsync("Al día");
+                else await Assertions.Expect(page.GetByRole(AriaRole.Button, new() { Name = "Sincronizar ahora", Exact = true })).ToBeEnabledAsync();
                 await Assertions.Expect(page.Locator("#blazor-error-ui")).Not.ToBeVisibleAsync();
                 Assert.Equal(host.DeviceId.ToString(), (await ReadLocalEnvelope(page)).GetProperty("state").GetProperty("deviceId").GetString());
             }

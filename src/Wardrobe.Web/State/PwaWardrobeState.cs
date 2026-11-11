@@ -30,9 +30,10 @@ public sealed partial class PwaWardrobeState(ILocalWardrobeStore local, WebSyncC
     {
         var device = (await local.ReadAsync(cancellationToken)).DeviceId;
         var result = await sync.SynchronizeWithReceiptsAsync(cancellationToken);
-        LastSyncStatus = result.Status;
-        LastSyncFailure = result.Failure;
         var saved = await local.ReadAsync(cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        LastSyncStatus = saved.DeviceId == device ? result.Status : SyncStatus.AuthenticationRequired;
+        LastSyncFailure = saved.DeviceId == device ? result.Failure : null;
         Replace(saved);
         if (device is not null && saved.DeviceId == device)
             foreach (var receipt in result.Receipts) _observedSyncReceipts[receipt.OperationId] = receipt;

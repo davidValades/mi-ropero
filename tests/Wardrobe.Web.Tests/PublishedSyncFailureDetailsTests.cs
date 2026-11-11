@@ -20,12 +20,22 @@ public sealed partial class PublishedPwaOfflineTests
         await context.AddCookiesAsync([new Cookie { Name = "mi_ropero_session", Value = host.SessionToken, Url = host.Url }]);
         var page = await context.NewPageAsync();
         var intercepted = false;
+        var failAfterPush = false;
         var submittedIds = new List<string>();
         await page.RouteAsync("**/api/sync/push", async route =>
         {
             using var submitted = JsonDocument.Parse(route.Request.PostData!);
             submittedIds.Add(Assert.Single(submitted.RootElement.GetProperty("operations").EnumerateArray()).GetProperty("operationId").GetString()!);
-            await route.ContinueAsync();
+            if (!failAfterPush) { await route.ContinueAsync(); return; }
+            var response = await route.FetchAsync();
+            if (response.Ok)
+            {
+                failAfterPush = false;
+                // Capability reads can also save the snapshot before any push.
+                // Arm the storage error only after the server accepts this push.
+                await page.EvaluateAsync("sessionStorage.setItem('testFailLocalCommit', '1')");
+            }
+            await route.FulfillAsync(new() { Response = response });
         });
         await page.RouteAsync("**/js/wardrobe-indexeddb*.js", async route =>
         {
@@ -51,9 +61,9 @@ public sealed partial class PublishedPwaOfflineTests
                 e.outbox.push({operationId:crypto.randomUUID(),deviceId:e.state.deviceId,entityKind:2,
                     entityId:outfit.id,kind:0,baseVersion:0,clientChangedAtUtc:new Date().toISOString(),payloadJson:JSON.stringify(outfit)});
                 await m.saveSnapshot(JSON.stringify(e.state),JSON.stringify(e.outbox));
-                sessionStorage.setItem('testFailLocalCommit', '1');
             }
             """);
+        failAfterPush = true;
         var pushed = page.WaitForResponseAsync(r => r.Url.EndsWith("/api/sync/push", StringComparison.Ordinal) && r.Status == 200);
         await page.GotoAsync(host.Url + "/ajustes");
         await pushed;

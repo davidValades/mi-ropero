@@ -43,10 +43,11 @@
 }
 @if (_message is not null) { <p role="status">@_message</p> }
 @code {
+    [Parameter] public bool IsBusy { get; set; }
     private Guid? _confirm;
     private bool _saving;
     private string? _message;
-    private bool Busy => _saving;
+    private bool Busy => IsBusy || _saving;
     private async Task DiscardGroupAsync(Guid operationId)
     {
         if (Busy) return;

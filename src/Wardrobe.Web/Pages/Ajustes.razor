@@ -1,11 +1,14 @@
 @page "/ajustes"
-@inject WebAuthenticationState Authentication
 @inject PwaWardrobeState Wardrobe
+@inject ILocalWardrobeStore Local
 @inject PwaUpdateState Update
-@implements IDisposable
+@inject Microsoft.JSInterop.IJSRuntime Javascript
+@inject ILogger<Ajustes> Logger
+@implements IAsyncDisposable
 <PageTitle>Ajustes · Mi Ropero</PageTitle>
 @if (_loading) { <p class="page-loading">Abriendo ajustes…</p> }
-else if (_availability != AuthenticationAvailability.Authenticated) { <section class="empty-state"><h1>Inicia sesión para abrir ajustes.</h1><a class="button button-primary" href="/signin">Entrar</a></section> }
+else if (_loadError) { <p class="notice notice-error" role="status">No se pudieron abrir tus ajustes guardados. Vuelve a abrir Ajustes.</p> }
+else if (!HasLocalAccess) { <section class="empty-state"><h1>Inicia sesión para abrir ajustes.</h1><a class="button button-primary" href="/signin">Entrar</a></section> }
 else
 {
     <section class="page-surface settings-surface" data-page-surface>
@@ -14,9 +17,9 @@ else
     {
         <section class="security-card" data-app-update><h2>Nueva versión disponible</h2><p>Guarda cualquier edición abierta antes de actualizar. Tus cambios guardados y pendientes de sincronización se conservarán.</p><button type="button" class="button button-primary" @onclick="Update.ReloadAsync">Actualizar aplicación</button></section>
     }
-    <section class="security-card"><h2>Tu copia privada</h2><SyncStatusPill Status="Wardrobe.LastSyncStatus" PendingCount="@(Wardrobe.Local.Outbox.Count + Wardrobe.Local.ChangeReviews.Count)" />
+    <section class="security-card"><h2>Tu copia privada</h2><SyncStatusPill Status="@(_syncError ? SyncStatus.Failed : Wardrobe.LastSyncStatus)" PendingCount="@(Wardrobe.Local.Outbox.Count + Wardrobe.Local.ChangeReviews.Count)" IsSynchronizing="IsSyncing" />
         <p>Guardar conserva el outfit aquí. Sincronizar lo lleva a tus otros dispositivos; los cambios pendientes no se borran si falla.</p>
-        @if (Wardrobe.LastSyncFailure is { } failure)
+        @if (!_syncError && Wardrobe.LastSyncFailure is { } failure)
         {
             <div class="notice notice-error" role="alert" data-sync-failure>
                 <p>@failure.Message</p>
@@ -24,26 +27,114 @@ else
                 <details><summary>Detalle del error</summary><code>@failure.SafeCode</code></details>
             </div>
         }
-        <button type="button" class="button button-primary" disabled="@_syncing" @onclick="SyncAsync">@(_syncing ? "Sincronizando…" : "Sincronizar ahora")</button>
+        @if (_syncError) { <p class="notice notice-error" role="alert">No se pudo sincronizar ahora. Tus cambios guardados siguen en este dispositivo.</p> }
+        <button type="button" class="button button-primary" disabled="@IsSyncing" @onclick="SyncAsync">@(IsSyncing ? "Sincronizando…" : "Sincronizar ahora")</button>
         @if (Wardrobe.LastSyncStatus == SyncStatus.AuthenticationRequired) { <a class="text-link" href="/signin">Volver a iniciar sesión</a> }
     </section>
-    <PendingChangesPanel />
+    <PendingChangesPanel IsBusy="IsSyncing" />
     <LibraryDownloadPanel />
-    <OtherChangeReviews IsBusy="_syncing" OnChanged="() => StateHasChanged()" />
+    <OtherChangeReviews IsBusy="IsSyncing" OnChanged="() => StateHasChanged()" />
     <section class="security-card"><h2>Acceso a tu armario</h2><p>Empareja dispositivos o retira un acceso.</p><a class="button button-quiet" href="/seguridad">Seguridad y dispositivos</a></section>
     </section>
 }
 @code {
-    private bool _loading = true, _syncing;
-    private AuthenticationAvailability _availability;
+    private readonly CancellationTokenSource _lifetime = new();
+    private LocalIdentityWatch? _identityWatch;
+    private Guid? _device;
+    private bool _loading = true, _loadError, _syncStarted, _syncing, _syncError, _disposed;
+    private bool HasLocalAccess => _device is not null && Wardrobe.Local.IsOfflineEligible && Wardrobe.Local.DeviceId == _device;
+    private bool IsSyncing => !_syncStarted || _syncing;
+
     protected override async Task OnInitializedAsync()
     {
         Update.Changed += UpdateChanged;
-        _availability = await Authentication.GetAvailabilityAsync(CancellationToken.None);
-        if (_availability == AuthenticationAvailability.Authenticated) { await Wardrobe.LoadAsync(CancellationToken.None); await Wardrobe.SynchronizeAsync(CancellationToken.None); }
-        _loading = false;
+        Wardrobe.Changed += WardrobeChanged;
+        try
+        {
+            await Wardrobe.LoadAsync(_lifetime.Token);
+            if (!_disposed && Wardrobe.Local.IsOfflineEligible) _device = Wardrobe.Local.DeviceId;
+        }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+        catch (Exception error)
+        {
+            Logger.LogWarning(error, "Unable to load local settings.");
+            if (!_disposed) _loadError = true;
+        }
+        finally { if (!_disposed) _loading = false; }
     }
-    private async Task SyncAsync() { if (_syncing) return; _syncing = true; try { await Wardrobe.SynchronizeAsync(CancellationToken.None); } finally { _syncing = false; } }
-    private void UpdateChanged() => _ = InvokeAsync(StateHasChanged);
-    public void Dispose() => Update.Changed -= UpdateChanged;
+
+    protected override Task OnAfterRenderAsync(bool firstRender) =>
+        !_loading && !_loadError && !_syncStarted ? SyncAsync() : Task.CompletedTask;
+
+    private async Task SyncAsync()
+    {
+        if (_disposed || _syncing || !HasLocalAccess) return;
+        _syncStarted = true;
+        _syncing = true;
+        _syncError = false;
+        StateHasChanged();
+        try
+        {
+            if (_identityWatch is null)
+            {
+                _identityWatch = new(Javascript, VerifyLocalAccessAsync);
+                await _identityWatch.StartAsync();
+                await VerifyLocalAccessAsync();
+            }
+            if (!_disposed && !_lifetime.IsCancellationRequested)
+                await Wardrobe.SynchronizeAsync(_lifetime.Token);
+        }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+        catch (Exception error)
+        {
+            Logger.LogWarning(error, "Unable to synchronize from settings.");
+            if (!_disposed && _identityWatch?.IsActive != true) LoseAccess();
+            else if (!_disposed) _syncError = true;
+        }
+        finally
+        {
+            if (!_disposed) { _syncing = false; StateHasChanged(); }
+        }
+    }
+
+    private Task VerifyLocalAccessAsync() => InvokeAsync(async () =>
+    {
+        if (_disposed || _lifetime.IsCancellationRequested) return;
+        try
+        {
+            var saved = await Local.ReadAsync(_lifetime.Token);
+            if (!_disposed && (!saved.IsOfflineEligible || saved.DeviceId != _device)) LoseAccess();
+        }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+        catch (Exception error)
+        {
+            Logger.LogWarning(error, "Unable to verify local settings access.");
+            if (!_disposed) LoseAccess();
+        }
+        if (!_disposed) StateHasChanged();
+    });
+
+    private void LoseAccess()
+    {
+        _device = null;
+        _lifetime.Cancel();
+    }
+
+    private void UpdateChanged() => _ = InvokeAsync(() => { if (!_disposed) StateHasChanged(); });
+    private void WardrobeChanged() => _ = InvokeAsync(() =>
+    {
+        if (_disposed) return;
+        if (_device is not null && !HasLocalAccess) LoseAccess();
+        StateHasChanged();
+    });
+
+    public async ValueTask DisposeAsync()
+    {
+        _disposed = true;
+        Update.Changed -= UpdateChanged;
+        Wardrobe.Changed -= WardrobeChanged;
+        _lifetime.Cancel();
+        try { if (_identityWatch is not null) await _identityWatch.DisposeAsync(); }
+        finally { _lifetime.Dispose(); }
+    }
 }
