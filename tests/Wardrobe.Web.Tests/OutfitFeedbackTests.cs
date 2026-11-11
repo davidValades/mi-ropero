@@ -80,6 +80,35 @@ public sealed class OutfitFeedbackTests
         items[1].Availability=Availability.Laundry;
         var after=Rate(items);Assert.Equal(before.Score,after.Score); Assert.Single(after.AvailabilityWarnings);
     }
+
+    [Fact]
+    public void LayerFeedbackAcceptsAStandaloneHighNeckAndWarnsAboutTheCollaredBase()
+    {
+        var items = Outfit();
+        var sweater = Item("J", "Jersey", ColorFamily.Navy);
+        sweater.Model = "Cuello alto";
+        var standalone = Dimension(Rate([sweater, items[1], items[2]]), OutfitFeedbackArea.Layers);
+        var withShirt = Dimension(Rate([.. items, sweater]), OutfitFeedbackArea.Layers);
+
+        Assert.Equal(100, standalone.Score);
+        Assert.Null(standalone.Advice);
+        Assert.True(withShirt.Score < 100);
+        Assert.Contains("cuello alto", withShirt.Advice);
+    }
+
+    [Fact]
+    public void LayerFeedbackSuggestsALighterLayerWithSummerTrousers()
+    {
+        var items = Outfit();
+        items[1].Materials = "Lino";
+        items[1].Season = "Primavera, Verano";
+        var sweater = Item("J", "Jersey", ColorFamily.Navy);
+        sweater.Materials = "Lana";
+        var feedback = Dimension(Rate([.. items, sweater]), OutfitFeedbackArea.Layers);
+
+        Assert.True(feedback.Score < 100);
+        Assert.Contains("capa ligera", feedback.Advice);
+    }
     [Fact] public void ColdWeatherPenalizesMissingLayersButHotWeatherPenalizesExtraLayers()
     {
         var cold=new TodayClimateContext(ThermalBand.Cold,false,false,false,false);

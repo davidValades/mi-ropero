@@ -38,7 +38,7 @@ public sealed partial class OutfitComposer
         Learning = CurrentRecommendationContext.LearningWardrobe?.OrderBy(i => i.Id, StringComparer.Ordinal)
             .Select(i => new { i.Id, i.Category, i.StyleProfile, Color = GarmentColor.For(i), i.StyleAttributes }),
         Garments = _wardrobe.OrderBy(i => i.Id, StringComparer.Ordinal).Select(i => new { i.Id, i.Category, i.StyleProfile,
-            Color = GarmentColor.For(i), i.Availability, i.StyleAttributes, i.Materials, i.Season, i.SleeveLength })
+            Color = GarmentColor.For(i), i.Availability, i.StyleAttributes, i.Materials, i.Season, i.SleeveLength, i.Subcategory, i.Model, i.Colors })
     });
 
     private async Task<int> ChangeRecommendationsAsync(PaletteIntent? intent, CancellationToken ct, bool asynchronous,

@@ -38,9 +38,7 @@ public static class DiscoverDeckBuilder
             var rated = catalog.OutfitPreferences.TryGetValue(key, out var vote) && !vote.IsDeleted && vote.Value is not null;
             if (rated != reviewing) return false;
             var pieces = ids.Select(id => byId[id]).ToArray();
-            var anchor = pieces.FirstOrDefault(i => OutfitSlots.Resolve(i.Category) is OutfitSlot.Base or OutfitSlot.MidLayer or OutfitSlot.Swimwear) ?? pieces[0];
-            if (OutfitSlots.Missing(OutfitEligibility.ActiveSlotsFor(anchor), pieces).Count > 0 ||
-                OutfitQualityEvaluator.Evaluate(pieces, new(occasion, null, anchor.Id)).Tier != RecommendationTier.Compatible) return false;
+            if (!IsCoherent(pieces, occasion)) return false;
             if (defer) { deferred.Add(key); return false; }
             cards[key] = new(key, Array.AsReadOnly(ids), origin, occasion);
             deferred.Remove(key);
@@ -109,5 +107,20 @@ public static class DiscoverDeckBuilder
         }
         ct.ThrowIfCancellationRequested();
         return new(ordered.AsReadOnly(), partial || deferred.Count > 0 || remaining.Count > 0);
+    }
+
+    internal static bool CanRestoreCard(DiscoverCard card, LocalWardrobeState catalog)
+    {
+        var pieces = WebCatalogMapper.ToDomain(card.ItemIds.Select(id => catalog.Garments.GetValueOrDefault(id))
+            .OfType<GarmentSnapshot>().Where(garment => garment.Availability != Availability.Retired)).ToArray();
+        return pieces.Length == card.ItemIds.Count && IsCoherent(pieces, card.Occasion);
+    }
+
+    private static bool IsCoherent(IReadOnlyList<ClothingItem> pieces, OutfitOccasion occasion)
+    {
+        var anchor = pieces.FirstOrDefault(i => OutfitSlots.Resolve(i.Category) is OutfitSlot.Base or OutfitSlot.MidLayer or OutfitSlot.Swimwear)
+            ?? pieces.FirstOrDefault();
+        return anchor is not null && OutfitSlots.Missing(OutfitEligibility.ActiveSlotsFor(anchor), pieces).Count == 0 &&
+            OutfitQualityEvaluator.Evaluate(pieces, new(occasion, null, anchor.Id)).Tier == RecommendationTier.Compatible;
     }
 }

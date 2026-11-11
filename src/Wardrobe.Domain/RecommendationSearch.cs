@@ -59,11 +59,13 @@ public static class RecommendationSearch
             return true;
         }
         var projected = new Dictionary<string, ClothingItem>(StringComparer.Ordinal);
+        var layersById = new Dictionary<string, LayeringTraits>(StringComparer.Ordinal);
         foreach (var item in request.Wardrobe)
         {
             if (!await Tick()) return new([], false, true, nodes);
             ArgumentNullException.ThrowIfNull(item);
             if (!projected.TryAdd(item.Id, item.ForAvailabilityEvaluation(request.Context.Now))) throw new ArgumentException("Identidad de prenda duplicada.");
+            layersById.Add(item.Id, OutfitLayeringRules.For(item));
         }
         var wardrobe = projected.Values.ToArray();
         IReadOnlyCollection<ClothingItem> learningWardrobe = wardrobe;
@@ -81,6 +83,7 @@ public static class RecommendationSearch
         var slots = OutfitEligibility.ActiveSlotsFor(request.Anchor);
         var fixedIds = request.FixedIds.ToHashSet(StringComparer.Ordinal);
         var pieces = wardrobe.Where(i => fixedIds.Contains(i.Id)).ToList();
+        var fixedLayers = pieces.Aggregate(LayeringTraits.None, (layers, item) => layers | layersById[item.Id]);
         // A fixed, known reference permits safe early color pruning. Moving or
         // unknown references are evaluated only after the actual look exists.
         var fixedReference = pieces.FirstOrDefault(i => i.Id == request.Quality.ReferenceId && GarmentColor.For(i) != ColorFamily.Unknown);
@@ -99,7 +102,7 @@ public static class RecommendationSearch
         }
         bool Eligible(ClothingItem item) => OutfitEligibility.IsEligible(item, OutfitSlots.Resolve(item.Category), slots, request.Context.Now);
         if (pieces.Count != fixedIds.Count || pieces.Any(i => !Eligible(i) || request.ProtectedEmptySlots.Contains(OutfitSlots.Resolve(i.Category))) ||
-            pieces.GroupBy(i => OutfitSlots.Resolve(i.Category)).Any(g => g.Count() > 1) ||
+            pieces.GroupBy(i => OutfitSlots.Resolve(i.Category)).Any(g => g.Count() > 1) || OutfitLayeringRules.Conflicts(fixedLayers) ||
             !OutfitStyleRules.Assess(request.Quality.Occasion, request.Anchor, pieces).IsCompatible)
             return new([], true, false, nodes);
         var lastWorn = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -131,6 +134,7 @@ public static class RecommendationSearch
         {
             if (!await Tick()) return new([], false, true, nodes);
             if (slotIndices.TryGetValue(OutfitSlots.Resolve(item.Category), out var index) && Eligible(item) && AdmittedColor(item) &&
+                !OutfitLayeringRules.Conflicts(fixedLayers | layersById[item.Id]) &&
                 OutfitStyleRules.Assess(request.Quality.Occasion, request.Anchor, [.. pieces, item]).IsCompatible)
                 preparedPools[index].Add(item);
         }
@@ -142,7 +146,7 @@ public static class RecommendationSearch
         }
         var results = new Dictionary<string, OutfitSearchResult>(StringComparer.Ordinal);
         OutfitSearchResult? partialOutfit = null;
-        async Task Visit(int depth)
+        async Task Visit(int depth, LayeringTraits layers)
         {
             if (!await Tick()) return;
             if (depth != searchSlots.Length)
@@ -152,12 +156,14 @@ public static class RecommendationSearch
                     if (partial || !await Tick()) break;
                     if (!request.IncludeMidLayer && searchSlots[depth] == OutfitSlot.MidLayer &&
                         pieces.Any(p => OutfitSlots.Resolve(p.Category) == OutfitSlot.Base)) continue;
+                    var nextLayers = layers | layersById[item.Id];
+                    if (OutfitLayeringRules.Conflicts(nextLayers)) continue;
                     if (pieces.Any(p => OutfitStyleRules.Denied(p.StyleProfile, item.StyleProfile))) continue;
-                    pieces.Add(item); await Visit(depth + 1); pieces.RemoveAt(pieces.Count - 1);
+                    pieces.Add(item); await Visit(depth + 1, nextLayers); pieces.RemoveAt(pieces.Count - 1);
                 }
                 // Explore an unfilled required slot too, so an incomplete catalog still
                 // returns its useful partial draft without claiming it is a full match.
-                if (!partial) await Visit(depth + 1);
+                if (!partial) await Visit(depth + 1, layers);
                 return;
             }
             if (pieces.Count == 0) return;
@@ -165,7 +171,7 @@ public static class RecommendationSearch
             if (request.ShownSignatures.Contains(signature)) return;
             var replacementReference = pieces.FirstOrDefault(i => OutfitSlots.Resolve(i.Category) == OutfitSlots.Resolve(request.Anchor.Category));
             var evaluation = OutfitQualityEvaluator.Evaluate(pieces, pieces.Any(i => i.Id == request.Quality.ReferenceId) ? request.Quality :
-                request.Quality with { ReferenceId = replacementReference?.Id });
+                request.Quality with { ReferenceId = replacementReference?.Id }, layers);
             if (evaluation.Tier == RecommendationTier.Incompatible || evaluation.Reasons.Any(r => r.Code == "color.intent")) return;
             var outfit = new CompleteOutfit(pieces.OrderBy(i => OutfitSlots.Resolve(i.Category)).ThenBy(i => i.Id, StringComparer.Ordinal).ToArray(), OutfitSlots.Missing(slots, pieces));
             var candidate = new OutfitSearchResult(outfit, request.Quality.Intent is null ||
@@ -177,7 +183,7 @@ public static class RecommendationSearch
                 outfit.MissingGroups.Count == partialOutfit.Outfit.MissingGroups.Count && outfit.Items.Count > partialOutfit.Outfit.Items.Count)
                 partialOutfit = candidate;
         }
-        await Visit(0);
+        await Visit(0, fixedLayers);
         // Final ordering has bounded input; yield/check before sorting as well as during traversal.
         if (yield) await Task.Yield();
         ct.ThrowIfCancellationRequested();
@@ -185,7 +191,8 @@ public static class RecommendationSearch
         // normal ranked path for the creator and other interactive consumers.
         if (!options.RankCandidates)
             return new(Array.AsReadOnly(results.Values.ToArray()), !partial, partial, nodes) { PartialOutfit = partialOutfit };
-        int LayerPreference(OutfitSearchResult candidate) => candidate.Outfit.Items.Any(i => OutfitSlots.Resolve(i.Category) == OutfitSlot.MidLayer) &&
+        int LayerPreference(OutfitSearchResult candidate) => candidate.Outfit.Items.Any(i =>
+            OutfitSlots.Resolve(i.Category) == OutfitSlot.MidLayer && (layersById[i.Id] & LayeringTraits.HighNeck) == 0) &&
             !candidate.Outfit.Items.Any(i => OutfitSlots.Resolve(i.Category) == OutfitSlot.Base) ? 1 : 0;
         int TshirtPreference(OutfitSearchResult candidate) => request.Anchor.Category.Equals("Sudadera", StringComparison.OrdinalIgnoreCase) &&
             !candidate.Outfit.Items.Any(i => i.Category.Equals("Camiseta", StringComparison.OrdinalIgnoreCase)) ? 1 : 0;

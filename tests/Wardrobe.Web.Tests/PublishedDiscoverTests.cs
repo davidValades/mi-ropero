@@ -214,6 +214,49 @@ public sealed partial class PublishedPwaOfflineTests
         },touch:true);
     }
     [Fact]
+    public async Task DiscoverUndoRestoresTheVoteWithoutRestoringANowIncompatibleOutfit()
+    {
+        await WithHoyPage(async (page, context, host, _) =>
+        {
+            string[] ids = ["W001", "W002", "W003", "W007"];
+            var catalog = WebFixtures.EditingWardrobe(ids) with { DeviceId = host.DeviceId };
+            var garments = catalog.Garments.ToDictionary();
+            garments["W007"] = garments["W007"] with { Category = "Jersey", Model = "Cuello redondo" };
+            var key = Wardrobe.Domain.OutfitPreferenceKey.Create(ids);
+            var vote = new Wardrobe.Contracts.OutfitPreferenceSnapshot(key, ids, Wardrobe.Domain.OutfitPreferenceValue.Like, false, 1);
+            var preferences = new Dictionary<string, Wardrobe.Contracts.OutfitPreferenceSnapshot> { [key] = vote };
+            catalog = catalog with { Garments = garments, OutfitPreferencesInitialized = true,
+                OutfitPreferences = preferences, CanonicalOutfitPreferences = preferences };
+            await page.EvaluateAsync("async s=> (await import('/js/wardrobe-indexeddb.js')).saveSnapshot(s,'[]')",
+                JsonSerializer.Serialize(catalog, JsonSerializerOptions.Web));
+            await page.GotoAsync(host.Url + "/descubrir");
+            await page.GetByRole(AriaRole.Button, new() { Name = "Revisar valoraciones", Exact = true }).ClickAsync();
+            var card = page.Locator("[data-discover-card]");
+            await Assertions.Expect(card).ToHaveAttributeAsync("data-discover-card", key);
+            await context.SetOfflineAsync(true);
+            await page.GetByRole(AriaRole.Button, new() { Name = "Retirar valoración", Exact = true }).ClickAsync();
+            await Assertions.Expect(card).ToHaveCountAsync(0);
+            await page.EvaluateAsync("""
+                async () => {
+                    const store = await import('/js/wardrobe-indexeddb.js');
+                    const current = JSON.parse(await store.read());
+                    current.state.garments.W007.model = 'Cuello alto';
+                    await store.saveSnapshot(JSON.stringify(current.state), JSON.stringify(current.outbox));
+                }
+                """);
+
+            await page.GetByRole(AriaRole.Button, new() { Name = "Deshacer última valoración", Exact = true }).ClickAsync();
+
+            await Assertions.Expect(page.GetByText("Valoración anterior recuperada.", new() { Exact = true })).ToBeVisibleAsync();
+            await Assertions.Expect(card).ToHaveCountAsync(0);
+            using var restored = JsonDocument.Parse(await ReadHoyCatalog(page));
+            var state = restored.RootElement.GetProperty("state");
+            Assert.False(state.GetProperty("outfitPreferences").GetProperty(key).GetProperty("isDeleted").GetBoolean());
+            Assert.Equal("Cuello alto", state.GetProperty("garments").GetProperty("W007").GetProperty("model").GetString());
+        }, touch: true);
+    }
+
+    [Fact]
     public async Task DiscoverVotesOfflineWithoutSavingOrWearingAndUndoIsConditional()
     {
         await WithHoyPage(async (page, context, host, _) => {

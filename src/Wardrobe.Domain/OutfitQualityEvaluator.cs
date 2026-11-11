@@ -3,6 +3,10 @@ namespace Wardrobe.Domain;
 public static class OutfitQualityEvaluator
 {
     public static OutfitQualityEvaluation Evaluate(IReadOnlyCollection<ClothingItem> items, OutfitQualityContext context)
+        => Evaluate(items, context, null);
+
+    internal static OutfitQualityEvaluation Evaluate(IReadOnlyCollection<ClothingItem> items, OutfitQualityContext context,
+        LayeringTraits? preparedLayers)
     {
         ArgumentNullException.ThrowIfNull(items);
         ArgumentNullException.ThrowIfNull(context);
@@ -71,28 +75,18 @@ public static class OutfitQualityEvaluator
         var oversized = garments.Where(i => i.StyleAttributes.Fit == GarmentFitProfile.Oversized).ToArray();
         if (oversized.Length > 1) Add("fit.volume", oversized, "Varias piezas amplias: prueba equilibrar el volumen.", RecommendationTier.NeedsReview);
         var midLayers = pieces.Where(i => OutfitSlots.Resolve(i.Category) == OutfitSlot.MidLayer).ToArray();
-        if (midLayers.Length > 0 && !pieces.Any(i => OutfitSlots.Resolve(i.Category) == OutfitSlot.Base))
+        var layers = preparedLayers ?? pieces.Aggregate(LayeringTraits.None, (current, item) => current | OutfitLayeringRules.For(item));
+        if (OutfitLayeringRules.HasNecklineConflict(layers))
+            Add("layers.neckline", pieces.Where(i => (OutfitLayeringRules.For(i) & (LayeringTraits.CollaredBase | LayeringTraits.HighNeck)) != 0),
+                OutfitLayeringRules.NecklineAdvice, RecommendationTier.Incompatible);
+        if (OutfitLayeringRules.HasSeasonalConflict(layers))
+            Add("season.layers", pieces.Where(i => (OutfitLayeringRules.For(i) & (LayeringTraits.SummerBottom | LayeringTraits.WinterLayer)) != 0),
+                OutfitLayeringRules.SeasonalAdvice, RecommendationTier.Incompatible);
+        if (midLayers.Length > 0 && (layers & LayeringTraits.HighNeck) == 0 &&
+            !pieces.Any(i => OutfitSlots.Resolve(i.Category) == OutfitSlot.Base))
             Add("layers.base", midLayers, "Puedes añadir una camiseta o camisa bajo la capa intermedia.", RecommendationTier.NeedsReview);
-        if (garments.Any(i => !HasRecognizedComposition(i.Materials))) unknown.Add("material");
+        if (garments.Any(i => !OutfitLayeringRules.HasRecognizedComposition(i.Materials))) unknown.Add("material");
         return new(tier, reasons.AsReadOnly(), Array.AsReadOnly(unknown.ToArray()));
-    }
-
-    // Only complete, explicit compositions count as known. This does not establish warmth.
-    private static bool HasRecognizedComposition(string? materials)
-    {
-        if (string.IsNullOrWhiteSpace(materials) || materials.Length > 512) return false;
-        var parts = materials.Split([',', ';', '+', '/'], StringSplitOptions.TrimEntries);
-        var total = 0;
-        foreach (var part in parts)
-        {
-            var match = System.Text.RegularExpressions.Regex.Match(part,
-                @"\A([1-9][0-9]?|100)\s*%\s*(algod[oó]n|cotton|poli[eé]ster|polyester|lana|wool|lino|linen|viscosa|viscose|elastano|elastane|nylon|poliamida|polyamide|seda|silk|acr[ií]lico|acrylic)\z",
-                System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant,
-                TimeSpan.FromMilliseconds(50));
-            if (!match.Success) return false;
-            total += int.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
-        }
-        return total == 100;
     }
 
     private static void AssessColors(ClothingItem[] pieces, ClothingItem reference, PaletteIntent? intent,

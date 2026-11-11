@@ -177,6 +177,7 @@ public sealed class WardrobeGapAnalysisJob
     {
         var item = ClothingItem.Create(source.Id, source.Category);
         item.PrimaryColor = source.PrimaryColor; item.Colors = source.Colors; item.Season = source.Season;
+        item.Materials = source.Materials; item.Model = source.Model; item.Subcategory = source.Subcategory;
         item.SleeveLength = source.SleeveLength; item.Uses = source.Uses; item.Availability = source.Availability;
         item.SetCondition(source.Condition); item.SetStyleProfile(source.StyleProfile);
         return item;

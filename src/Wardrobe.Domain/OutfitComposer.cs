@@ -127,7 +127,7 @@ public sealed partial class OutfitComposer
                 Reference?.Id)), Assessment = OutfitStyleRules.Assess(Occasion,
                 Reference is { } reference && OutfitSlots.Resolve(reference.Category) != group ? reference : anchors.FirstOrDefault() ?? item,
                 [.. anchors, item]) })
-            .Where(entry => entry.Assessment.IsCompatible)
+            .Where(entry => entry.Assessment.IsCompatible && entry.Quality.Tier != RecommendationTier.Incompatible)
             .OrderBy(entry => entry.Quality.Tier)
             .ThenBy(entry => entry.Assessment.AffinityPenalty)
             .ThenBy(entry => taste.ExactRank(anchors.Select(i => i.Id).Append(entry.Candidate.Item.Id).ToArray()))

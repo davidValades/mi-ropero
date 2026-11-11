@@ -108,11 +108,15 @@ public static class OutfitFeedbackService
         dimensions.Add(new(OutfitFeedbackArea.Style,"Estilo y ocasión",styleScore,styleAdvice));
 
         var mid = pieces.FirstOrDefault(i => OutfitSlots.Resolve(i.Category) == OutfitSlot.MidLayer);
-        var hasBase = pieces.Any(i => OutfitSlots.Resolve(i.Category) == OutfitSlot.Base);
-        var baseMissing = mid is not null && !hasBase;
-        dimensions.Add(new(OutfitFeedbackArea.Layers,"Capas",baseMissing ? 70 : 100, baseMissing ?
-            mid!.Category.Equals("Sudadera",StringComparison.OrdinalIgnoreCase) ? "Añade una camiseta debajo de la sudadera, si quieres completar las capas." :
-            "Añade una camisa o camiseta debajo del jersey, si quieres completar las capas." : null));
+        var layerReasons = OutfitQualityEvaluator.Evaluate(pieces, new(occasion ?? OutfitOccasion.Daily, null, anchor.Id)).Reasons;
+        var layerConflict = layerReasons.FirstOrDefault(reason => reason.Code is "layers.neckline" or "season.layers");
+        var baseMissing = layerReasons.Any(reason => reason.Code == "layers.base");
+        var layerAdvice = layerConflict?.Text;
+        if (layerAdvice is null && baseMissing)
+            layerAdvice = mid!.Category.Equals("Sudadera", StringComparison.OrdinalIgnoreCase)
+                ? "Añade una camiseta debajo de la sudadera, si quieres completar las capas."
+                : "Añade una camisa o camiseta debajo del jersey, si quieres completar las capas.";
+        dimensions.Add(new(OutfitFeedbackArea.Layers, "Capas", layerConflict is not null ? 50 : baseMissing ? 70 : 100, layerAdvice));
         var hasLayer = mid is not null || pieces.Any(i => OutfitSlots.Resolve(i.Category) == OutfitSlot.Outerwear);
         int? weatherScore = null; string? weatherAdvice = null;
         if (climate.Band == ThermalBand.None) { partial = true; weatherAdvice = "Sin previsión válida: el tiempo no influye en la nota."; }

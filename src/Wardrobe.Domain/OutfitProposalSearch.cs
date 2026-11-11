@@ -64,12 +64,15 @@ public static class OutfitProposalSearch
         var referenceSlot = OutfitSlots.Resolve(anchor.Category);
         bool IsReference(ClothingItem item) => OutfitSlots.Resolve(item.Category) == referenceSlot;
         var fixedPieces = (fixAnchor ? (fixedItems ?? []).Prepend(anchor) : fixedItems ?? []).DistinctBy(i => i.Id).ToArray();
+        var layering = fixedPieces.Concat(wardrobe).Distinct().ToDictionary(item => item, OutfitLayeringRules.For);
+        var fixedLayers = fixedPieces.Aggregate(LayeringTraits.None, (layers, item) => layers | layering[item]);
         var required = slots.Where(g => !OutfitSlots.IsOptional(g, fixedPieces)).ToArray();
         // Initial suggestions prefer a base under a sweater, without making it
         // compulsory for saving a manually chosen outfit. Variation never refills
         // an optional slot the user emptied.
         var preferredLayers = new HashSet<OutfitSlot>();
-        if (shownIds is null && fixedPieces.Any(i => OutfitSlots.Resolve(i.Category) == OutfitSlot.MidLayer))
+        if (shownIds is null && fixedPieces.Any(i => OutfitSlots.Resolve(i.Category) == OutfitSlot.MidLayer &&
+                (layering[i] & LayeringTraits.HighNeck) == 0))
             preferredLayers.Add(OutfitSlot.Base);
         if (includeOptionalMidLayer && slots.Contains(OutfitSlot.MidLayer))
             preferredLayers.Add(OutfitSlot.MidLayer);
@@ -80,6 +83,9 @@ public static class OutfitProposalSearch
             return new(pieces, OutfitSlots.Missing(slots, pieces));
         }
         var fixedAssessment = OutfitStyleRules.Assess(occasion, anchor, fixedPieces);
+        if (OutfitLayeringRules.Conflicts(fixedLayers))
+            return new(Build(fixedPieces), false, OutfitLayeringRules.HasNecklineConflict(fixedLayers)
+                ? OutfitLayeringRules.NecklineAdvice : OutfitLayeringRules.SeasonalAdvice);
         if (!fixedAssessment.IsCompatible || fixedPieces.Any(i => !OutfitEligibility.IsEligible(i, OutfitSlots.Resolve(i.Category), slots)) ||
             fixedPieces.GroupBy(i => OutfitSlots.Resolve(i.Category)).Any(g => g.Count() > 1))
             return new(Build(fixedPieces), false, fixedAssessment.Reason ?? "Las piezas fijadas requieren una elección manual.");
@@ -123,8 +129,9 @@ public static class OutfitProposalSearch
             (g != OutfitSlot.Base || shownIds is null || !fixedPieces.Any(i => OutfitSlots.Resolve(i.Category) == OutfitSlot.MidLayer) || occupied.Contains(g))).ToArray();
         var pools = searchSlots.Select(slot => wardrobe
             .Where(i => OutfitEligibility.IsEligible(i, slot, slots) && CandidateAdmitted(i) &&
+                !OutfitLayeringRules.Conflicts(fixedLayers | layering[i]) &&
                 OutfitStyleRules.Assess(occasion, anchor, [.. fixedPieces, i]).IsCompatible)
-            .GroupBy(i => (i.StyleProfile, Color: GarmentColor.For(i),
+            .GroupBy(i => (i.StyleProfile, Color: GarmentColor.For(i), Layers: layering[i],
                 SweatshirtBase: preferTshirt &&
                     i.Category.Equals("Camiseta", StringComparison.OrdinalIgnoreCase)))
             .SelectMany(group =>
@@ -173,7 +180,8 @@ public static class OutfitProposalSearch
         var maximumTshirt = preferTshirt && fixedPieces.Concat(pools.SelectMany(p=>p)).Any(i=>i.Category.Equals("Camiseta",StringComparison.OrdinalIgnoreCase)) ? 1 : 0;
         ClothingItem[]? best = null;
         (int Covered, int Palette, int Layers, int Tshirt, int Fresh, int Affinity, int Changed, int Coat, int Color, string Signature) bestRank = default;
-        void Visit(int depth, int covered, int penalty, int color, int accents, int related, int fresh, int changed, bool coat)
+        void Visit(int depth, int covered, int penalty, int color, int accents, int related, int fresh, int changed, bool coat,
+            LayeringTraits layers)
         {
             var maximumCoverage = covered + remainingRequired[depth];
             if (best is not null && (maximumCoverage < bestRank.Covered ||
@@ -185,6 +193,8 @@ public static class OutfitProposalSearch
                 for (var index = 0; index < pools[depth].Length; index++)
                 {
                     var candidate = pools[depth][index];
+                    var nextLayers = layers | layering[candidate];
+                    if (OutfitLayeringRules.Conflicts(nextLayers)) continue;
                     if (selected.Any(piece => OutfitStyleRules.Denied(piece.StyleProfile, candidate.StyleProfile))) continue;
                     var nextAccents = accents + (!IsReference(candidate) && ColorIntent(candidate) == PaletteIntent.Accent ? 1 : 0);
                     if (intent == PaletteIntent.Accent && nextAccents > 1) continue;
@@ -196,12 +206,12 @@ public static class OutfitProposalSearch
                     Visit(depth + 1, covered + (required.Contains(searchSlots[depth]) ? 1 : 0), penalty + penalties[depth][index],
                         nextColor, nextAccents, related + (!IsReference(candidate) && ColorIntent(candidate) == PaletteIntent.Related ? 1 : 0),
                         fresh + (IsFresh(candidate) ? 1 : 0), changed + (previous.Contains(candidate.Id) ? 0 : 1),
-                        coat || searchSlots[depth] == OutfitSlot.Outerwear);
+                        coat || searchSlots[depth] == OutfitSlot.Outerwear, nextLayers);
                     selected.RemoveAt(selected.Count - 1);
                 }
                 selectedIndices[depth] = -1;
                 if (!occupied.Contains(searchSlots[depth]))
-                    Visit(depth + 1, covered, penalty, color, accents, related, fresh, changed, coat);
+                    Visit(depth + 1, covered, penalty, color, accents, related, fresh, changed, coat, layers);
                 return;
             }
             var paletteAvailable = intent is null || fixedPaletteAllowed && intent switch
@@ -239,7 +249,7 @@ public static class OutfitProposalSearch
         Visit(0, required.Count(group => fixedPieces.Any(item => OutfitSlots.Resolve(item.Category) == group)), fixedAssessment.AffinityPenalty, initialColor,
             fixedPieces.Count(item => item.Id != anchor.Id && ColorIntent(item) == PaletteIntent.Accent),
             fixedPieces.Count(item => item.Id != anchor.Id && ColorIntent(item) == PaletteIntent.Related),
-            fixedFresh, fixedChanged, fixedPieces.Any(item => OutfitSlots.Resolve(item.Category) == OutfitSlot.Outerwear));
+            fixedFresh, fixedChanged, fixedPieces.Any(item => OutfitSlots.Resolve(item.Category) == OutfitSlot.Outerwear), fixedLayers);
         var result = Build(best ?? fixedPieces);
         var available = PaletteValid(result.Items);
         var explanation = !available ? "No hay otra prenda revisada con la armonía solicitada. Se conservan las piezas compatibles." :

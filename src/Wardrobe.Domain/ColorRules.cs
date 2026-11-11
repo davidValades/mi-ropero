@@ -117,11 +117,13 @@ public static class OutfitRecommendationEngine
         var anchorGroup = GarmentTaxonomy.GroupFor(anchor.Category);
         var selectedOccasion = occasion ?? OutfitStyleRules.DefaultOccasion(anchor.StyleProfile);
         var activeSlots = OutfitEligibility.ActiveSlotsFor(anchor);
+        var anchorLayers = OutfitLayeringRules.For(anchor);
         var candidates = wardrobe
             .Where(item => item.Availability == Availability.Available)
             .Where(item => !ReferenceEquals(item, anchor) && item.Id != anchor.Id)
             .Where(item => IsCompatibleGroup(anchorGroup, GarmentTaxonomy.GroupFor(item.Category)))
             .Where(item => OutfitEligibility.IsEligible(item, OutfitSlots.Resolve(item.Category), activeSlots))
+            .Where(item => !OutfitLayeringRules.Conflicts(anchorLayers | OutfitLayeringRules.For(item)))
             .Select(item => new { Suggestion = Score(anchor, item), Assessment = OutfitStyleRules.Assess(selectedOccasion, anchor, [item]) })
             .Where(entry => entry.Assessment.IsCompatible)
             .OrderBy(entry => entry.Assessment.AffinityPenalty)

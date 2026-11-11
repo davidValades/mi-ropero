@@ -140,7 +140,14 @@ public partial class Descubrir
         {
             await Wardrobe.UndoDiscoverPreferenceAsync(receipt, _lifetime.Token);
             if (_disposed || Wardrobe.Local.DeviceId != _session.DeviceId) return;
-            _session.Shown.Remove(card.Key); _cards.RemoveAll(c => c.Key == card.Key); _cards.Insert(0, card);
+            _session.Shown.Remove(card.Key);
+            _cards.RemoveAll(c => c.Key == card.Key);
+            if (DiscoverDeckBuilder.CanRestoreCard(card, Wardrobe.Local)) _cards.Insert(0, card);
+            else
+            {
+                _cards.Clear();
+                await LoadDeckAsync();
+            }
             _session.LastVote = null; _session.LastCard = null; _notice = "Valoración anterior recuperada.";
         }
         catch (Exception e) when (e is InvalidOperationException or IOException or JSException) { if (!_disposed) _notice = e.Message; }
