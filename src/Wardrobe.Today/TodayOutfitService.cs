@@ -83,11 +83,7 @@ public sealed class TodayOutfitService(int? maxVisitedNodes = null)
             if (evaluation.Tier == RecommendationTier.Incompatible) return;
             var ids = pieces.Select(i => i.Id).Order(StringComparer.Ordinal).ToArray();
             var key = JsonSerializer.Serialize(ids);
-            var adjusted = Adjusted(pieces, climate);
-            var reason = climate.Band == ThermalBand.None ? "Una idea con tu ropa" : !adjusted
-                ? "Sin ajuste meteorológico · revisa las capas y mangas" : climate.Band switch
-                { ThermalBand.Cold => "Con una capa para el frío", ThermalBand.Cool => "Con una capa para el fresco", ThermalBand.Hot => "Sin capas para el calor", _ => climate.CoolLater ? "Puede refrescar después" : "Para un día templado" };
-            if (climate.IsSaved && climate.Band != ThermalBand.None) reason += " · tiempo guardado";
+            var (adjusted, reason) = DescribeWeather(pieces, climate);
             if (partial) reason += " · búsqueda parcial";
             if (!proposals.TryGetValue(key, out var previous) ||
                 previous.IsPartial && !partial && previous.BaseId == anchor.Id)
@@ -127,7 +123,7 @@ public sealed class TodayOutfitService(int? maxVisitedNodes = null)
             var anchor = pieces.FirstOrDefault(i => OutfitSlots.Resolve(i.Category) == OutfitSlot.Swimwear)
                 ?? pieces.FirstOrDefault(i => OutfitSlots.Resolve(i.Category) == OutfitSlot.Base)
                 ?? pieces.FirstOrDefault(i => OutfitSlots.Resolve(i.Category) == OutfitSlot.MidLayer);
-            if (anchor is null || climate.Band != ThermalBand.None && !Adjusted(pieces, climate)) continue;
+            if (anchor is null || climate.Band != ThermalBand.None && !FitsWeather(pieces, climate)) continue;
             var evaluation = OutfitQualityEvaluator.Evaluate(pieces, new(occasion, colorIntent, anchor.Id));
             if (!evaluation.Reasons.Any(r => r.Code == "color.intent")) Add(anchor, pieces, null, evaluation);
         }
@@ -223,7 +219,22 @@ public sealed class TodayOutfitService(int? maxVisitedNodes = null)
             ? p with { Reason = p.Reason + " · " + explanation } : p).ToArray(), exhausted.Count < anchors.Length);
     }
 
-    private static bool Adjusted(IReadOnlyList<ClothingItem> items, TodayClimateContext climate)
+    public static (bool Adjusted, string Reason) DescribeWeather(IReadOnlyList<ClothingItem> items, TodayClimateContext climate)
+    {
+        var adjusted = FitsWeather(items, climate);
+        var reason = climate.Band == ThermalBand.None ? "Una idea con tu ropa" : !adjusted
+            ? "Sin ajuste meteorológico · revisa las capas y mangas" : climate.Band switch
+            {
+                ThermalBand.Cold => "Con una capa para el frío",
+                ThermalBand.Cool => "Con una capa para el fresco",
+                ThermalBand.Hot => "Sin capas para el calor",
+                _ => climate.CoolLater ? "Puede refrescar después" : "Para un día templado"
+            };
+        if (climate.IsSaved && climate.Band != ThermalBand.None) reason += " · tiempo guardado";
+        return (adjusted, reason);
+    }
+
+    public static bool FitsWeather(IReadOnlyList<ClothingItem> items, TodayClimateContext climate)
     {
         if (climate.Band == ThermalBand.None) return false;
         var layered = items.Any(i => OutfitSlots.Resolve(i.Category) is OutfitSlot.MidLayer or OutfitSlot.Outerwear);

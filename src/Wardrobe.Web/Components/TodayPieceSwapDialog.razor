@@ -1,0 +1,66 @@
+@using Microsoft.JSInterop
+@inject IJSRuntime Javascript
+@implements IAsyncDisposable
+
+<div class="modal-backdrop" role="presentation" @onclick="CloseAsync">
+    <section id="today-swap-dialog" class="garment-modal today-swap-modal" role="dialog" aria-modal="true"
+        aria-labelledby="today-swap-title" aria-busy="@(_busy ? "true" : "false")" tabindex="-1"
+        @onclick:stopPropagation="true" @onkeydown="OnKeyAsync">
+        <header class="modal-header">
+            <h2 id="today-swap-title">Cambiar @OutfitPiecePicker.Label(Slot).ToLowerInvariant()</h2>
+            <button type="button" class="icon-button" aria-label="Cerrar alternativas" disabled="@_busy" @onclick="CloseAsync">×</button>
+        </header>
+        @if (Notice is not null) { <p class="notice" role="status">@Notice</p> }
+        @if (Alternatives.Count == 0 && Notice is null)
+        {
+            <p class="notice" role="status">No hay alternativas disponibles que encajen con este conjunto.</p>
+        }
+        <div class="garment-grid">
+            @foreach (var alternative in Alternatives.Take(_visible))
+            {
+                <GarmentCard @key="alternative.Id" Garment="alternative" CardId="@($"today-swap-{alternative.Id}")" Compact="true" OnActivate="ChooseAsync" />
+            }
+        </div>
+        @if (Alternatives.Count > _visible)
+        {
+            <button type="button" class="text-button" disabled="@_busy" @onclick="() => _visible += PageSize">Ver más alternativas</button>
+        }
+    </section>
+</div>
+
+@code {
+    private const int PageSize = 6;
+    [Parameter] public OutfitSlot Slot { get; set; }
+    [Parameter, EditorRequired] public IReadOnlyList<GarmentSnapshot> Alternatives { get; set; } = [];
+    [Parameter] public string? ReturnFocusId { get; set; }
+    [Parameter] public string? Notice { get; set; }
+    [Parameter] public EventCallback<string> OnChoose { get; set; }
+    [Parameter] public EventCallback OnClosed { get; set; }
+    private int _visible = PageSize;
+    private bool _busy, _active;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        _active = true;
+        await Javascript.InvokeVoidAsync("wardrobeUi.activateDialog", "today-swap-dialog", ReturnFocusId, "today-ideas");
+    }
+
+    private async Task ChooseAsync(GarmentSnapshot garment)
+    {
+        if (_busy) return;
+        _busy = true;
+        try { await OnChoose.InvokeAsync(garment.Id); }
+        finally { _busy = false; }
+    }
+
+    private Task CloseAsync() => _busy ? Task.CompletedTask : OnClosed.InvokeAsync();
+    private Task OnKeyAsync(KeyboardEventArgs args) => args.Key == "Escape" ? CloseAsync() : Task.CompletedTask;
+
+    public async ValueTask DisposeAsync()
+    {
+        if (!_active) return;
+        try { await Javascript.InvokeVoidAsync("wardrobeUi.deactivateDialog", "today-swap-dialog"); }
+        catch (JSDisconnectedException) { }
+    }
+}

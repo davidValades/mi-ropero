@@ -127,6 +127,7 @@ public partial class TodayDashboard
         _hasAccess = false;
         _ideaSearch?.Cancel(); ++_ideaGeneration;
         _ideaKey = null; Ideas.ResetForSignOut();
+        ClosePieceSwap();
         _proposals = []; _quality = []; _session = null; _garment = null; _fixedItemIds = [];
         Weather.ResetForSignOut(); Gaps.Reset();
         await OnAccessLost.InvokeAsync();
@@ -147,6 +148,11 @@ public partial class TodayDashboard
         _ideaSearch?.Cancel(); _ideaSearch?.Dispose();
         _ideaSearch = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         var token = _ideaSearch.Token; var generation = ++_ideaGeneration;
+        if (_pieceSwap is not null)
+        {
+            ClosePieceSwap();
+            _notice = "Las ideas de hoy se han actualizado. Puedes volver a elegir una alternativa.";
+        }
         _proposals = []; _preparingIdeas = true; _ideasPartial = false;
         var published = false;
         try

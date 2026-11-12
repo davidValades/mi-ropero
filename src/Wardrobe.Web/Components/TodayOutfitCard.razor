@@ -1,9 +1,33 @@
 <article class="today-outfit-card" data-today-outfit-card>
+<div class="today-outfit-collage">
+    @for (var index = 0; index < Proposal.ItemIds.Count; index++)
+    {
+        var itemId = Proposal.ItemIds[index];
+        if (!Garments.TryGetValue(itemId, out var garment)) continue;
+        var slot = OutfitSlots.Resolve(garment.Category);
+        var fixedPiece = FixedItemIds.Contains(itemId);
+        var photo = garment.Photos.FirstOrDefault(p => p.Role == PhotoRole.Front);
+        var name = garment.Model ?? garment.Category;
+        if (fixedPiece || slot == OutfitSlot.Unknown)
+        {
+            <div @key="index" class="today-outfit-piece">
+                <StudioPhoto Photo="photo" Alt="@name" />
+                @if (fixedPiece) { <span class="today-piece-badge">Fijada</span> }
+            </div>
+        }
+        else
+        {
+            var triggerId = $"{Id}-piece-{slot}";
+            <button @key="index" type="button" id="@triggerId" class="today-outfit-piece today-piece-swap" aria-haspopup="dialog"
+                aria-label="@($"Cambiar {OutfitPiecePicker.Label(slot).ToLowerInvariant()} · {name}")" disabled="@WearBusy"
+                @onclick="() => OnSwap.InvokeAsync((itemId, triggerId))">
+                <StudioPhoto Photo="photo" Decorative="true" />
+                <span class="today-piece-badge" aria-hidden="true"><ActionIcon Kind="adjust" /></span>
+            </button>
+        }
+    }
+</div>
 <button type="button" class="today-outfit-open" id="@Id" data-today-outfit data-item-ids="@string.Join('|',Proposal.ItemIds)" aria-label="Abrir propuesta de outfit" @onclick="OnOpen">
-    <span class="today-outfit-collage">
-        @foreach (var itemId in Proposal.ItemIds)
-        { if (Garments.TryGetValue(itemId,out var garment)) { <StudioPhoto @key="itemId" Photo="@(garment.Photos.FirstOrDefault(p=>p.Role==PhotoRole.Front))" Alt="@(garment.Model??garment.Category)" /> } }
-    </span>
     <span class="today-outfit-caption"><strong>@(Proposal.SourceOutfitId is null ? "Una nueva combinación" : "De tus outfits guardados")</strong><small>@Proposal.Reason</small><small class="today-last-worn">Último uso: @(Proposal.LastWorn?.ToString("d MMM", System.Globalization.CultureInfo.GetCultureInfo("es-ES")) ?? "Sin registrar")</small><span class="today-card-action"><ActionIcon Kind="adjust" />Personalizar</span></span>
 </button>
 <button type="button" id="@(Id + "-wear")" class="button button-primary today-outfit-quick" disabled="@WearBusy" @onclick="OnWear">Me lo pongo hoy</button>
@@ -14,5 +38,7 @@
     [Parameter] public string Id { get; set; } = "today-idea";
     [Parameter] public EventCallback OnOpen { get; set; }
     [Parameter] public EventCallback OnWear { get; set; }
+    [Parameter] public EventCallback<(string ItemId, string TriggerId)> OnSwap { get; set; }
+    [Parameter] public IReadOnlyList<string> FixedItemIds { get; set; } = [];
     [Parameter] public bool WearBusy { get; set; }
 }
