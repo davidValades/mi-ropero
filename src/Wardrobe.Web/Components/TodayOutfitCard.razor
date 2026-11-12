@@ -1,13 +1,18 @@
-<button type="button" class="today-outfit-card" id="@Id" data-today-outfit data-item-ids="@string.Join('|',Proposal.ItemIds)" aria-label="Abrir propuesta de outfit" @onclick="OnOpen">
+<article class="today-outfit-card" data-today-outfit-card>
+<button type="button" class="today-outfit-open" id="@Id" data-today-outfit data-item-ids="@string.Join('|',Proposal.ItemIds)" aria-label="Abrir propuesta de outfit" @onclick="OnOpen">
     <span class="today-outfit-collage">
         @foreach (var itemId in Proposal.ItemIds)
         { if (Garments.TryGetValue(itemId,out var garment)) { <StudioPhoto @key="itemId" Photo="@(garment.Photos.FirstOrDefault(p=>p.Role==PhotoRole.Front))" Alt="@(garment.Model??garment.Category)" /> } }
     </span>
     <span class="today-outfit-caption"><strong>@(Proposal.SourceOutfitId is null ? "Una nueva combinación" : "De tus outfits guardados")</strong><small>@Proposal.Reason</small><small class="today-last-worn">Último uso: @(Proposal.LastWorn?.ToString("d MMM", System.Globalization.CultureInfo.GetCultureInfo("es-ES")) ?? "Sin registrar")</small><span class="today-card-action"><ActionIcon Kind="adjust" />Personalizar</span></span>
 </button>
+<button type="button" id="@(Id + "-wear")" class="button button-primary today-outfit-quick" disabled="@WearBusy" @onclick="OnWear">Me lo pongo hoy</button>
+</article>
 @code {
     [Parameter,EditorRequired] public TodayOutfitProposal Proposal { get; set; } = default!;
     [Parameter,EditorRequired] public IReadOnlyDictionary<string,GarmentSnapshot> Garments { get; set; } = default!;
     [Parameter] public string Id { get; set; } = "today-idea";
     [Parameter] public EventCallback OnOpen { get; set; }
+    [Parameter] public EventCallback OnWear { get; set; }
+    [Parameter] public bool WearBusy { get; set; }
 }

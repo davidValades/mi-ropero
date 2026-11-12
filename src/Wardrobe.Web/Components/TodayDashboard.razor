@@ -7,12 +7,18 @@
     {
         <HomeQuickActions />
         <WeatherCard Display="Weather.Display" />
-        <div class="today-section-heading"><h2>Ideas para hoy</h2></div>
+        <div class="today-section-heading"><h2 id="today-ideas" tabindex="-1">Ideas para hoy</h2></div>
         <div class="strategy-filters today-occasions" role="group" aria-label="Ocasión de hoy">
             @foreach (var occasion in Enum.GetValues<OutfitOccasion>())
             { <button type="button" class="filter-chip @(_occasion == occasion ? "is-active" : "")" aria-pressed="@(_occasion == occasion ? "true" : "false")" @onclick="() => SetOccasion(occasion)">@OutfitOccasionLabels.Label(occasion)</button> }
         </div>
+        <TodayFixedGarmentPicker Garments="Wardrobe.DisplayGarments" SelectedIds="_fixedItemIds" OnChanged="SetFixedItemsAsync" />
+        <OutfitWearAction @ref="_cardWear" ItemIds="@(Array.Empty<string>())" IdPrefix="today-card-wear"
+            QuickRecord="true" ExternalTrigger="true" UndoFocusId="today-ideas" ExpectedDay="_day" ExpectedDeviceId="_device"
+            OnBusyChanged="value => _cardWearBusy = value" OnChanged="CardWearChanged" />
         @if (_preparingIdeas) { <p class="notice" role="status">Preparando combinaciones…</p> }
+        else if (_proposals.Count == 0 && _fixedItemIds.Length > 0)
+        { <p class="notice" role="status">@FixedSelectionNotice()</p> }
         else if (_proposals.Count == 0 && _ideasPartial)
         { <p class="notice" role="status">La búsqueda no se ha completado. Puedes crear una combinación eligiendo una prenda.</p> }
         else if (_proposals.Count == 0)
@@ -22,7 +28,12 @@
             @if (_ideasPartial) { <p class="notice" role="status">Estas son las ideas encontradas hasta ahora; la búsqueda ha sido parcial.</p> }
             <div class="today-outfits">
                 @for (var index = 0; index < _proposals.Count; index++)
-                { var proposal = _proposals[index]; var id = "today-idea-" + index; <TodayOutfitCard @key="proposal.Key" Proposal="proposal" Garments="Wardrobe.Local.Garments" Id="@id" OnOpen="() => OpenOutfitAsync(proposal,id)" /> }
+                {
+                    var proposal = _proposals[index];
+                    var id = "today-idea-" + index;
+                    <TodayOutfitCard @key="proposal.Key" Proposal="proposal" Garments="Wardrobe.Local.Garments" Id="@id"
+                        OnOpen="() => OpenOutfitAsync(proposal, id)" OnWear="() => RecordCardWearAsync(proposal, id)" WearBusy="_cardWearBusy" />
+                }
             </div>
         }
         <FourDayOutfitSuggestions Today="_day" CompactOnly="true" Occasion="_occasion" DeferGeneration="_preparingIdeas" OnWearChanged="Recompute" />

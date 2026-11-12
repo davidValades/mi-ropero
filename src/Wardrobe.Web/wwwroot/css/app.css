@@ -85,7 +85,7 @@ body { background: radial-gradient(circle at 75% 0, rgba(218,229,218,.72), trans
 @media (prefers-reduced-motion: reduce) { .skeleton-block::after { animation: none; background: none; } .photo-reveal img, .photo-reveal .photo-skeleton { transition: none; filter: none; } }
 .catalog-actions { display: flex; flex-wrap: wrap; gap: .65rem; margin-top: 1rem; }
 .today-card-action { display: inline-flex; align-items: center; align-self: start; justify-content: space-between; gap: 1.25rem; padding: .55rem .8rem; margin-top: .65rem; border-radius: .8rem; background: #e9f0eb; font-weight: 700; min-height: 44px; }
-.today-outfit-card:hover .today-card-action { background: #dce9df; }
+.today-outfit-open:hover .today-card-action { background: #dce9df; }
 .navigation-bubble { display: none; }
 .navigation-settings-icon { position: relative; display: inline-flex; }
 .navigation-notice-dot { position: absolute; top: -2px; right: -3px; width: 9px; height: 9px; border: 2px solid #fffdf9; border-radius: 50%; background: #3478f6; pointer-events: none; }
@@ -566,9 +566,16 @@ button.color-chip { cursor: pointer; }
 .today-attribution { font-size: .75rem; color: var(--muted); display: inline-flex; align-items: center; min-height: 44px; }
 .today-section-heading { flex-wrap: wrap; gap: .2rem 1rem; }
 .today-section-heading h2 { margin: 0; }
+.today-fixed-tools { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; margin: .55rem 0 .8rem; }
+.today-fixed-tools .text-button { min-height: 44px; }
+.today-fixed-picker { display: grid; gap: .7rem; padding: 1rem; margin-bottom: 1rem; border: 1px solid var(--line); border-radius: 1rem; background: var(--paper); }
+.today-fixed-picker h3, .today-fixed-picker > .field-help { margin: 0; }
+.today-fixed-panel-actions { position: sticky; top: max(.5rem, env(safe-area-inset-top)); z-index: 2; padding: .25rem 0; background: var(--paper); }
 .today-occasions { margin-bottom: 1rem; }
 .today-outfits { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,17rem),1fr)); gap: 1rem; }
-.today-outfit-card { display: grid; align-content: start; min-width: 0; overflow: hidden; text-align: left; font: inherit; color: var(--ink); border: 1px solid var(--line); background: var(--paper); padding: .55rem; border-radius: 1.1rem; cursor: pointer; }
+.today-outfit-card { display: grid; grid-template-rows: 1fr auto; min-width: 0; text-align: left; color: var(--ink); border: 1px solid var(--line); background: var(--paper); padding: .55rem; border-radius: 1.1rem; }
+.today-outfit-open { display: grid; align-content: start; min-width: 0; padding: 0; border: 0; border-radius: .75rem; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.today-outfit-quick { min-height: 3.1rem; margin: .15rem .5rem .45rem; }
 .today-outfit-collage { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .25rem; background: #f1eee8; border-radius: .75rem; padding: .25rem; }
 .today-outfit-collage .garment-image-frame { min-width: 0; aspect-ratio: 4/5; }
 .today-outfit-caption { display: grid; gap: .5rem; padding: .9rem .5rem .5rem; }

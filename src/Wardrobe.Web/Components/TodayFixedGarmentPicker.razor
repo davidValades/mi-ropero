@@ -1,0 +1,104 @@
+<div class="today-fixed-tools">
+    <button @ref="_trigger" type="button" class="text-button" aria-expanded="@(_open ? "true" : "false")" aria-controls="@(_open ? "today-fixed-picker" : null)" @onclick="Toggle">
+        <ActionIcon Kind="wardrobe" />Elegir prendas
+    </button>
+    @if (CurrentIds.Count > 0)
+    {
+        @foreach (var id in CurrentIds)
+        {
+            var label = Label(id);
+            <button @key="id" type="button" class="filter-chip is-active" aria-label="@($"Quitar {label}")" @onclick="() => RemoveAsync(id)">@label <span aria-hidden="true">×</span></button>
+        }
+        @if (!_open)
+        {
+            <button type="button" class="text-button" @onclick="() => OnChanged.InvokeAsync(Array.Empty<string>())">Quitar selección</button>
+        }
+    }
+</div>
+@if (_open)
+{
+    <section id="today-fixed-picker" class="today-fixed-picker" aria-labelledby="today-fixed-heading">
+        <h3 id="today-fixed-heading">Hoy quiero llevar esto</h3>
+        <p class="field-help">Elige una o dos prendas para completar el outfit.</p>
+        <div class="today-fixed-panel-actions">
+            <div class="hero-actions">
+                <button type="button" class="button button-primary" disabled="@(_draft.Count == 0 && SelectedIds.Count == 0)" @onclick="ApplyAsync">Ver combinaciones</button>
+                <button type="button" class="button button-quiet" @onclick="CloseAsync">Cancelar</button>
+            </div>
+            @if (_notice is not null) { <p class="notice" role="status">@_notice</p> }
+        </div>
+        <CatalogBrowser Garments="Garments" AvailableOnly="true" IdPrefix="today-pick" OnSelect="Select" />
+    </section>
+}
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<GarmentSnapshot> Garments { get; set; } = [];
+    [Parameter, EditorRequired] public IReadOnlyList<string> SelectedIds { get; set; } = [];
+    [Parameter] public EventCallback<IReadOnlyList<string>> OnChanged { get; set; }
+
+    private readonly List<string> _draft = [];
+    private ElementReference _trigger;
+    private bool _open;
+    private string? _notice;
+    private IReadOnlyList<string> CurrentIds => _open ? _draft : SelectedIds;
+
+    private void Toggle()
+    {
+        _open = !_open;
+        _notice = null;
+        if (_open)
+        {
+            _draft.Clear();
+            _draft.AddRange(SelectedIds);
+        }
+    }
+
+    private void Select(GarmentSnapshot garment)
+    {
+        _notice = null;
+        if (_draft.Remove(garment.Id)) return;
+        if (_draft.Count == 2)
+        {
+            _notice = "Puedes elegir hasta dos prendas.";
+            return;
+        }
+        var slot = OutfitSlots.Resolve(garment.Category);
+        if (slot == OutfitSlot.Unknown)
+        {
+            _notice = "Elige una prenda que tenga un tipo compatible con los outfits.";
+            return;
+        }
+        if (_draft.Select(Find).OfType<GarmentSnapshot>().Any(other => OutfitSlots.Resolve(other.Category) == slot))
+        {
+            _notice = "Ya has elegido una prenda de esa parte del outfit. Quítala para elegir otra.";
+            return;
+        }
+        _draft.Add(garment.Id);
+    }
+
+    private async Task RemoveAsync(string id)
+    {
+        _notice = null;
+        if (_open) _draft.Remove(id);
+        else await OnChanged.InvokeAsync(SelectedIds.Where(itemId => itemId != id).ToArray());
+    }
+
+    private async Task ApplyAsync()
+    {
+        var selected = _draft.ToArray();
+        await CloseAsync();
+        await OnChanged.InvokeAsync(selected);
+    }
+
+    private async Task CloseAsync()
+    {
+        _open = false;
+        _notice = null;
+        await _trigger.FocusAsync();
+    }
+
+    private GarmentSnapshot? Find(string id) => Garments.FirstOrDefault(garment => garment.Id == id && !garment.IsDeleted);
+    private string Label(string id) => Find(id) is { } garment
+        ? string.IsNullOrWhiteSpace(garment.Model) ? garment.Category : garment.Model
+        : "Prenda no disponible";
+}

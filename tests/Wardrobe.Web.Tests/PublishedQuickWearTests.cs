@@ -7,6 +7,38 @@ namespace Wardrobe.Web.Tests;
 public sealed partial class PublishedPwaOfflineTests
 {
     [Fact]
+    public async Task QuickWearDirectlyFromHomeCardCanBeUndoneAfterIdeasRefresh()
+    {
+        await WithHoyPage(async (page, context, _, _) =>
+        {
+            var card = page.Locator("[data-today-outfit-card]").First;
+            var preview = page.Locator("[data-today-outfit]").First;
+            await Assertions.Expect(preview).ToBeVisibleAsync();
+            var ids = (await preview.GetAttributeAsync("data-item-ids"))!.Split('|').Order().ToArray();
+            await context.SetOfflineAsync(true);
+            using var before = JsonDocument.Parse(await ReadHoyCatalog(page));
+            await card.GetByRole(AriaRole.Button, new() { Name = "Me lo pongo hoy", Exact = true }).ClickAsync();
+            var undo = page.GetByRole(AriaRole.Button, new() { Name = "Deshacer uso del outfit", Exact = true });
+            await Assertions.Expect(undo).ToBeVisibleAsync();
+            await Assertions.Expect(page.Locator("#today-outfit-dialog")).ToHaveCountAsync(0);
+            await Assertions.Expect(page.Locator("[data-outfit-wear-confirmation]")).ToHaveCountAsync(0);
+            using var after = JsonDocument.Parse(await ReadHoyCatalog(page));
+            var state = after.RootElement.GetProperty("state");
+            Assert.Equal(before.RootElement.GetProperty("state").GetProperty("outfits").GetRawText(), state.GetProperty("outfits").GetRawText());
+            Assert.Equal(ids, state.GetProperty("wearHistory").EnumerateArray().Select(wear => wear.GetProperty("itemId").GetString()).Order());
+            Assert.Equal(JsonValueKind.Null, Assert.Single(state.GetProperty("wearLooks").EnumerateArray()).GetProperty("sourceOutfitId").ValueKind);
+
+            await undo.ClickAsync();
+            await Assertions.Expect(page.GetByText("Solicitud de Deshacer guardada.", new() { Exact = false })).ToBeVisibleAsync();
+            using var undone = JsonDocument.Parse(await ReadHoyCatalog(page));
+            Assert.DoesNotContain(undone.RootElement.GetProperty("state").GetProperty("wearHistory").EnumerateArray(),
+                wear => !wear.GetProperty("isDeleted").GetBoolean());
+            await page.Locator("[data-today-outfit]").First.ClickAsync();
+            await Assertions.Expect(page.Locator("#today-outfit-dialog")).ToBeVisibleAsync();
+        }, touch: true);
+    }
+
+    [Fact]
     public async Task QuickWearFromTodayKeepsSuggestionUnsaved()
     {
         await WithHoyPage(async (page, context, host, requests) =>

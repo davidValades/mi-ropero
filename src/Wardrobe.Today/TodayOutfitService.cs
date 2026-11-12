@@ -17,17 +17,30 @@ public sealed class TodayOutfitService(int? maxVisitedNodes = null)
         => (await GenerateBatchAsync(catalog, climate, day, occasion, now, ct)).Proposals;
 
     public Task<TodayOutfitBatch> GenerateBatchAsync(TodayCatalogInput catalog, TodayClimateContext climate, DateOnly day,
-        OutfitOccasion occasion, DateTimeOffset now, CancellationToken ct)
-        => GenerateCoreAsync(catalog, climate, day, occasion, now, ct, true);
+        OutfitOccasion occasion, DateTimeOffset now, CancellationToken ct, IReadOnlyList<string>? fixedItemIds = null)
+        => GenerateCoreAsync(catalog, climate, day, occasion, now, ct, true, fixedItemIds);
 
     private async Task<TodayOutfitBatch> GenerateCoreAsync(TodayCatalogInput catalog, TodayClimateContext climate,
-        DateOnly day, OutfitOccasion occasion, DateTimeOffset now, CancellationToken ct, bool asynchronous)
+        DateOnly day, OutfitOccasion occasion, DateTimeOffset now, CancellationToken ct, bool asynchronous, IReadOnlyList<string>? fixedItemIds = null)
     {
         ct.ThrowIfCancellationRequested();
         if (maxVisitedNodes is < 1) throw new ArgumentOutOfRangeException(nameof(maxVisitedNodes));
+        var fixedIds = (fixedItemIds ?? []).ToHashSet(StringComparer.Ordinal);
+        if (fixedIds.Count > 2 || fixedIds.Count != (fixedItemIds?.Count ?? 0) || fixedIds.Any(string.IsNullOrWhiteSpace))
+            return new([], false);
+        PaletteIntent? colorIntent = fixedIds.Count == 0 ? PaletteIntent.Balanced : null;
         var wardrobe = LaundryPolicy.Project(catalog.Garments, now).Where(i => i.Availability == Availability.Available &&
-            OutfitSlots.Resolve(i.Category) is not (OutfitSlot.Swimwear or OutfitSlot.Unknown) && i.StyleProfile != GarmentStyleProfile.Unknown).ToArray();
+            OutfitSlots.Resolve(i.Category) != OutfitSlot.Unknown &&
+            (OutfitSlots.Resolve(i.Category) != OutfitSlot.Swimwear || fixedIds.Contains(i.Id)) &&
+            i.StyleProfile != GarmentStyleProfile.Unknown).ToArray();
         var byId = wardrobe.ToDictionary(i => i.Id, StringComparer.Ordinal);
+        var fixedPieces = wardrobe.Where(i => fixedIds.Contains(i.Id)).ToArray();
+        if (fixedPieces.Length != fixedIds.Count || fixedPieces.Select(i => OutfitSlots.Resolve(i.Category)).Distinct().Count() != fixedPieces.Length)
+            return new([], false);
+        var fixedAnchor = fixedPieces.FirstOrDefault(i => OutfitSlots.Resolve(i.Category) == OutfitSlot.Swimwear)
+            ?? fixedPieces.FirstOrDefault(i => OutfitSlots.Resolve(i.Category) == OutfitSlot.Base)
+            ?? fixedPieces.FirstOrDefault(i => OutfitSlots.Resolve(i.Category) == OutfitSlot.MidLayer);
+        IReadOnlyList<ClothingItem> WithFixedPieces(ClothingItem anchor) => fixedIds.Contains(anchor.Id) ? fixedPieces : [anchor, .. fixedPieces];
         var learningWardrobe = catalog.LearningWardrobe ?? catalog.Garments;
         var learningIds = learningWardrobe.Select(i => i.Id).ToHashSet(StringComparer.Ordinal);
         var rawRecords = 0;
@@ -63,6 +76,7 @@ public sealed class TodayOutfitService(int? maxVisitedNodes = null)
         var styleAffinity = new Dictionary<string, int>(StringComparer.Ordinal);
         void Add(ClothingItem anchor, IReadOnlyList<ClothingItem> pieces, string? source, OutfitQualityEvaluation? evaluation = null, bool partial = false)
         {
+            if (fixedIds.Count > 0 && !fixedIds.All(id => pieces.Any(piece => piece.Id == id))) return;
             var assessment = OutfitStyleRules.Assess(occasion, anchor, pieces);
             if (OutfitSlots.Missing(OutfitEligibility.ActiveSlotsFor(anchor), pieces).Count > 0 || !assessment.IsCompatible) return;
             evaluation ??= OutfitQualityEvaluator.Evaluate(pieces, new(occasion, null, anchor.Id));
@@ -88,11 +102,12 @@ public sealed class TodayOutfitService(int? maxVisitedNodes = null)
             ct.ThrowIfCancellationRequested();
             if (saved.ItemIds.Count == 0 || saved.ItemIds.Any(id => !byId.ContainsKey(id))) continue;
             var pieces = saved.ItemIds.Select(id => byId[id]).DistinctBy(i => i.Id).ToArray();
-            var anchor = pieces.FirstOrDefault(i => OutfitSlots.Resolve(i.Category) is OutfitSlot.Base or OutfitSlot.MidLayer);
+            var anchor = pieces.FirstOrDefault(i => OutfitSlots.Resolve(i.Category) == OutfitSlot.Swimwear)
+                ?? pieces.FirstOrDefault(i => OutfitSlots.Resolve(i.Category) is OutfitSlot.Base or OutfitSlot.MidLayer);
             if (anchor is not null) Add(anchor, pieces, saved.Id);
         }
-        var pool = wardrobe.Where(i => climate.Band != ThermalBand.Hot || climate.CoolLater || OutfitSlots.Resolve(i.Category) is not (OutfitSlot.MidLayer or OutfitSlot.Outerwear))
-            .Where(i => climate.Band is not (ThermalBand.Cold or ThermalBand.Cool) || OutfitSlots.Resolve(i.Category) != OutfitSlot.Bottoms ||
+        var pool = wardrobe.Where(i => fixedIds.Contains(i.Id) || climate.Band != ThermalBand.Hot || climate.CoolLater || OutfitSlots.Resolve(i.Category) is not (OutfitSlot.MidLayer or OutfitSlot.Outerwear))
+            .Where(i => fixedIds.Contains(i.Id) || climate.Band is not (ThermalBand.Cold or ThermalBand.Cool) || OutfitSlots.Resolve(i.Category) != OutfitSlot.Bottoms ||
                 !i.Category.StartsWith("Short", StringComparison.OrdinalIgnoreCase)).ToArray();
         ct.ThrowIfCancellationRequested();
         var taste = OutfitTasteProfile.Build(learningWardrobe, preferences, wornLooks, day);
@@ -109,10 +124,11 @@ public sealed class TodayOutfitService(int? maxVisitedNodes = null)
             if (ids.Count is < 1 or > 12 || ids.Any(id => !poolIds.Contains(id)) ||
                 !seenSeeds.Add(OutfitPreferenceKey.Create(ids)) || !taste.IsFamiliar(ids)) continue;
             var pieces = ids.Select(id => byId[id]).DistinctBy(i => i.Id).ToArray();
-            var anchor = pieces.FirstOrDefault(i => OutfitSlots.Resolve(i.Category) == OutfitSlot.Base)
+            var anchor = pieces.FirstOrDefault(i => OutfitSlots.Resolve(i.Category) == OutfitSlot.Swimwear)
+                ?? pieces.FirstOrDefault(i => OutfitSlots.Resolve(i.Category) == OutfitSlot.Base)
                 ?? pieces.FirstOrDefault(i => OutfitSlots.Resolve(i.Category) == OutfitSlot.MidLayer);
             if (anchor is null || climate.Band != ThermalBand.None && !Adjusted(pieces, climate)) continue;
-            var evaluation = OutfitQualityEvaluator.Evaluate(pieces, new(occasion, PaletteIntent.Balanced, anchor.Id));
+            var evaluation = OutfitQualityEvaluator.Evaluate(pieces, new(occasion, colorIntent, anchor.Id));
             if (!evaluation.Reasons.Any(r => r.Code == "color.intent")) Add(anchor, pieces, null, evaluation);
         }
         var context = new RecommendationContext(day, now, history, preferences)
@@ -125,18 +141,23 @@ public sealed class TodayOutfitService(int? maxVisitedNodes = null)
         bool HasRequiredParts(ClothingItem anchor)
         {
             var color = GarmentColor.For(anchor);
-            if (!balancedColors.TryGetValue(color, out var admitted))
+            HashSet<ColorFamily>? admitted = null;
+            if (colorIntent.HasValue && !balancedColors.TryGetValue(color, out admitted))
                 balancedColors[color] = admitted = ContextualPalette.For(color)
                     .Where(c => c.Intent == PaletteIntent.Balanced).Select(c => c.Color).ToHashSet();
             // This is only a necessary feasibility check. The joint search still
             // evaluates every emitted complete look, including interactions.
-            return OutfitSlots.Missing(OutfitEligibility.ActiveSlotsFor(anchor), [anchor]).All(slot =>
+            var pieces = WithFixedPieces(anchor);
+            return OutfitSlots.Missing(OutfitEligibility.ActiveSlotsFor(anchor), pieces).All(slot =>
                 bySlot.TryGetValue(slot, out var candidates) && candidates.Any(item =>
-                    (color == ColorFamily.Unknown || GarmentColor.For(item) == ColorFamily.Unknown || admitted.Contains(GarmentColor.For(item))) &&
-                    OutfitStyleRules.Assess(occasion, anchor, [anchor, item]).IsCompatible));
+                    (admitted is null || color == ColorFamily.Unknown || GarmentColor.For(item) == ColorFamily.Unknown || admitted.Contains(GarmentColor.For(item))) &&
+                    OutfitStyleRules.Assess(occasion, anchor, [.. pieces, item]).IsCompatible));
         }
-        var anchors = pool.Where(i => OutfitSlots.Resolve(i.Category) is OutfitSlot.Base or OutfitSlot.MidLayer)
-            .Where(i => OutfitStyleRules.Assess(occasion, i, [i]).IsCompatible)
+        var anchorCandidates = fixedAnchor is null
+            ? pool.Where(i => OutfitSlots.Resolve(i.Category) is OutfitSlot.Base or OutfitSlot.MidLayer)
+            : [fixedAnchor];
+        var anchors = anchorCandidates
+            .Where(i => OutfitStyleRules.Assess(occasion, i, WithFixedPieces(i)).IsCompatible)
             .Where(i => maxVisitedNodes.HasValue || HasRequiredParts(i))
             .OrderBy(i => lastWorn.GetValueOrDefault(i.Id)).ThenBy(i => i.Id, StringComparer.Ordinal).ToArray();
         // Search prepares the pool twice, learning metadata, and every evidence
@@ -156,8 +177,8 @@ public sealed class TodayOutfitService(int? maxVisitedNodes = null)
         async Task SearchAnchor(ClothingItem anchor, int quota)
         {
             ct.ThrowIfCancellationRequested();
-            var request = new RecommendationSearchRequest(anchor, pool, new(occasion, PaletteIntent.Balanced, anchor.Id), context,
-                [anchor.Id], [], new HashSet<string>(), needsLayer, needsLayer);
+            var request = new RecommendationSearchRequest(anchor, pool, new(occasion, colorIntent, anchor.Id), context,
+                WithFixedPieces(anchor).Select(piece => piece.Id).ToArray(), [], new HashSet<string>(), needsLayer, needsLayer);
             var options = new RecommendationSearchOptions(quota, RankCandidates: false);
             var result = asynchronous ? await RecommendationSearch.FindAsync(request, options, ct) : RecommendationSearch.Find(request, options);
             remainingNodes -= result.VisitedNodes;
@@ -196,7 +217,7 @@ public sealed class TodayOutfitService(int? maxVisitedNodes = null)
         var ranked = proposals.Values.OrderByDescending(p => p.WeatherAdjusted).ThenBy(p => p.Evaluation!.Tier)
             .ThenBy(p => styleAffinity[p.Key]).ThenBy(p => taste.ExactRank(p.ItemIds)).ThenByDescending(p => taste.Affinity(p.ItemIds)).ThenBy(p => p.LastWorn).ThenBy(p => p.SourceOutfitId is null ? 1 : 0)
             .ThenBy(p => p.SourceOutfitId, StringComparer.Ordinal).ThenBy(p => p.Key, StringComparer.Ordinal).ToArray();
-        var selected = TodayProposalSelector.Select(ranked, byId, taste: taste);
+        var selected = TodayProposalSelector.Select(ranked, byId, taste: taste, fixedItemIds: fixedIds);
         ct.ThrowIfCancellationRequested();
         return new(selected.Select(p => taste.Explain(p.ItemIds) is { Length: > 0 } explanation
             ? p with { Reason = p.Reason + " · " + explanation } : p).ToArray(), exhausted.Count < anchors.Length);

@@ -39,6 +39,9 @@ public partial class TodayDashboard
     private string? _returnFocusId, _notice;
     private string _garmentReturnFocusId = "gap-heading";
     private string _garmentFallbackFocusId = "today-title";
+    private OutfitWearAction? _cardWear;
+    private bool _cardWearBusy, _refreshAfterWear;
+    private string[] _fixedItemIds = [];
     private string DayLabel => _day == default ? "Hoy" : _day.ToString("dddd, d MMMM", CultureInfo.GetCultureInfo("es-ES"));
     protected override async Task OnInitializedAsync()
     {
@@ -63,7 +66,15 @@ public partial class TodayDashboard
             // The local shortcuts and weather shell render before any search or network work.
             await Task.WhenAll(PrepareInitialIdeasAsync(), EnterWeatherAsync(), SyncAsync());
         }
+        if (_refreshAfterWear && !_disposed && _hasAccess)
+        {
+            _refreshAfterWear = false;
+            await PrepareInitialIdeasAsync();
+        }
     }
+    private void CardWearChanged() => _refreshAfterWear = true;
+    private Task RecordCardWearAsync(TodayOutfitProposal proposal, string cardId) =>
+        _cardWear?.RecordFromCardAsync(proposal.ItemIds, cardId + "-wear") ?? Task.CompletedTask;
     private async Task PrepareInitialIdeasAsync()
     {
         try
@@ -116,7 +127,7 @@ public partial class TodayDashboard
         _hasAccess = false;
         _ideaSearch?.Cancel(); ++_ideaGeneration;
         _ideaKey = null; Ideas.ResetForSignOut();
-        _proposals = []; _quality = []; _session = null; _garment = null;
+        _proposals = []; _quality = []; _session = null; _garment = null; _fixedItemIds = [];
         Weather.ResetForSignOut(); Gaps.Reset();
         await OnAccessLost.InvokeAsync();
     }
@@ -126,7 +137,8 @@ public partial class TodayDashboard
         var catalog = Wardrobe.Local;
         var weather = RecommendationWeatherSnapshot.Capture(Weather.Display, _day, Clock.GetUtcNow());
         var climate = weather.Climate; var occasion = _occasion; var day = weather.Day;
-        var inputKey = Ideas.InputKey(catalog, climate, day, occasion);
+        var fixedItems = _fixedItemIds;
+        var inputKey = Ideas.InputKey(catalog, climate, day, occasion, fixedItems);
         var key = inputKey + System.Text.Json.JsonSerializer.Serialize(weather.Selection);
         _lastWeather = weather;
         // Reloading the same catalog must neither cancel useful work nor erase its cards.
@@ -139,10 +151,11 @@ public partial class TodayDashboard
         var published = false;
         try
         {
-            var batch = await Ideas.GenerateBatchAsync(catalog, climate, day, occasion, token);
-            if (_disposed || token.IsCancellationRequested || generation != _ideaGeneration || occasion != _occasion) return;
+            var batch = await Ideas.GenerateBatchAsync(catalog, climate, day, occasion, token, fixedItems);
+            if (_disposed || token.IsCancellationRequested || generation != _ideaGeneration || occasion != _occasion ||
+                !fixedItems.SequenceEqual(_fixedItemIds)) return;
             if (!await CheckAccessAsync()) return;
-            if (Ideas.InputKey(Wardrobe.Local, climate, day, occasion) != inputKey ||
+            if (Ideas.InputKey(Wardrobe.Local, climate, day, occasion, fixedItems) != inputKey ||
                 weather != RecommendationWeatherSnapshot.Capture(Weather.Display, _day, Clock.GetUtcNow()))
             {
                 // Availability can expire while searching, without any catalog event.
@@ -182,6 +195,25 @@ public partial class TodayDashboard
         catch { if (!_disposed) await InvokeAsync(async () => { _hasAccess = false; _session = null; _garment = null; Gaps.Reset(); await OnAccessLost.InvokeAsync(); }); }
     }
     private async Task SetOccasion(OutfitOccasion occasion) { _occasion = occasion; await RefreshDayAsync(); await Recompute(); }
+    private Task SetFixedItemsAsync(IReadOnlyList<string> ids)
+    {
+        if (_disposed || !_hasAccess) return Task.CompletedTask;
+        _fixedItemIds = ids.Order(StringComparer.Ordinal).ToArray();
+        return Recompute();
+    }
+
+    private string FixedSelectionNotice()
+    {
+        var now = Clock.GetUtcNow();
+        var pieces = _fixedItemIds.Select(Wardrobe.FindGarmentSnapshot).ToArray();
+        if (pieces.Any(item => item is null || LaundryPolicy.EffectiveAvailability(item.Availability, item.Laundry, now) != Availability.Available))
+            return "Una de las prendas elegidas ya no está disponible. Quítala o elige otra.";
+        if (pieces.Any(item => item?.StyleProfile == GarmentStyleProfile.Unknown))
+            return "Falta el estilo de alguna prenda elegida. Completa su ficha o elige otra.";
+        return _ideasPartial
+            ? "No encontramos un conjunto para estas prendas en la búsqueda actual. Prueba otra ocasión o cambia una."
+            : "No encontramos un conjunto para estas prendas. Prueba otra ocasión o cambia una.";
+    }
     private static string GarmentLabel(GarmentSnapshot garment) => string.IsNullOrWhiteSpace(garment.Model)
         ? garment.Category : $"{garment.Category} · {garment.Model}";
     private string LaundryAvailabilityLabel(LaundryBasketEntry entry)
@@ -223,6 +255,15 @@ public partial class TodayDashboard
         if (!await CheckAccessAsync()) return;
         _returnFocusId = returnId;
         _session = OutfitEditorSession.FromProposal(Wardrobe.Local, proposal.BaseId, proposal.ItemIds, proposal.Occasion);
+        if (_session is { CanEdit: true, AllowsPieceLocks: true, Composer: { } composer })
+        {
+            foreach (var id in _fixedItemIds.Where(proposal.ItemIds.Contains))
+            {
+                var slot = OutfitSlots.Resolve(Wardrobe.FindGarmentSnapshot(id)?.Category);
+                if (composer.ActiveSlots.Contains(slot) && composer.Selected(slot)?.Id == id)
+                    _session.SetPieceLocked(slot, true);
+            }
+        }
     }
     private void CloseOutfit() => _session = null;
     private async Task Saved(OutfitSnapshot _) { await Recompute(); _notice = "Outfit guardado en este dispositivo."; }

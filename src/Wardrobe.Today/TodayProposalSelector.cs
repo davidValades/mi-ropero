@@ -6,7 +6,7 @@ namespace Wardrobe.Today;
 public static class TodayProposalSelector
 {
     public static IReadOnlyList<TodayOutfitProposal> Select(IReadOnlyList<TodayOutfitProposal> proposals,
-        IReadOnlyDictionary<string, ClothingItem> garments, int maximum = 3, OutfitTasteProfile? taste = null)
+        IReadOnlyDictionary<string, ClothingItem> garments, int maximum = 3, OutfitTasteProfile? taste = null, IReadOnlySet<string>? fixedItemIds = null)
     {
         if (maximum < 0) throw new ArgumentOutOfRangeException(nameof(maximum));
         string Core(TodayOutfitProposal p) => OutfitPreferenceKey.Create(p.ItemIds.Where(id => garments.TryGetValue(id, out var i) &&
@@ -52,7 +52,8 @@ public static class TodayProposalSelector
         {
             Take(Diverse(remaining).First());
         }
-        return selected.Select(p => Part(p, OutfitSlot.Footwear) is { } shoe && selected.Count(other => Part(other, OutfitSlot.Footwear) == shoe) > 1
+        return selected.Select(p => Part(p, OutfitSlot.Footwear) is { } shoe && fixedItemIds?.Contains(shoe) != true &&
+            selected.Count(other => Part(other, OutfitSlot.Footwear) == shoe) > 1
             ? p with { Reason = p.Reason + " · Se repite el calzado para mantener la coherencia." } : p).ToArray();
     }
 }

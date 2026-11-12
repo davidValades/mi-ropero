@@ -161,6 +161,44 @@ public sealed class TodayOutfitServiceTests
 
     private static readonly DateOnly Day=new(2026,10,5);
     private static TodayClimateContext Climate(ThermalBand band) => new(band,false,false,false,false);
+
+    [Fact]
+    public async Task FixedBottomsAndShoesUseAnAvailableLayerWhenCold()
+    {
+        var catalog = WebFixtures.EditingWardrobe();
+        var garments = catalog.Garments.ToDictionary();
+        garments["J001"] = garments["W001"] with { Id = "J001", Category = "Jersey", PrimaryColor = ColorFamily.Gray };
+        catalog = catalog with { Garments = garments };
+        var service = new TodayOutfitService();
+        var batch = await service.GenerateBatchAsync(catalog, Climate(ThermalBand.Cold), Day, OutfitOccasion.Daily, default, ["W002", "W003"]);
+        Assert.NotEmpty(batch.Proposals);
+        Assert.All(batch.Proposals, proposal =>
+        {
+            Assert.Contains("W002", proposal.ItemIds);
+            Assert.Contains("W003", proposal.ItemIds);
+            Assert.True(proposal.WeatherAdjusted);
+            Assert.Contains(proposal.ItemIds, id => id is "J001" or "W007");
+        });
+        Assert.Equal(service.InputKey(catalog, TodayClimateContext.Empty, Day, OutfitOccasion.Daily, ["W002", "W003"]),
+            service.InputKey(catalog, TodayClimateContext.Empty, Day, OutfitOccasion.Daily, ["W003", "W002"]));
+        Assert.NotEqual(service.InputKey(catalog, TodayClimateContext.Empty, Day, OutfitOccasion.Daily, ["W002", "W003"]),
+            service.InputKey(catalog, TodayClimateContext.Empty, Day, OutfitOccasion.Daily));
+    }
+
+    [Fact]
+    public async Task UnavailableFixedGarmentDoesNotFallBackToAnotherGarment()
+    {
+        var catalog = WebFixtures.EditingWardrobe();
+        var garments = catalog.Garments.ToDictionary();
+        garments["W004"] = garments["W004"] with { Availability = Availability.Laundry };
+        var service = new TodayOutfitService();
+        var batch = await service.GenerateBatchAsync(catalog with { Garments = garments }, TodayClimateContext.Empty, Day,
+            OutfitOccasion.Daily, default, ["W004"]);
+        Assert.Empty(batch.Proposals);
+        Assert.False(batch.IsPartial);
+        Assert.NotEmpty(service.Generate(catalog with { Garments = garments }, TodayClimateContext.Empty, Day, OutfitOccasion.Daily));
+    }
+
     [Fact] public void KnownSummerSeasonIsConsideredBeforeTwelveBaseSample()
     {
         var catalog = WebFixtures.OutfitReadyWardrobe();
