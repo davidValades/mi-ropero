@@ -28,13 +28,13 @@ public sealed class TodayWeatherStateTests
         Assert.Equal(1, f.Browser.PositionCalls); Assert.Equal(1, f.Client.Calls);
         Assert.Equal(1, f.Store.Writes); Assert.Equal(record, f.Store.Record); Assert.Equal(catalog, f.Local.RawJson);
     }
-    [Fact] public async Task ForegroundKeepsConfirmedCurrentZoneButDoesNotConfirmLastOfflineZone()
+    [Fact] public async Task ForegroundKeepsSavedZoneAndCurrentForecastAfterOfflineReentry()
     {
         var f = await Setup(); await f.State.EnterAsync(default); await f.State.ActivateLocationAsync(default);
         f.Store.Invalidate(); Assert.Equal(ThermalBand.Mild, f.State.Display.Climate.Band);
         f.State.Leave(); f.Browser.Online = false; await f.State.EnterAsync(default);
         f.Store.Invalidate();
-        Assert.Equal(ThermalBand.None, f.State.Display.Climate.Band); Assert.Equal("Última zona consultada", f.State.Display.Status);
+        Assert.Equal(ThermalBand.Mild, f.State.Display.Climate.Band); Assert.Equal("Última previsión descargada", f.State.Display.Status);
         Assert.Equal(1, f.Browser.PositionCalls); Assert.Equal(1, f.Client.Calls);
     }
     [Fact] public async Task ForegroundReadFinishingAfterLeaveCannotPublishDifferentZone()
@@ -50,13 +50,70 @@ public sealed class TodayWeatherStateTests
         var f = await Setup(); await f.State.EnterAsync(default);
         Assert.Equal(0, f.Browser.PositionCalls); Assert.Equal(0, f.Client.Calls); Assert.Equal(WeatherLocationMode.None, f.State.Display.Selection.Mode);
     }
+    [Fact] public async Task ReopenedWebAppUsesSavedZoneWithoutRequestingLocationAgain()
+    {
+        var f = await Setup();
+        await f.State.EnterAsync(default);
+        await f.State.ActivateLocationAsync(default);
+        await f.State.DisposeAsync();
+        f.Browser.Position = new(null, GeolocationProblem.Denied);
+        await using var reopened = new TodayWeatherState(f.Local, f.Store, f.Client, f.Browser, f.Clock);
+
+        await reopened.EnterAsync(default);
+        await reopened.RefreshAsync(default);
+
+        Assert.Equal(1, f.Browser.PositionCalls);
+        Assert.Equal(2, f.Client.Calls);
+        Assert.Equal(new GeoCell(40.4, -3.7), reopened.Display.Selection.Area!.Cell);
+        Assert.Equal(ThermalBand.Mild, reopened.Display.Climate.Band);
+        Assert.Null(reopened.Display.Error);
+    }
+    [Fact] public async Task StoredAutomaticZoneCanGuideOutfitsAfterRestartWithoutLocationOrForecastRequest()
+    {
+        var f = await Setup();
+        await f.State.EnterAsync(default);
+        await f.State.ActivateLocationAsync(default);
+        await f.State.DisposeAsync();
+        await using var reopened = new TodayWeatherState(f.Local, f.Store, f.Client, f.Browser, f.Clock);
+        var record = f.Store.Record;
+
+        Assert.Equal(ThermalBand.Mild, (await reopened.ReadClimateForOutfitAsync(default)).Band);
+        Assert.Equal(1, f.Browser.PositionCalls);
+        Assert.Equal(1, f.Client.Calls);
+        Assert.Equal(record, f.Store.Record);
+
+        await reopened.ForgetAsync(default);
+        Assert.Equal(ThermalBand.None, (await reopened.ReadClimateForOutfitAsync(default)).Band);
+        await reopened.EnterAsync(default);
+        Assert.Equal(WeatherLocationMode.None, reopened.Display.Selection.Mode);
+        Assert.Equal(1, f.Browser.PositionCalls);
+        Assert.Equal(1, f.Client.Calls);
+    }
+    [Fact] public async Task ExplicitLocationUpdateChangesZoneAndDenialKeepsTheSavedChoice()
+    {
+        var f = await Setup();
+        await f.State.EnterAsync(default);
+        await f.State.ActivateLocationAsync(default);
+        f.Browser.Position = new(new(41, -4), null);
+        await f.State.ActivateLocationAsync(default);
+        Assert.Equal(new GeoCell(41, -4), f.State.Display.Selection.Area!.Cell);
+        var saved = f.Store.Record;
+        f.Browser.Position = new(null, GeolocationProblem.Denied);
+
+        await f.State.ActivateLocationAsync(default);
+
+        Assert.Equal(3, f.Browser.PositionCalls);
+        Assert.Equal(saved, f.Store.Record);
+        Assert.Equal(ThermalBand.Mild, f.State.Display.Climate.Band);
+        Assert.NotNull(f.State.Display.Error);
+    }
     [Fact] public async Task AutoEnterReuses30MinuteForecastAndRefreshForcesOne()
     {
         var f = await Setup(); await f.State.EnterAsync(default); await f.State.ActivateLocationAsync(default);
         Assert.Equal(WeatherLocationMode.Automatic, f.Store.Record.Selection.Mode);
         f.State.Leave(); await f.State.EnterAsync(default);
-        Assert.Equal(2, f.Browser.PositionCalls); Assert.Equal(1, f.Client.Calls);
-        await f.State.RefreshAsync(default); Assert.Equal(3, f.Browser.PositionCalls); Assert.Equal(2, f.Client.Calls);
+        Assert.Equal(1, f.Browser.PositionCalls); Assert.Equal(1, f.Client.Calls);
+        await f.State.RefreshAsync(default); Assert.Equal(1, f.Browser.PositionCalls); Assert.Equal(2, f.Client.Calls);
     }
     [Theory]
     [InlineData(GeolocationProblem.Denied)] [InlineData(GeolocationProblem.Timeout)] [InlineData(GeolocationProblem.Unsupported)] [InlineData(GeolocationProblem.Unavailable)]
@@ -67,11 +124,11 @@ public sealed class TodayWeatherStateTests
         Assert.Equal(WeatherLocationMode.None, f.Store.Record.Selection.Mode); Assert.Equal(0, f.Client.Calls);
         await f.State.EnterAsync(default); Assert.Equal(1, f.Browser.PositionCalls); Assert.NotNull(f.State.Display.Error);
     }
-    [Fact] public async Task OfflineAutoShowsLastZoneWithoutClimateButManualCanGuide()
+    [Fact] public async Task SavedAutomaticAndManualZonesCanUseTheirCurrentOfflineForecast()
     {
         var f = await Setup(); await f.State.EnterAsync(default); await f.State.ActivateLocationAsync(default); f.Browser.Online = false;
         f.State.Leave(); await f.State.EnterAsync(default);
-        Assert.Equal(ThermalBand.None, f.State.Display.Climate.Band); Assert.Contains("Última zona", f.State.Display.Status);
+        Assert.Equal(ThermalBand.Mild, f.State.Display.Climate.Band); Assert.True(f.State.Display.Climate.IsSaved);
         f.Store.Record = f.Store.Record with { Selection = f.Store.Record.Selection with { Mode = WeatherLocationMode.Manual } };
         await f.State.EnterAsync(default); Assert.Equal(ThermalBand.Mild, f.State.Display.Climate.Band); Assert.True(f.State.Display.Climate.IsSaved);
     }

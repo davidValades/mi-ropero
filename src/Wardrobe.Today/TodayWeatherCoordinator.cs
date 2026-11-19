@@ -10,6 +10,7 @@ public sealed class TodayWeatherCoordinator : IAsyncDisposable
     private readonly IWeatherClient _client;
     private readonly IWeatherEnvironment _browser;
     private readonly TimeProvider _clock;
+    private readonly bool _reuseSavedLocation;
     private CancellationTokenSource? _pending;
     private long _cycle;
     private TodayWeatherRecord? _record;
@@ -32,8 +33,7 @@ public sealed class TodayWeatherCoordinator : IAsyncDisposable
             var record=await _store.ReadAsync(id,ct);
             if (record.DeviceId!=id || record.Forecast is not { } forecast || record.Selection.Area is not { } area ||
                 record.Selection.Mode==WeatherLocationMode.None) return TodayClimateContext.Empty;
-            var confirmed=record.Selection.Mode==WeatherLocationMode.Manual ||
-                record.Selection.Mode==WeatherLocationMode.Automatic && _active && _deviceId==id && _confirmedCell==area.Cell;
+            var confirmed=LocationConfirmed(record.Selection);
             var day=await _browser.GetDateAsync(forecast.TimeZone,_clock.GetUtcNow(),ct);
             if (cycle!=_cycle || await _identity.ReadProfileIdAsync(ct)!=id) return TodayClimateContext.Empty;
             var latest=await _store.ReadAsync(id,ct);
@@ -45,8 +45,14 @@ public sealed class TodayWeatherCoordinator : IAsyncDisposable
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch { return TodayClimateContext.Empty; }
     }
-    public TodayWeatherCoordinator(IWeatherIdentity identity, ITodayWeatherStore store, IWeatherClient client, IWeatherEnvironment environment, TimeProvider clock)
-    { _identity=identity; _store=store; _client=client; _browser=environment; _clock=clock; _store.Invalidated+=OnInvalidated; }
+    public TodayWeatherCoordinator(IWeatherIdentity identity, ITodayWeatherStore store, IWeatherClient client, IWeatherEnvironment environment, TimeProvider clock,
+        bool reuseSavedLocation = false)
+    { _identity=identity; _store=store; _client=client; _browser=environment; _clock=clock; _reuseSavedLocation=reuseSavedLocation; _store.Invalidated+=OnInvalidated; }
+
+    private bool LocationConfirmed(WeatherSelection selection) =>
+        selection.Mode==WeatherLocationMode.Manual ||
+        selection.Mode==WeatherLocationMode.Automatic && selection.Area is { Cell.IsValid: true } area &&
+        (_reuseSavedLocation || _active && _confirmedCell==area.Cell);
 
     private void Set(WeatherDisplay next) { Display=next; Changed?.Invoke(); }
     private async Task Run(Func<long,CancellationToken,Task> operation, CancellationToken ct)
@@ -101,8 +107,8 @@ public sealed class TodayWeatherCoordinator : IAsyncDisposable
     {
         _confirmedCell=null;
         Set(Display with {Selection=_record!.Selection, Forecast=_record.Forecast, Climate=TodayClimateContext.Empty,Error=_record.Selection.Mode==WeatherLocationMode.None?_locationError:null});
-        if (_record.Selection.Mode==WeatherLocationMode.Automatic && await _browser.IsOnlineAsync(token)) await Locate(cycle,token,false);
-        else await Forecast(cycle,token,false,_record.Selection.Mode==WeatherLocationMode.Manual);
+        if (!_reuseSavedLocation && _record.Selection.Mode==WeatherLocationMode.Automatic && await _browser.IsOnlineAsync(token)) await Locate(cycle,token,false);
+        else await Forecast(cycle,token,false,LocationConfirmed(_record.Selection));
     },ct);
     public Task ActivateLocationAsync(CancellationToken ct) => Run((cycle,token)=>Locate(cycle,token,true),ct);
     public Task ChooseCityAsync(CityChoice city,CancellationToken ct) => Run(async (cycle,token) =>
@@ -118,15 +124,14 @@ public sealed class TodayWeatherCoordinator : IAsyncDisposable
     },ct);
     public Task RefreshAsync(CancellationToken ct) => Run(async (cycle,token) =>
     {
-        if (_record!.Selection.Mode==WeatherLocationMode.Automatic) await Locate(cycle,token,true);
-        else await Forecast(cycle,token,true,_record.Selection.Mode==WeatherLocationMode.Manual);
+        if (!_reuseSavedLocation && _record!.Selection.Mode==WeatherLocationMode.Automatic) await Locate(cycle,token,true);
+        else await Forecast(cycle,token,true,LocationConfirmed(_record!.Selection));
     },ct);
     // Read-only lifetime boundary for native catalog/foreground updates. It cancels a
     // pending query but neither asks for a position nor downloads another forecast.
     public Task RefreshPresentationAsync(CancellationToken ct) => Run((cycle,token) =>
     {
-        var confirmed = _record!.Selection.Mode == WeatherLocationMode.Manual ||
-            _record.Selection.Mode == WeatherLocationMode.Automatic && _confirmedCell == _record.Selection.Area?.Cell;
+        var confirmed = LocationConfirmed(_record!.Selection);
         return Present(_record.Forecast, _savedForecast, confirmed, cycle, token);
     },ct);
     private async Task Locate(long cycle,CancellationToken ct,bool force)
@@ -135,6 +140,14 @@ public sealed class TodayWeatherCoordinator : IAsyncDisposable
         if (!await LeaseValid(cycle,ct)) return;
         if (position.Cell is not {IsValid:true} cell)
         {
+            if (_reuseSavedLocation && _record!.Selection.Mode!=WeatherLocationMode.None &&
+                _record.Selection.Area is { Cell.IsValid: true })
+            {
+                await Present(_record.Forecast,_savedForecast,true,cycle,ct);
+                if (await LeaseValid(cycle,ct))
+                    Set(Display with {Error="No se pudo actualizar tu ubicación. Conservamos la zona guardada. Puedes reintentar o elegir una ciudad."});
+                return;
+            }
             _confirmedCell=null;
             if (position.Problem==GeolocationProblem.Denied && _record!.Selection.Mode==WeatherLocationMode.Automatic)
                 _record=await _store.ChangeSelectionAsync(_deviceId!.Value,_record.Generation,WeatherSelection.None,ct) ?? throw new IOException();
@@ -227,9 +240,8 @@ public sealed class TodayWeatherCoordinator : IAsyncDisposable
                 return;
             }
             _record=next;
-            var confirmed=next.Selection.Mode==WeatherLocationMode.Manual ||
-                next.Selection.Mode==WeatherLocationMode.Automatic && _confirmedCell is { } cell && cell==next.Selection.Area?.Cell;
-            // Foreground revalidation never requests GPS, HTTP or writes. Confidence belongs to this visit.
+            var confirmed=LocationConfirmed(next.Selection);
+            // Revalidate the selected area's forecast without requesting GPS, HTTP or writes.
             await Present(next.Forecast,_savedForecast,confirmed,cycle,token);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }

@@ -28,11 +28,15 @@
         }
         else { <p class="field-help">Elige una zona aproximada o una ciudad. Tu armario funciona sin activar el tiempo.</p> }
         @if(Display.Error is not null){<p class="notice notice-error" role="status">@Display.Error</p>}
-        @if(Display.Selection.Mode==WeatherLocationMode.None){<p class="field-help">Al activarla, consultaremos tu ubicación aproximada cada vez que abras Hoy. No se rastrea en segundo plano.</p>}
-        else if(Display.Selection.Mode==WeatherLocationMode.Automatic){<p class="field-help">Ubicación automática · se consulta al abrir Hoy</p>}
+        @if(Display.Selection.Mode==WeatherLocationMode.None){<p class="field-help">Guardaremos tu zona aproximada para las próximas visitas. Si te desplazas, puedes actualizarla aquí.</p>}
+        else if(Display.Selection.Mode==WeatherLocationMode.Automatic){<p class="field-help">Zona guardada · actualízala si te desplazas.</p>}
         <div class="today-weather-actions">
             @if(Display.Selection.Mode==WeatherLocationMode.None){<button type="button" class="button button-primary" disabled="@Display.IsBusy" @onclick="LocateAsync">Usar mi ubicación</button>}
-            else {<button type="button" class="button button-quiet" disabled="@Display.IsBusy" @onclick="RefreshAsync">Actualizar tiempo</button>}
+            else
+            {
+                <button type="button" class="button button-quiet" disabled="@Display.IsBusy" @onclick="RefreshAsync">Actualizar tiempo</button>
+                <button type="button" class="button button-quiet" disabled="@Display.IsBusy" @onclick="LocateAsync">@(Display.Selection.Mode==WeatherLocationMode.Automatic ? "Actualizar ubicación" : "Usar mi ubicación")</button>
+            }
             <button type="button" class="button button-quiet" disabled="@Display.IsBusy" aria-expanded="@(_picker?"true":"false")" @onclick="() => _picker=!_picker">Elegir ciudad</button>
             @if(Display.Selection.Mode!=WeatherLocationMode.None){<button type="button" class="text-button" disabled="@Display.IsBusy" @onclick="ForgetAsync">Olvidar zona</button>}
         </div>

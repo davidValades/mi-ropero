@@ -8,7 +8,7 @@ public sealed class TodayWeatherState : IAsyncDisposable
     public TodayWeatherState(ILocalWardrobeStore local, ITodayWeatherStore store, IWeatherClient client, IWeatherBrowser browser, TimeProvider clock)
     {
         _store=store;
-        _shared = new(new WebWeatherIdentity(local), store, client, browser, clock);
+        _shared = new(new WebWeatherIdentity(local), store, client, browser, clock, reuseSavedLocation: true);
         _store.Invalidated+=InvalidateOutfitContext;
     }
     public WeatherDisplay Display => _shared.Display;

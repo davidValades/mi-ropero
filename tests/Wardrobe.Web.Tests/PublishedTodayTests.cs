@@ -31,14 +31,50 @@ public sealed partial class PublishedPwaOfflineTests
         });
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task HoyRemembersLocationAcrossVisitsAndReloadsUntilExplicitlyUpdated(bool webkit)
+    {
+        await WithHoyPage(async (page, context, host, requests) =>
+        {
+            await OpenWeatherDetails(page);
+            await page.GetByRole(AriaRole.Button, new() { Name = "Usar mi ubicación", Exact = true }).ClickAsync();
+            await page.GetByText("Previsión de hoy", new() { Exact = true }).WaitForAsync();
+            Assert.Equal(1, await page.EvaluateAsync<int>("window.hoyPositionCalls || 0"));
+            await page.GetByRole(AriaRole.Button, new() { Name = "Cerrar tiempo", Exact = true }).ClickAsync();
+
+            await page.GetByRole(AriaRole.Link, new() { Name = "Armario", Exact = true }).ClickAsync();
+            await page.GetByRole(AriaRole.Heading, new() { Name = "Elige con calma.", Exact = true }).WaitForAsync();
+            await page.GetByRole(AriaRole.Link, new() { Name = "Inicio", Exact = true }).ClickAsync();
+            await OpenWeatherDetails(page);
+            await page.GetByText("Previsión de hoy", new() { Exact = true }).WaitForAsync();
+            Assert.Equal(1, await page.EvaluateAsync<int>("window.hoyPositionCalls || 0"));
+
+            await page.ReloadAsync();
+            await OpenWeatherDetails(page);
+            await page.GetByText("Previsión de hoy", new() { Exact = true }).WaitForAsync();
+            Assert.Equal(0, await page.EvaluateAsync<int>("window.hoyPositionCalls || 0"));
+            var beforeRefresh = requests.Count(request => request.Url.Contains("forecast_days=1"));
+            await page.GetByRole(AriaRole.Button, new() { Name = "Actualizar tiempo", Exact = true }).ClickAsync();
+            await Assertions.Expect(page.GetByRole(AriaRole.Button, new() { Name = "Actualizar ubicación", Exact = true })).ToBeEnabledAsync();
+            Assert.Equal(0, await page.EvaluateAsync<int>("window.hoyPositionCalls || 0"));
+            Assert.Equal(beforeRefresh + 1, requests.Count(request => request.Url.Contains("forecast_days=1")));
+
+            await page.GetByRole(AriaRole.Button, new() { Name = "Actualizar ubicación", Exact = true }).ClickAsync();
+            await Assertions.Expect(page.GetByRole(AriaRole.Button, new() { Name = "Actualizar ubicación", Exact = true })).ToBeEnabledAsync();
+            Assert.Equal(1, await page.EvaluateAsync<int>("window.hoyPositionCalls || 0"));
+        }, touch: true, webkit: webkit);
+    }
+
     [Fact] public async Task HoyAutomaticDisclosureIsVisibleBeforeConsentAndAfterActivation()
     {
         await WithHoyPage(async (page, context, host, requests) => {
             await OpenWeatherDetails(page);
-            await Assertions.Expect(page.GetByText("Al activarla, consultaremos tu ubicación aproximada cada vez que abras Hoy. No se rastrea en segundo plano.", new() { Exact = true })).ToBeVisibleAsync();
+            await Assertions.Expect(page.GetByText("Guardaremos tu zona aproximada para las próximas visitas. Si te desplazas, puedes actualizarla aquí.", new() { Exact = true })).ToBeVisibleAsync();
             Assert.Empty(requests); Assert.Equal(0, await page.EvaluateAsync<int>("window.hoyPositionCalls || 0"));
             await page.GetByRole(AriaRole.Button, new() { Name = "Usar mi ubicación", Exact = true }).ClickAsync();
-            await Assertions.Expect(page.GetByText("Ubicación automática · se consulta al abrir Hoy", new() { Exact = true })).ToBeVisibleAsync();
+            await Assertions.Expect(page.GetByText("Zona guardada · actualízala si te desplazas.", new() { Exact = true })).ToBeVisibleAsync();
             await page.GetByText("Previsión de hoy", new() { Exact = true }).WaitForAsync();
         });
     }
