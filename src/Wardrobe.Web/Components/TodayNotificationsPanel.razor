@@ -1,0 +1,58 @@
+<section class="security-card today-notifications" aria-labelledby="today-notifications-title">
+    <h2 id="today-notifications-title">Notificaciones</h2>
+    @if (!_opened)
+    {
+        <button type="button" class="button button-quiet" @onclick="OpenAsync">Configurar avisos</button>
+    }
+    else if (_loading)
+    {
+        <p role="status">Comprobando notificaciones…</p>
+    }
+    else if (_server?.Available != true)
+    {
+        <p role="status">@(_message ?? "Los avisos aún no están disponibles.")</p>
+        <button type="button" class="button button-quiet" @onclick="OpenAsync">Volver a comprobar</button>
+    }
+    else if (_browser is not { Supported: true })
+    {
+        <p>Añade Mi Ropero a la pantalla de inicio del iPhone y ábrelo desde su icono para activar los avisos.</p>
+    }
+    else if (!_browser.Ready)
+    {
+        <p role="status">La aplicación aún está preparando las notificaciones.</p>
+        <button type="button" class="button button-quiet" @onclick="OpenAsync">Volver a comprobar</button>
+    }
+    else
+    {
+        <h3>Ideas para hoy</h3>
+        <p>Te avisamos a la hora que elijas si todavía no has registrado y sincronizado un outfit de hoy.</p>
+        @if (_browser.Permission == "denied")
+        {
+            <p role="status">Permite las notificaciones de Mi Ropero en los ajustes de tu dispositivo y vuelve a comprobar.</p>
+            <button type="button" class="button button-quiet" @onclick="OpenAsync">Volver a comprobar</button>
+        }
+        else
+        {
+            <label for="today-notification-time">Hora del aviso</label>
+            <input id="today-notification-time" type="time" step="60" value="@_time" @onchange="SetTime" disabled="@_busy" />
+            <small class="muted">@(_server.TimeZone ?? _browser.TimeZone)</small>
+        }
+        <div class="hero-actions">
+            @if (_browser.Permission != "denied")
+            {
+                <button @ref="_saveButton" type="button" class="button button-primary" data-subscribe="@(!IsActive ? "true" : "false")"
+                    disabled="@(_busy || !_wired || !ValidTime)">@((IsActive, _busy) switch
+                    { (_, true) => "Guardando…", (true, _) => "Guardar hora", _ => "Activar avisos" })</button>
+            }
+            @if (IsActive)
+            {
+                <button type="button" class="button button-quiet" disabled="@_busy" @onclick="SendTestAsync">Enviar prueba</button>
+            }
+            @if (_server.SubscriptionId is not null)
+            {
+                <button type="button" class="text-button" disabled="@_busy" @onclick="DisableAsync">Desactivar avisos</button>
+            }
+        </div>
+        @if (_message is not null) { <p class="notice" role="status">@_message</p> }
+    }
+</section>

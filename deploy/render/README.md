@@ -25,6 +25,8 @@ The Blueprint keeps `Database__ApplyMigrationsOnStart=false`. Do not change it u
 
 ## Verify the production container
 
+To enable the optional daily web push notification, follow [the reminder setup](today-reminders.md).
+
 The Alpine runtime installs `tzdata`: the API validates `Europe/Madrid` at startup and needs the real winter/summer timezone rules. Do not replace that zone with UTC or a fixed offset to hide a missing runtime dependency.
 
 Run `node --test deploy/oracle-free/runtime.test.mjs` from the repository root with Docker running. This builds the real production Dockerfile, starts the API with disposable SQLite/filesystem storage, checks `/health`, and verifies Madrid's January/July offsets. It needs no production credentials and removes only its own named test container/image. The Linux CI job runs the same check.

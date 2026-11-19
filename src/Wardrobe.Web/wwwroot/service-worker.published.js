@@ -1,4 +1,5 @@
 self.importScripts('./service-worker-assets.js');
+self.importScripts('./js/today-push-worker.js');
 
 const shellCachePrefix = 'mi-ropero-shell-';
 const shellCacheName = `${shellCachePrefix}${self.assetsManifest.version}`;

@@ -33,6 +33,7 @@ else
     </section>
     <PendingChangesPanel IsBusy="IsSyncing" />
     <LibraryDownloadPanel />
+    <TodayNotificationsPanel @key="_device" DeviceId="_device.GetValueOrDefault()" />
     <OtherChangeReviews IsBusy="IsSyncing" OnChanged="() => StateHasChanged()" />
     <section class="security-card"><h2>Acceso a tu armario</h2><p>Empareja dispositivos o retira un acceso.</p><a class="button button-quiet" href="/seguridad">Seguridad y dispositivos</a></section>
     </section>

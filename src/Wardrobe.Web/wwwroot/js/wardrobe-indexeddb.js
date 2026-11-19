@@ -284,6 +284,7 @@ export async function clearForSignOut() {
     await done;
     database.close();
     notifyToday();
+    void import('./today-notifications.js').then(module => module.unsubscribe()).catch(() => {});
 }
 
 const todayKey = 'today-weather';

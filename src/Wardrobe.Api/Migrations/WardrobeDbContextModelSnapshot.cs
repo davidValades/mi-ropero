@@ -544,6 +544,62 @@ namespace Wardrobe.Api.Migrations
                     b.ToTable("SyncRevisions");
                 });
 
+            modelBuilder.Entity("Wardrobe.Api.Storage.TodayPushReminderEntity", b =>
+                {
+                    b.Property<Guid>("DeviceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Auth")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<string>("Endpoint")
+                        .IsRequired()
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)");
+
+                    b.Property<DateOnly?>("LastHandledDay")
+                        .HasColumnType("date");
+
+                    b.Property<long?>("LastTestUnixSeconds")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("MinuteOfDay")
+                        .HasColumnType("integer");
+
+                    b.Property<long>("NextDueUnixSeconds")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("P256dh")
+                        .IsRequired()
+                        .HasMaxLength(88)
+                        .HasColumnType("character varying(88)");
+
+                    b.Property<Guid>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("SubscriptionId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("TimeZone")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("DeviceId");
+
+                    b.HasIndex("NextDueUnixSeconds");
+
+                    b.HasIndex("SubscriptionId")
+                        .IsUnique();
+
+                    b.ToTable("TodayPushReminders");
+                });
+
             modelBuilder.Entity("Wardrobe.Api.Storage.BrandKeyEntity", b =>
                 {
                     b.HasOne("Wardrobe.Api.Storage.BrandEntity", null)
@@ -562,6 +618,17 @@ namespace Wardrobe.Api.Migrations
                         .IsRequired();
 
                     b.Navigation("Owner");
+                });
+
+            modelBuilder.Entity("Wardrobe.Api.Storage.TodayPushReminderEntity", b =>
+                {
+                    b.HasOne("Wardrobe.Api.Storage.DeviceEntity", "Device")
+                        .WithMany()
+                        .HasForeignKey("DeviceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Device");
                 });
 
             modelBuilder.Entity("Wardrobe.Api.Storage.OwnerEntity", b =>

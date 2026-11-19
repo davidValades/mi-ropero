@@ -21,9 +21,23 @@ public sealed class WardrobeDbContext(DbContextOptions<WardrobeDbContext> option
     public DbSet<BrandKeyEntity> BrandKeys => Set<BrandKeyEntity>();
     public DbSet<BrandMigrationEntity> BrandMigrations => Set<BrandMigrationEntity>();
     public DbSet<OutfitPreferenceEntity> OutfitPreferences => Set<OutfitPreferenceEntity>();
+    public DbSet<TodayPushReminderEntity> TodayPushReminders => Set<TodayPushReminderEntity>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<TodayPushReminderEntity>(entity =>
+        {
+            entity.HasKey(reminder => reminder.DeviceId);
+            entity.HasOne(reminder => reminder.Device).WithMany().HasForeignKey(reminder => reminder.DeviceId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(reminder => reminder.NextDueUnixSeconds);
+            entity.HasIndex(reminder => reminder.SubscriptionId).IsUnique();
+            entity.Property(reminder => reminder.Revision).IsConcurrencyToken();
+            entity.Property(reminder => reminder.SubscriptionId).HasMaxLength(64);
+            entity.Property(reminder => reminder.Endpoint).HasMaxLength(2048);
+            entity.Property(reminder => reminder.P256dh).HasMaxLength(88);
+            entity.Property(reminder => reminder.Auth).HasMaxLength(24);
+            entity.Property(reminder => reminder.TimeZone).HasMaxLength(64);
+        });
         modelBuilder.Entity<PasswordAccessEntity>(entity =>
         {
             entity.HasKey(access => access.Id);

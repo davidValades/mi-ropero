@@ -60,6 +60,9 @@ builder.Services.AddScoped<DeviceSessionService>();
 builder.Services.AddScoped<IDeviceSessionReader>(sp => sp.GetRequiredService<DeviceSessionService>());
 builder.Services.AddScoped<IDeviceSessionIssuer>(sp => sp.GetRequiredService<DeviceSessionService>());
 builder.Services.AddScoped<PasswordAccessService>();
+builder.Services.AddSingleton<TodayPushSettings>();
+builder.Services.AddSingleton<ITodayPushSender, WebPushTodaySender>();
+builder.Services.AddScoped<TodayPushReminderService>();
 builder.Services.AddRateLimiter(options =>
 {
     options.AddFixedWindowLimiter("password-access", limiter =>
@@ -82,6 +85,7 @@ builder.Services.AddRateLimiter(options =>
 RegisterBlobStore(builder.Services, builder.Configuration, builder.Environment.ContentRootPath);
 
 var app = builder.Build();
+await TodayPushVaultConfiguration.LoadAsync(app.Services, app.Configuration);
 if (builder.Configuration.GetValue<bool>("Database:ApplyMigrationsOnStart"))
 {
     await using var migrationScope = app.Services.CreateAsyncScope();
@@ -100,6 +104,7 @@ app.MapPasswordAccessEndpoints();
 app.MapSyncEndpoints();
 app.MapBrandEndpoints();
 app.MapOutfitPreferenceEndpoints();
+app.MapTodayPushEndpoints();
 app.MapMediaEndpoints();
 app.MapFallback("/api/{**path}", () => ApiResults.NotFound("endpoint_not_found", "El endpoint solicitado no existe."));
 app.MapFallbackToFile("index.html");
